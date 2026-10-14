@@ -1,0 +1,51 @@
+# Technical decisions and documentation accuracy
+
+Initial audit snapshot: 2026-10-14 at revision 328c9c0. The accepted Phase 1 decisions below supersede the relevant proposals; remaining proposals still require approval. This preserves the initial decision review. Preserve working behavior and existing ADR history. Status below distinguishes inspected implementation from proposals. No production-readiness certification is implied.
+
+## Existing ADR review
+
+| Decision | Observed implementation | Correction / trade-off missing from original ADR |
+|---|---|---|
+| 0001 Clean Architecture | Separate projects; Domain is pure, Application defines contracts; Infrastructure services orchestrate transactions | Consequences say application services express use cases but do not locate orchestration accurately. Physical dependency direction is useful; moving orchestration is a proposal, not a prerequisite for correctness. Document the current choice explicitly |
+| 0002 Event sourcing | Account events are persisted/replayed; read models updated by services | “Append-only” is an application convention, not a demonstrated immutable database protection. Replayability of aggregates does not prove a tested read-model rebuild tool. Stable event names/version evolution and operational rebuilding need decisions/tests |
+| 0003 CQRS/Dapper | Separate command/query contracts and optimized read shapes | Do not imply all query paths use Dapper or full handler pipeline exists. Current projections are synchronous within write transactions; CQRS does not require a broker or MediatR |
+| 0004 Transactional outbox | Worker publishes after stored outbox records | Atomic database enqueue is distinct from guaranteed delivery. Pending-only selection plus persisted Processing permits stranded messages on crash; no safe multi-worker claim or downstream deduplication evidence. Add explicit delivery/recovery assumptions |
+| 0005 PostgreSQL source of truth | Financial records/idempotency/outbox stored in PostgreSQL | Accounts read model is also a locking/authorization/status lookup in transfer processing, not exclusively a disposable query optimization. Document its operational role and reconstruction expectations |
+| 0006 Redis optimization | Connection settings and Testcontainers dependency exist; DI inspected has no cache/client registration | Treat Redis use as reserved/planned. Do not claim Redis outages degrade implemented optimizations when those optimizations are absent. Removing Redis from mandatory local/test stack is a proposal requiring complete config/CI reference review |
+| 0007 Testcontainers | API fixture starts real PostgreSQL, Redis and RabbitMQ | Strong PostgreSQL/API evidence; broker availability is not Worker delivery integration. No Worker-host, consumer/inbox or fault-injection tests. Define precisely what container-backed tests exercise |
+| 0008 Optimistic concurrency | Event version uniqueness plus explicit source `FOR UPDATE` lock in TransferService | Original decision omits pessimistic source locking and read-model coupling. Lock source only and write destination later can interact with opposing/overlapping transfers. Record lock ordering, transaction scope, deadlock/conflict semantics and required conservation tests |
+
+Each ADR would benefit from decision date, code links, explicit tested guarantees, operating assumptions, rejected alternatives justified by repository constraints, and recovery consequences. Avoid rewriting accepted historical decisions to imply guarantees absent at the time; append clarification or supersede when implementation changes.
+
+## Recommended decisions, pending implementation approval
+
+1. **Preserve the existing project identity during correctness work.** No automatic solution/namespace rename. Event type persistence uses runtime type names, so a cosmetic rename can affect historical deserialization. Reassess branding after stable event contracts and attribution/license review.
+2. **Keep a single financial database transaction per operation.** Prefer fixing concurrency/idempotency outcomes and testing rollback/conservation over splitting into microservices. Record precise locking and version-conflict behavior before choosing an alternative isolation scheme.
+3. **Use stable event identifiers before new event-driven features.** Define registry/schema versions and compatibility tests for historical payloads. Any migration must retain old-stream readability and include recovery guidance.
+4. **Make outbox recovery explicit.** Introduce an atomic lease/claim with expiry/recovery and stable delivery identity; test crash windows and duplicate publication. At-least-once delivery requires downstream idempotency when real consumers are introduced. PostgreSQL commit and broker publication cannot be treated as one atomic action.
+5. **Add a genuine journal only as an incremental feature.** Existing account events, transfer records and statement debit/credit directions are not a double-entry ledger. Define accounts/currency/posting invariants, balance per journal transaction, immutability/reversals and independent reconciliation, then integrate posting into the existing database transaction. Do not rely on a row CHECK constraint to validate a multi-row balance.
+6. **Treat Redis as optional until a measured use case exists.** Remove inflated capability language now through approved documentation work; retain or simplify runtime dependency only after all consumers/config/CI are reviewed. No cache should become financial authority.
+7. **Measure representative workloads before optimizing.** k6 targets are goals. Add seeded datasets, per-run idempotency namespace, classified outcomes, invariant validation and raw measurement artifacts. Prioritize correctness under contention before latency improvements.
+8. **Retain .NET 8 for this audit; evaluate modernization separately.** An installed SDK is not a reason to retarget. Upgrade only with verified support lifecycle, package/Docker/CI compatibility and unchanged financial tests. Refer to modernization review for current authoritative support/dependency findings.
+
+## Documentation corrections for the next approved change
+
+README should explicitly distinguish implemented features, freshly tested scenarios, planned work and experiments. Keep the educational scope and simulated PIX disclosure. Add maintainership and license/attribution status based on repository facts, concise limitations, environment configuration, safe shutdown and a dependency-ordered roadmap. Replace optional Kafka/Kubernetes/Saga wishlist emphasis with transaction integrity, idempotency, recovery and reconciliation work.
+
+`docs/api/banking-api.http` should omit account name until implemented, make repeated demo identities/keys fresh, explain copying response tokens/IDs, and distinguish customer and admin calls. `docs/local-run-evidence.md` and `docs/learning-journal.md` are dated evidence snapshots: keep them, link the current baseline and avoid presenting their historical pass counts as fresh verification. “Deterministic startup” should mean Compose waits on declared dependency health checks; it does not prove application/broker recovery.
+
+Readiness currently shares liveness behavior through `AddHealthChecks()` without dependency checks. OpenTelemetry console instrumentation is implemented but a persistent tracing backend and dashboards are not shown. Processed outbox status means publisher completed, not that a receiver settled or deduplicated a financial operation. Read-model projections are not accounting postings. These distinctions should remain visible in recruiter-facing material and the demo.
+
+## Evidence and limitations
+
+The testing reviewer fully read all 20 tracked test files, 3 performance files, 8 ADR Markdown files and their placeholder, API example, learning journal, local run evidence, README, initial plan and diagram placeholder; exact paths are in [testing-review.md](../audits/testing-review.md). Worker implementation, DI registration, account endpoint/command, Money and CI were additionally read; transfer and API-host relevant lines corroborate the observations. Runtime/concurrency failure scenarios are technical inferences requiring targeted tests. Current execution evidence belongs to the baseline report, and broader architectural/database/security findings to their dedicated reports. Coverage was subsequently measured by the coordinating reviewer and is summarized in the testing report; Worker remains outside measured coverage. No load result has been invented.
+
+## Accepted Phase 1 decisions
+
+- Reject invalid non-Development JWT configuration before migrations; inject cryptographically generated base64 signing material and keep token signing/validation byte interpretation identical. Preserve the Development-only public sample as nonsecret local compatibility. No production credentials are required.
+- Preserve event-store implementation and schema; wrap account lifecycle writes in one transaction. Use explicit Read Committed plus deterministic account-row locks before event replay for status/deposit/transfer writers. Keep event-version uniqueness as defense in depth. Test failure/visibility windows and projection/replay parity.
+- Extract narrow internal transfer posting under the caller transaction so PIX can commit its response and both event intents atomically. Reuse existing unique idempotency records in a dedicated PixPayment scope; transaction advisory lock prevents concurrent lookup races. Canonicalize request value/alias without changing monetary rounding.
+- Fail closed for ambiguous old prefixed Transfer records rather than invent payment identities or move money again. Mark newly stored direct responses with origin metadata; keep HTTP DTO contracts unchanged. Require drained writers and roll-forward guidance for any future deployment; never casually roll back to old PIX code after new postings.
+- No ledger/schema/framework/namespace replacement in this phase. Next corrective work should target recoverable Worker dispatch, general duplicate-request replay and read-only reconciliation.
+
+[Phase 1 implementation report](../audits/phase-1-implementation-report.md) documents reproductions, exact files, test outcomes and unresolved risks. The implementation does not certify production readiness.
