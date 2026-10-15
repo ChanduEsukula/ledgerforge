@@ -1,10 +1,46 @@
-# Banking API
+# LedgerForge
 
-## Overview
+**Event-Sourced Banking Backend | C# · .NET 10 · PostgreSQL · RabbitMQ · Redis**
 
-Banking API is a .NET 8 educational banking system built to demonstrate senior backend engineering practices in a compact, runnable codebase. It uses Clean Architecture, DDD, CQRS, Event Sourcing, Transactional Outbox, idempotent financial operations, optimistic concurrency, observability, integration testing strategy, Docker, and CI/CD automation.
+LedgerForge is an educational banking backend designed to explore financial transaction consistency, concurrency control, event sourcing, and reliable asynchronous messaging.
 
-PIX is simulated for educational purposes. The project does not integrate with Banco Central or any real payment network.
+The application supports customer accounts, deposits, transfers, simulated PIX payments, financial statements, JWT authentication, and role-based authorization.
+
+Its architecture combines event-sourced account movements, PostgreSQL transactions, CQRS-style read/write separation, and a transactional outbox that publishes integration events through RabbitMQ.
+
+**Project status:** Working local Docker demonstration. The last verified automated test run passed 87 tests. This is an educational system, not a production banking platform.
+
+PIX is simulated locally and does not connect to Banco Central or any real payment network.
+
+
+## Verified Status and Engineering Limitations
+
+LedgerForge is a local educational banking backend, not a production-certified financial platform.
+
+**Verified implementation:**
+
+- All eight application and test projects target .NET 10.
+- The Docker Compose stack includes the API, worker, PostgreSQL, Redis, and RabbitMQ.
+- The API health endpoint returned HTTP 200 during local verification.
+- The last verified automated test run passed 87 tests: 22 unit, 4 architecture, and 61 integration tests.
+- Financial posting uses PostgreSQL transactions, account locking, event-version checks, and persisted outbox messages.
+- Current PIX payment operations provide durable replay with tested concurrent same-key submissions.
+
+**Known limitations:**
+
+- PIX is an internal simulation; no external payment network is connected.
+- The system does not implement a full double-entry general ledger, reconciliation, or reversals.
+- Concurrent identical-key replay for direct deposits and transfers remains incomplete.
+- The outbox publisher lacks robust recovery for stuck processing messages and consumer-side deduplication.
+- The health endpoints do not currently check downstream dependency readiness.
+- Performance targets have not been validated through measured load testing.
+- Production deployment, backup recovery, and operational security have not been certified.
+
+For the detailed technical assessment, see:
+
+- [Reliability guarantees](docs/engineering/reliability-guarantees.md)
+- [Known limitations](docs/engineering/known-limitations.md)
+- [Phase 1 implementation report](docs/audits/phase-1-implementation-report.md)
 
 ## Business Rules
 
@@ -12,7 +48,7 @@ PIX is simulated for educational purposes. The project does not integrate with B
 - New accounts start active with a zero balance.
 - Inactive accounts cannot send or receive money.
 - Financial operations require an `Idempotency-Key`.
-- The same idempotency key with the same request returns the original response.
+- Repeating a completed request with the same idempotency key and payload returns its stored response; concurrent duplicate handling has documented limitations for deposits and transfers.
 - The same idempotency key with a different request returns `409 Conflict`.
 - Customers can operate only their own accounts.
 - Admin users can activate, deactivate, and inspect accounts, but cannot bypass financial invariants.
@@ -46,7 +82,7 @@ The solution is split into:
 
 ## Tech Stack
 
-- .NET 8
+- .NET 10
 - ASP.NET Core Web API
 - PostgreSQL
 - EF Core
@@ -242,6 +278,8 @@ Application services enqueue integration messages in `outbox_messages` in the sa
 
 Command handlers do not publish directly to RabbitMQ.
 
+The outbox does not guarantee exactly-once delivery. Recovery of messages stuck in Processing and consumer-side deduplication are not implemented.
+
 ## Observability
 
 The API includes:
@@ -271,6 +309,8 @@ The most important test proves that concurrent transfers cannot create a negativ
 
 ## Performance Considerations
 
+**These are design targets, not measured benchmarks or SLAs.**
+
 Targets:
 
 - `GET /statement` p95 under 300ms with 10k records;
@@ -280,22 +320,41 @@ Targets:
 
 The `performance` folder contains starter k6 scripts for transfer and statement scenarios. These scripts are intended to be run against a locally seeded environment.
 
-## How to Run Locally
 
-Start dependencies and services:
+## Quick Start — macOS / Linux
 
-```bash
-export JWT_SIGNING_KEY="$(openssl rand -base64 32)"
-docker compose up --build
-```
+Prerequisites: Docker Desktop and Docker Compose.
 
-Keep the generated key private and stable for continuing sessions; rotating it invalidates access tokens. See [JWT configuration](docs/engineering/jwt-configuration.md). Compose is still a local-development stack with demo database/broker defaults.
+Start Docker Desktop, then run these commands from the repository root:
 
-If a default port is already in use, override it before starting Compose:
+    export JWT_SIGNING_KEY="$(openssl rand -base64 48)"
+    API_PORT=5001 docker compose up --build -d
 
-```bash
-POSTGRES_PORT=15432 docker compose up --build
-```
+Verify the API:
+
+    curl -i http://localhost:5001/health/ready
+
+Expected result: HTTP 200.
+
+Check containers:
+
+    docker compose ps
+
+Stop containers without deleting PostgreSQL data:
+
+    docker compose down
+
+The API applies database migrations during startup. The worker waits for the API health check before starting.
+
+Generate JWT_SIGNING_KEY in each new Terminal session before using Docker Compose. Rotating the key invalidates previously issued tokens.
+
+This Docker stack is for local development and demonstration, not production.
+
+## Additional Local Setup Options
+
+For macOS/Linux, use the Quick Start section above.
+
+Keep your JWT signing key private and stable between sessions.
 
 On PowerShell, the following starts an isolated local instance without changing
 the Compose file. It is useful when other learning projects already use the
