@@ -25,7 +25,7 @@ public sealed class OutboxMessageClaimer(BankingDbContext dbContext)
 
         try
         {
-            // Mark expired messages as failed after five attempts.
+            // Quarantine exhausted messages, including legacy records.
             const string cleanupSql = """
                 UPDATE outbox_messages
                 SET
@@ -33,11 +33,21 @@ public sealed class OutboxMessageClaimer(BankingDbContext dbContext)
                     lease_token = NULL,
                     lease_expires_at = NULL,
                     next_attempt_at = NULL,
-                    error = 'Maximum delivery attempts exhausted after lease expiration'
+                    error = 'Maximum delivery attempts exhausted'
                 WHERE
-                    status = @Processing
-                    AND retry_count >= @MaxAttempts
-                    AND lease_expires_at <= NOW();
+                    (
+                        status = @Pending
+                        AND retry_count >= @MaxAttempts
+                    )
+                    OR
+                    (
+                        status = @Processing
+                        AND retry_count >= @MaxAttempts
+                        AND (
+                            lease_expires_at IS NULL
+                            OR lease_expires_at <= NOW()
+                        )
+                    );
                 """;
 
             await connection.ExecuteAsync(new CommandDefinition(
@@ -45,12 +55,13 @@ public sealed class OutboxMessageClaimer(BankingDbContext dbContext)
                 new
                 {
                     Failed = OutboxStatus.Failed,
+                    Pending = OutboxStatus.Pending,
                     Processing = OutboxStatus.Processing,
                     MaxAttempts
                 },
                 cancellationToken: cancellationToken));
 
-            // Atomically claim one pending or expired message.
+            // Atomically claim one eligible message.
             const string sql = """
                 WITH candidate AS (
                     SELECT id
@@ -67,8 +78,11 @@ public sealed class OutboxMessageClaimer(BankingDbContext dbContext)
                         OR
                         (
                             status = @Processing
-                            AND lease_expires_at <= NOW()
                             AND retry_count < @MaxAttempts
+                            AND (
+                                lease_expires_at IS NULL
+                                OR lease_expires_at <= NOW()
+                            )
                         )
                     ORDER BY occurred_on, id
                     FOR UPDATE SKIP LOCKED

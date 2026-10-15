@@ -30,32 +30,60 @@ public static class DependencyInjection
         IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("Postgres")
-            ?? throw new InvalidOperationException("Connection string 'Postgres' was not configured.");
+            ?? throw new InvalidOperationException(
+                "Connection string 'Postgres' was not configured.");
 
         services.AddDbContext<BankingDbContext>(options =>
             options.UseNpgsql(connectionString));
 
         services.AddScoped<IEventStore, PostgresEventStore>();
+
         services.AddScoped<IAccountService, AccountService>();
+
         services.AddScoped<IAuthService, AuthService>();
+
         services.AddScoped<IDepositService, DepositService>();
+
         services.AddScoped<TransferService>();
-        services.AddScoped<ITransferService>(provider => provider.GetRequiredService<TransferService>());
+
+        services.AddScoped<ITransferService>(provider =>
+            provider.GetRequiredService<TransferService>());
+
         services.AddScoped<IStatementService, StatementService>();
+
         services.AddScoped<IPixService, PixService>();
+
         services.AddScoped<IOutboxWriter, OutboxWriter>();
+
+        // Transactional outbox processing
+        services.AddScoped<OutboxMessageClaimer>();
+        services.AddScoped<OutboxMessageCompletion>();
+
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+
         services.AddSingleton<IRefreshTokenProtector, Sha256RefreshTokenProtector>();
+
         services.AddSingleton<IClock, SystemClock>();
 
         services.Configure<JwtOptions>(options =>
         {
             var section = configuration.GetSection(JwtOptions.SectionName);
+
             options.Issuer = section["Issuer"] ?? string.Empty;
+
             options.Audience = section["Audience"] ?? string.Empty;
+
             options.SigningKey = section["SigningKey"] ?? string.Empty;
-            options.AccessTokenMinutes = int.TryParse(section["AccessTokenMinutes"], out var minutes) ? minutes : 0;
-            options.RefreshTokenDays = int.TryParse(section["RefreshTokenDays"], out var days) ? days : 0;
+
+            options.AccessTokenMinutes =
+                int.TryParse(section["AccessTokenMinutes"], out var minutes)
+                    ? minutes
+                    : 0;
+
+            options.RefreshTokenDays =
+                int.TryParse(section["RefreshTokenDays"], out var days)
+                    ? days
+                    : 0;
         });
 
         return services;

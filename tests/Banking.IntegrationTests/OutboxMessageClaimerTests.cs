@@ -7,9 +7,24 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Banking.IntegrationTests;
 
-[Collection(IntegrationTestCollection.Name)]
+[Collection(OutboxTestCollection.Name)]
 public sealed class OutboxMessageClaimerTests(BankingApiFactory factory)
+    : IAsyncLifetime
 {
+    public async Task InitializeAsync()
+    {
+        await factory.ExecuteDbContextAsync(async context =>
+        {
+            await context.OutboxMessages
+                .Where(message => message.Type == "LedgerForge.TestEvent")
+                .ExecuteDeleteAsync();
+
+            return true;
+        });
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     [Fact]
     public async Task should_claim_pending_message_and_assign_lease()
     {
@@ -249,6 +264,141 @@ public sealed class OutboxMessageClaimerTests(BankingApiFactory factory)
 
         saved.Status.Should().Be(OutboxStatus.Processing);
         saved.LeaseToken.Should().Be(secondClaim.LeaseToken);
+    }
+
+    [Fact]
+    public async Task should_recover_legacy_processing_message_without_lease()
+    {
+        var messageId = await CreateTestMessageAsync();
+
+        // Simulate a message left in Processing before leases existed.
+        await factory.ExecuteDbContextAsync(async context =>
+        {
+            await context.OutboxMessages
+                .Where(message => message.Id == messageId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(
+                        message => message.Status,
+                        OutboxStatus.Processing)
+                    .SetProperty(
+                        message => message.LeaseToken,
+                        (Guid?)null)
+                    .SetProperty(
+                        message => message.LeaseExpiresAt,
+                        (DateTimeOffset?)null));
+
+            return true;
+        });
+
+        using var scope = factory.Services.CreateScope();
+
+        var dbContext = scope.ServiceProvider
+            .GetRequiredService<BankingDbContext>();
+
+        var claimer = new OutboxMessageClaimer(dbContext);
+
+        var claimed = await claimer.ClaimNextAsync(
+            CancellationToken.None);
+
+        claimed.Should().NotBeNull();
+        claimed!.Id.Should().Be(messageId);
+        claimed.Status.Should().Be(OutboxStatus.Processing);
+        claimed.LeaseToken.Should().NotBeNull();
+        claimed.LeaseExpiresAt.Should().BeAfter(DateTimeOffset.UtcNow);
+        claimed.RetryCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task should_mark_exhausted_pending_message_as_failed()
+    {
+        var messageId = await CreateTestMessageAsync();
+
+        // Simulate a legacy Pending message that exhausted its retries.
+        await factory.ExecuteDbContextAsync(async context =>
+        {
+            await context.OutboxMessages
+                .Where(message => message.Id == messageId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(
+                        message => message.RetryCount,
+                        5));
+
+            return true;
+        });
+
+        using var scope = factory.Services.CreateScope();
+
+        var dbContext = scope.ServiceProvider
+            .GetRequiredService<BankingDbContext>();
+
+        var claimer = new OutboxMessageClaimer(dbContext);
+
+        var claimed = await claimer.ClaimNextAsync(
+            CancellationToken.None);
+
+        claimed.Should().BeNull();
+
+        var saved = await factory.ExecuteDbContextAsync(context =>
+            context.OutboxMessages
+                .AsNoTracking()
+                .SingleAsync(message => message.Id == messageId));
+
+        saved.Status.Should().Be(OutboxStatus.Failed);
+        saved.RetryCount.Should().Be(5);
+        saved.LeaseToken.Should().BeNull();
+        saved.LeaseExpiresAt.Should().BeNull();
+        saved.NextAttemptAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task should_mark_expired_fifth_attempt_as_failed()
+    {
+        var messageId = await CreateTestMessageAsync();
+
+        // Simulate a worker crashing during its fifth attempt.
+        await factory.ExecuteDbContextAsync(async context =>
+        {
+            await context.OutboxMessages
+                .Where(message => message.Id == messageId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(
+                        message => message.Status,
+                        OutboxStatus.Processing)
+                    .SetProperty(
+                        message => message.RetryCount,
+                        5)
+                    .SetProperty(
+                        message => message.LeaseToken,
+                        Guid.NewGuid())
+                    .SetProperty(
+                        message => message.LeaseExpiresAt,
+                        DateTimeOffset.UtcNow.AddMinutes(-1)));
+
+            return true;
+        });
+
+        using var scope = factory.Services.CreateScope();
+
+        var dbContext = scope.ServiceProvider
+            .GetRequiredService<BankingDbContext>();
+
+        var claimer = new OutboxMessageClaimer(dbContext);
+
+        var claimed = await claimer.ClaimNextAsync(
+            CancellationToken.None);
+
+        claimed.Should().BeNull();
+
+        var saved = await factory.ExecuteDbContextAsync(context =>
+            context.OutboxMessages
+                .AsNoTracking()
+                .SingleAsync(message => message.Id == messageId));
+
+        saved.Status.Should().Be(OutboxStatus.Failed);
+        saved.RetryCount.Should().Be(5);
+        saved.LeaseToken.Should().BeNull();
+        saved.LeaseExpiresAt.Should().BeNull();
+        saved.NextAttemptAt.Should().BeNull();
     }
 
     private async Task<Guid> CreateTestMessageAsync()

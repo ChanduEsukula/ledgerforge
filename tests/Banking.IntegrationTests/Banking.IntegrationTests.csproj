@@ -29,6 +29,7 @@
     <ProjectReference Include="..\..\src\Banking.Api\Banking.Api.csproj" />
     <ProjectReference Include="..\..\src\Banking.Infrastructure\Banking.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Banking.Application\Banking.Application.csproj" />
+    <ProjectReference Include="..\..\src\Banking.Worker\Banking.Worker.csproj" />
   </ItemGroup>
 
 </Project>

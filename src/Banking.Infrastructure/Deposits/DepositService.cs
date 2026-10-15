@@ -34,6 +34,19 @@ internal sealed class DepositService(
         EnsureIdempotencyKey(command.IdempotencyKey);
         var requestHash = RequestHasher.Hash(command);
 
+        // Begin the transaction before checking idempotency.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted,
+            cancellationToken);
+
+        // Serialize concurrent requests using the same idempotency key.
+        await IdempotencyLocks.AcquireAsync(
+            dbContext,
+            command.RequesterUserId,
+            OperationType,
+            command.IdempotencyKey,
+            cancellationToken);
+
         var existingRecord = await dbContext.IdempotencyRecords
             .AsNoTracking()
             .SingleOrDefaultAsync(record =>
@@ -50,18 +63,35 @@ internal sealed class DepositService(
                     "The same Idempotency-Key was already used with a different request payload.");
             }
 
-            return JsonSerializer.Deserialize<DepositResponse>(existingRecord.ResponsePayload, JsonOptions)
-                ?? throw new InvalidOperationException("Stored idempotency response could not be deserialized.");
+            var replay = JsonSerializer.Deserialize<DepositResponse>(
+                existingRecord.ResponsePayload,
+                JsonOptions)
+                ?? throw new InvalidOperationException(
+                    "Stored idempotency response could not be deserialized.");
+
+            await transaction.CommitAsync(cancellationToken);
+            return replay;
         }
 
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        var locked = await AccountLocks.AcquireAsync(dbContext, [command.AccountId], cancellationToken);
+        var locked = await AccountLocks.AcquireAsync(
+            dbContext,
+            [command.AccountId],
+            cancellationToken);
+
         var accountReadModel = locked[command.AccountId];
 
-        EnsureCanDeposit(accountReadModel, command.RequesterUserId, command.RequesterRole);
+        EnsureCanDeposit(
+            accountReadModel,
+            command.RequesterUserId,
+            command.RequesterRole);
 
-        var events = await eventStore.LoadAsync(new AccountId(command.AccountId), cancellationToken);
-        var account = Account.Rehydrate(events.Select(envelope => envelope.Event));
+        var events = await eventStore.LoadAsync(
+            new AccountId(command.AccountId),
+            cancellationToken);
+
+        var account = Account.Rehydrate(
+            events.Select(envelope => envelope.Event));
+
         var expectedVersion = account.Version;
         var amount = Money.FromOperationAmount(command.Amount);
 
@@ -92,6 +122,7 @@ internal sealed class DepositService(
             depositedEvent.OccurredOn);
 
         var correlationId = Guid.NewGuid();
+
         outboxWriter.Add(
             new MoneyDepositedIntegrationEvent(
                 response.AccountId,
@@ -129,6 +160,7 @@ internal sealed class DepositService(
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
         account.ClearUncommittedEvents();
 
         return response;
@@ -144,20 +176,28 @@ internal sealed class DepositService(
 
     private static void EnsureIdempotencyKey(string idempotencyKey)
     {
-        if (string.IsNullOrWhiteSpace(idempotencyKey))
+        if (string.IsNullOrWhiteSpace(idempotencyKey)
+            || idempotencyKey.Length > 256)
         {
-            throw new ArgumentException("Idempotency-Key header is required.", nameof(idempotencyKey));
+            throw new ArgumentException(
+                "Idempotency-Key header must contain between 1 and 256 characters.",
+                nameof(idempotencyKey));
         }
     }
 
-    private static void EnsureCanDeposit(AccountReadModel account, Guid requesterUserId, string requesterRole)
+    private static void EnsureCanDeposit(
+        AccountReadModel account,
+        Guid requesterUserId,
+        string requesterRole)
     {
-        if (requesterRole == UserRoles.Admin || account.OwnerUserId == requesterUserId)
+        if (requesterRole == UserRoles.Admin
+            || account.OwnerUserId == requesterUserId)
         {
             return;
         }
 
-        throw new ForbiddenException("Customers can deposit only into their own accounts.");
+        throw new ForbiddenException(
+            "Customers can deposit only into their own accounts.");
     }
 
     private static class StatusCodes

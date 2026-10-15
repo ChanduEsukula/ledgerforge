@@ -35,6 +35,19 @@ internal sealed class TransferService(
         EnsureIdempotencyKey(command.IdempotencyKey);
         var requestHash = RequestHasher.Hash(command);
 
+        // Begin the transaction before checking idempotency.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted,
+            cancellationToken);
+
+        // Serialize concurrent requests using the same idempotency key.
+        await IdempotencyLocks.AcquireAsync(
+            dbContext,
+            command.RequesterUserId,
+            OperationType,
+            command.IdempotencyKey,
+            cancellationToken);
+
         var existingRecord = await dbContext.IdempotencyRecords
             .AsNoTracking()
             .SingleOrDefaultAsync(record =>
@@ -51,11 +64,16 @@ internal sealed class TransferService(
                     "The same Idempotency-Key was already used with a different request payload.");
             }
 
-            return JsonSerializer.Deserialize<TransferResponse>(existingRecord.ResponsePayload, JsonOptions)
-                ?? throw new InvalidOperationException("Stored idempotency response could not be deserialized.");
+            var replay = JsonSerializer.Deserialize<TransferResponse>(
+                existingRecord.ResponsePayload,
+                JsonOptions)
+                ?? throw new InvalidOperationException(
+                    "Stored idempotency response could not be deserialized.");
+
+            await transaction.CommitAsync(cancellationToken);
+            return replay;
         }
 
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         var response = await PostAsync(command, cancellationToken);
 
         dbContext.IdempotencyRecords.Add(new IdempotencyRecord
@@ -83,25 +101,43 @@ internal sealed class TransferService(
     {
         if (dbContext.Database.CurrentTransaction is null)
         {
-            throw new InvalidOperationException("Transfer posting requires a caller-owned transaction.");
+            throw new InvalidOperationException(
+                "Transfer posting requires a caller-owned transaction.");
         }
 
         if (command.SourceAccountId == command.DestinationAccountId)
         {
-            throw new SameAccountTransferException("Source and destination accounts must be different.");
+            throw new SameAccountTransferException(
+                "Source and destination accounts must be different.");
         }
 
         var locked = await AccountLocks.AcquireAsync(
-            dbContext, [command.SourceAccountId, command.DestinationAccountId], cancellationToken);
+            dbContext,
+            [command.SourceAccountId, command.DestinationAccountId],
+            cancellationToken);
+
         var sourceReadModel = locked[command.SourceAccountId];
         var destinationReadModel = locked[command.DestinationAccountId];
 
-        EnsureCanTransfer(sourceReadModel, command.RequesterUserId, command.RequesterRole);
+        EnsureCanTransfer(
+            sourceReadModel,
+            command.RequesterUserId,
+            command.RequesterRole);
 
-        var sourceEvents = await eventStore.LoadAsync(new AccountId(command.SourceAccountId), cancellationToken);
-        var destinationEvents = await eventStore.LoadAsync(new AccountId(command.DestinationAccountId), cancellationToken);
-        var source = Account.Rehydrate(sourceEvents.Select(envelope => envelope.Event));
-        var destination = Account.Rehydrate(destinationEvents.Select(envelope => envelope.Event));
+        var sourceEvents = await eventStore.LoadAsync(
+            new AccountId(command.SourceAccountId),
+            cancellationToken);
+
+        var destinationEvents = await eventStore.LoadAsync(
+            new AccountId(command.DestinationAccountId),
+            cancellationToken);
+
+        var source = Account.Rehydrate(
+            sourceEvents.Select(envelope => envelope.Event));
+
+        var destination = Account.Rehydrate(
+            destinationEvents.Select(envelope => envelope.Event));
+
         var sourceExpectedVersion = source.Version;
         var destinationExpectedVersion = destination.Version;
         var amount = Money.FromOperationAmount(command.Amount);
@@ -137,6 +173,7 @@ internal sealed class TransferService(
             DateTimeOffset.UtcNow);
 
         var correlationId = Guid.NewGuid();
+
         outboxWriter.Add(
             new TransferCompletedIntegrationEvent(
                 response.TransferId,
@@ -191,8 +228,10 @@ internal sealed class TransferService(
     private static string SerializeDirectResponse(TransferResponse response)
     {
         var payload = JsonSerializer.SerializeToNode(response, JsonOptions)!;
-        // Distinguish new direct transfers from ambiguous pre-Phase-1 PIX-prefixed records.
+
+        // Distinguish direct transfers from ambiguous legacy PIX records.
         payload["operationOrigin"] = "DirectTransfer";
+
         return payload.ToJsonString(JsonOptions);
     }
 
@@ -202,18 +241,24 @@ internal sealed class TransferService(
     {
         var transfer = await dbContext.TransfersReadModel
             .AsNoTracking()
-            .SingleOrDefaultAsync(candidate => candidate.Id == query.TransferId, cancellationToken)
+            .SingleOrDefaultAsync(
+                candidate => candidate.Id == query.TransferId,
+                cancellationToken)
             ?? throw new NotFoundException("Transfer was not found.");
 
-        if (query.RequesterRole != UserRoles.Admin && transfer.OwnerUserId != query.RequesterUserId)
+        if (query.RequesterRole != UserRoles.Admin
+            && transfer.OwnerUserId != query.RequesterUserId)
         {
-            throw new ForbiddenException("Customers can access only their own transfers.");
+            throw new ForbiddenException(
+                "Customers can access only their own transfers.");
         }
 
         return ToResponse(transfer);
     }
 
-    private static void UpdateAccountReadModel(AccountReadModel readModel, Account account)
+    private static void UpdateAccountReadModel(
+        AccountReadModel readModel,
+        Account account)
     {
         readModel.Status = account.Status.ToString();
         readModel.Balance = account.Balance.Amount;
@@ -231,20 +276,28 @@ internal sealed class TransferService(
 
     private static void EnsureIdempotencyKey(string idempotencyKey)
     {
-        if (string.IsNullOrWhiteSpace(idempotencyKey))
+        if (string.IsNullOrWhiteSpace(idempotencyKey)
+            || idempotencyKey.Length > 256)
         {
-            throw new ArgumentException("Idempotency-Key header is required.", nameof(idempotencyKey));
+            throw new ArgumentException(
+                "Idempotency-Key header must contain between 1 and 256 characters.",
+                nameof(idempotencyKey));
         }
     }
 
-    private static void EnsureCanTransfer(AccountReadModel sourceAccount, Guid requesterUserId, string requesterRole)
+    private static void EnsureCanTransfer(
+        AccountReadModel sourceAccount,
+        Guid requesterUserId,
+        string requesterRole)
     {
-        if (requesterRole == UserRoles.Customer && sourceAccount.OwnerUserId == requesterUserId)
+        if (requesterRole == UserRoles.Customer
+            && sourceAccount.OwnerUserId == requesterUserId)
         {
             return;
         }
 
-        throw new ForbiddenException("Customers can transfer only from their own accounts.");
+        throw new ForbiddenException(
+            "Customers can transfer only from their own accounts.");
     }
 
     private static TransferResponse ToResponse(TransferReadModel transfer)
