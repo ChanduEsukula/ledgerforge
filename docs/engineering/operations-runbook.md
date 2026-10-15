@@ -4,7 +4,7 @@
 
 ## Reproduce development safely
 
-1. Confirm `git status`, installed SDK and selected Docker context. All projects currently target net8.0. Read the baseline report for the verified SDK/test environment.
+1. Confirm `git status`, installed SDK and selected Docker context. All eight production and test projects currently target net10.0. Read the baseline report for the verified SDK/test environment.
 2. Generate/inject JWT signing material as described in [secure local setup](jwt-configuration.md); Compose rejects an empty key. Review sample configuration and port exposure before starting. `scripts/start-local.sh` starts an isolated Compose project, but its printed API URL is fixed at port 5000; consult configured API_PORT. A successful Compose start is not proof of readiness.
 3. Start according to existing README/scripts after checking that no valuable external database is configured. API startup automatically migrates the configured PostgreSQL database; use disposable local storage. Worker can race initial schema creation. Do not use these defaults publicly.
 4. Inspect `docker compose ps` and bounded API/worker logs for the correct project. `/health/live` and `/health/ready` currently have no dependency checks; a 200 only proves the host answered.

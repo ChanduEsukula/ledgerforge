@@ -12,8 +12,8 @@
 Prepare a local environment with Docker Compose, create users and accounts, deposit enough balance into the source account, and export the variables used by the scripts.
 
 ```bash
-k6 run -e BASE_URL=http://localhost:5000 -e TOKEN=$TOKEN -e SOURCE_ACCOUNT_ID=$SOURCE_ACCOUNT_ID -e DESTINATION_ACCOUNT_ID=$DESTINATION_ACCOUNT_ID performance/k6-transfer-test.js
-k6 run -e BASE_URL=http://localhost:5000 -e TOKEN=$TOKEN -e ACCOUNT_ID=$ACCOUNT_ID performance/k6-statement-test.js
+k6 run -e BASE_URL=http://localhost:5001 -e TOKEN=$TOKEN -e SOURCE_ACCOUNT_ID=$SOURCE_ACCOUNT_ID -e DESTINATION_ACCOUNT_ID=$DESTINATION_ACCOUNT_ID performance/k6-transfer-test.js
+k6 run -e BASE_URL=http://localhost:5001 -e TOKEN=$TOKEN -e ACCOUNT_ID=$ACCOUNT_ID performance/k6-statement-test.js
 ```
 
 ## Latest Measurement

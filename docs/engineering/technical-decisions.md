@@ -26,7 +26,7 @@ Each ADR would benefit from decision date, code links, explicit tested guarantee
 5. **Add a genuine journal only as an incremental feature.** Existing account events, transfer records and statement debit/credit directions are not a double-entry ledger. Define accounts/currency/posting invariants, balance per journal transaction, immutability/reversals and independent reconciliation, then integrate posting into the existing database transaction. Do not rely on a row CHECK constraint to validate a multi-row balance.
 6. **Treat Redis as optional until a measured use case exists.** Remove inflated capability language now through approved documentation work; retain or simplify runtime dependency only after all consumers/config/CI are reviewed. No cache should become financial authority.
 7. **Measure representative workloads before optimizing.** k6 targets are goals. Add seeded datasets, per-run idempotency namespace, classified outcomes, invariant validation and raw measurement artifacts. Prioritize correctness under contention before latency improvements.
-8. **Retain .NET 8 for this audit; evaluate modernization separately.** An installed SDK is not a reason to retarget. Upgrade only with verified support lifecycle, package/Docker/CI compatibility and unchanged financial tests. Refer to modernization review for current authoritative support/dependency findings.
+8. **Historical audit decision: retain .NET 8 pending controlled modernization.** An installed SDK is not a reason to retarget. Upgrade only with verified support lifecycle, package/Docker/CI compatibility and unchanged financial tests. Refer to modernization review for current authoritative support/dependency findings.
 
 ## Documentation corrections for the next approved change
 

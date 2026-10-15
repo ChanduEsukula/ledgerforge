@@ -1,6 +1,6 @@
 # Reliability guarantees after Phase 1
 
-Updated 2026-10-14. Mechanisms are bounded to the implemented service paths and executed tests; this is not production certification. [Phase 1 report](../audits/phase-1-implementation-report.md) records reproductions, cutover constraints and 76 passing cases. The original baseline report describes the pre-correction revision.
+Updated 2026-10-14. Mechanisms are bounded to the implemented service paths and executed tests; this is not production certification. [Phase 1 report](../audits/phase-1-implementation-report.md) records reproductions, cutover constraints and 76 passing cases at that historical revision. A later local .NET 10 test run on 2026-10-15 passed 87 tests (0 failures, 0 skipped). The original baseline report describes the pre-correction revision.
 
 | Capability | Implemented mechanism | Tested boundary / limitation |
 |---|---|---|

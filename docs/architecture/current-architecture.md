@@ -17,7 +17,7 @@ flowchart LR
 
 ## Boundaries and dependencies
 
-- Domain: independent net8.0 project with Account aggregate, Money/AccountId/UserId value objects, domain events and exceptions. It has actual business invariants rather than only DTOs (`src/Banking.Domain/Accounts/Account.cs:75-143`).
+- Domain: independent net10.0 project with Account aggregate, Money/AccountId/UserId value objects, domain events and exceptions. It has actual business invariants rather than only DTOs (`src/Banking.Domain/Accounts/Account.cs:75-143`).
 - Application: references Domain, contains command/query/request/response records and service/event-store/outbox/clock interfaces. It contains no concrete command handlers or use-case orchestration (`src/Banking.Application/Banking.Application.csproj:4`).
 - Infrastructure: references Application and Domain; implements auth/account/deposit/transfer/PIX/statement services, EF context/event store and outbox persistence (`src/Banking.Infrastructure/Banking.Infrastructure.csproj:4-18`, `DependencyInjection.cs:35-48`). Business orchestration and policy checks reside here alongside provider details. Scoped service implementations share one scoped EF context.
 - API: references Application and Infrastructure; composes services, JWT validation/role policies, FluentValidation, Serilog, OpenTelemetry, rate limiter, Swagger and controllers (`src/Banking.Api/Program.cs:29-120`, `Banking.Api.csproj:4-5`). Startup always applies migrations and development conditionally seeds users (`Program.cs:125-129`). Readiness and liveness register the same generic health framework without dependency checks (`:34`, `:144-145`).

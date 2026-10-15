@@ -14,6 +14,6 @@ Updated after Phase 1 on 2026-10-14. See [implementation evidence](../audits/pha
 - Direct deposit/transfer simultaneous identical-key winner replay remains incomplete; successful key expiry is informational with no purge policy. PIX same-key serialization is implemented, but lock waits/timeouts and uncertain client responses still require retrying the original key.
 - Rate limits are per-process. Account/PIX lists load all matching rows (`AccountService.cs:51-60`; `PixService.cs:69-75`); statements have bounded page size but offset pagination and no unique order tie-breaker (`StatementService.cs:20-21,54-63`). No measured load limit or latency target exists.
 - Seeded email normalization differs from login normalization (`DevelopmentDataSeeder.cs:38`; `AuthService.cs:157`), so sample login instructions require correction and verification.
-- .NET 8 approaches end of support on 2026-11-10; controlled .NET 10 evaluation is recommended, with package advisories addressed. See ../audits/modernization-review.md.
+- All production and test projects now target .NET 10. The historical modernization review documents the earlier .NET 8 baseline; dependency advisories and future SDK updates still require review.
 
 No deployed environment, paid cloud resources, production database, or live credentials were accessed. Passing current tests, where recorded in baseline-report.md, does not establish behavior for the failure cases above. Remediation should remain incremental and be approved before source changes.
