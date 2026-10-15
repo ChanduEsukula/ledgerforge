@@ -321,6 +321,26 @@ Targets:
 The `performance` folder contains starter k6 scripts for transfer and statement scenarios. These scripts are intended to be run against a locally seeded environment.
 
 
+## Automated Banking Demo
+
+Start LedgerForge:
+
+    ./scripts/start-local.sh
+
+Run the automated banking demonstration:
+
+    python3 scripts/demo-banking.py
+
+The demonstration registers two customers, opens accounts, deposits $100, transfers $30, and verifies final balances of $70 and $30.
+
+It also verifies six persisted account events and checks that the current deposit and transfer outbox messages reach Processed status.
+
+Each run generates unique customer identities and idempotency keys.
+
+Requirements: Python 3, Docker, and the running LedgerForge stack. The script accesses the local PostgreSQL container directly.
+
+A Processed outbox status does not prove exactly-once delivery or downstream message consumption.
+
 ## One-Command Local Demo
 
 From the repository root, start the complete Docker stack:
