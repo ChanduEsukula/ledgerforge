@@ -26,13 +26,48 @@ interface StatementEntry {
 interface Statement { entries: StatementEntry[] }
 
 const messages: Record<number, string> = {
-  400: 'Check the request. Amounts must be between 0.01 and 100 demo units.',
+  400: 'Check the request and try again.',
   401: 'Your demo session has expired or is no longer valid. Start Fresh to continue.',
   403: 'This action or account is not available in your demo session.',
   404: 'Demo sessions are unavailable. The local API must have Demo__Enabled=true.',
-  409: 'The operation was rejected: insufficient funds or a conflicting request.',
+  409: 'The operation was rejected because of a conflict. Refresh account data and try again.',
   429: 'The demo limit has been reached. Sessions allow 20 financial attempts; new sessions also have provisioning limits.',
 }
+// Classify only known ProblemDetails fields; never display arbitrary server details.
+function problemMessage(status: number, path: string, problem: unknown): string | undefined {
+  if (!problem || typeof problem !== 'object') return undefined
+  const { title, errors } = problem as { title?: unknown; errors?: unknown }
+  if (status === 400) {
+    if (title === 'Invalid amount' || title === 'Demo operations cannot exceed 100 demo units') {
+      return 'Enter an amount between 0.01 and 100 demo units.'
+    }
+    if (errors && typeof errors === 'object') {
+      const fields = Object.entries(errors)
+      if (fields.some(([field]) => field.toLowerCase() === 'amount')) {
+        return 'Enter an amount between 0.01 and 100 demo units.'
+      }
+      if (path === 'transfers' && fields.some(([field, values]) => field.toLowerCase() === 'destinationaccountid'
+        && Array.isArray(values) && values.some(value => typeof value === 'string' && value.includes('must not be equal')))) {
+        return 'Choose different source and destination accounts.'
+      }
+    }
+  }
+  if (status === 409 && path === 'transfers') {
+    if (title === 'Insufficient funds') return 'The source account has insufficient funds for this transfer.'
+    if (title === 'Invalid transfer') return 'Choose different source and destination accounts.'
+    if (title === 'Idempotency conflict') return 'This request key was already used for a different operation. Start a new operation.'
+    if (title === 'Inactive account') return 'One of these accounts is inactive. Refresh account data before transferring.'
+  }
+  if (status === 401 && title === 'Demo session expired') return 'Your demo session has expired. Start Fresh to continue.'
+  if (status === 429) {
+    if (title === 'Demo write budget exhausted or session expired') {
+      return 'Your demo session has used its 20 financial attempts. Start Fresh to request a new session; provisioning limits still apply.'
+    }
+    if (title === 'Demo provisioning limit reached') return 'New demo sessions are temporarily limited. Please try again later.'
+  }
+  return undefined
+}
+
 export class ApiError extends Error {
   constructor(public readonly status: number, detail?: string) {
     super(detail || messages[status] || 'The API could not complete the request. Please try again later.')
@@ -75,8 +110,8 @@ class BankingApi {
     }
     if (!response.ok) {
       if (response.status === 401 && session === this.session) this.expire()
-      // Use fixed messages: never render server traces, credentials or arbitrary HTML.
-      throw new ApiError(response.status)
+      const problem: unknown = await response.json().catch(() => null)
+      throw new ApiError(response.status, problemMessage(response.status, path, problem))
     }
     return response.json() as Promise<T>
   }
@@ -141,11 +176,12 @@ class BankingApi {
       }
     }).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     return {
-      accounts: session.accounts.map((account, index) => {
+      // Only render balances actually returned by the authoritative account query.
+      accounts: session.accounts.flatMap<Account>((account, index) => {
         const detail = details.find(item => item.accountId === account.accountId)
-        if (!detail) throw new Error('The API did not return both demo accounts.')
-        return { id: idOf(account.accountId), name: account.name, number: `LF • ${account.accountId.slice(0, 8)}`,
-          balance: detail.balance, accent: index === 0 ? 'blue' : 'violet' }
+        if (!detail) return []
+        return [{ id: idOf(account.accountId), name: account.name, number: `LF • ${account.accountId.slice(0, 8)}`,
+          balance: detail.balance, accent: index === 0 ? 'blue' : 'violet' }]
       }),
       transactions,
     }
@@ -181,6 +217,10 @@ class BankingApi {
 
   transfer(source: AccountId, destination: AccountId, amount: number) {
     const session = this.activeSession()
+    if (source === destination) throw new ApiError(400, 'Choose different source and destination accounts.')
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100) {
+      throw new ApiError(400, 'Enter an amount between 0.01 and 100 demo units.')
+    }
     return this.write('transfers', { sourceAccountId: session.accounts[source === 'checking' ? 0 : 1].accountId,
       destinationAccountId: session.accounts[destination === 'checking' ? 0 : 1].accountId, amount, description: 'Fictional demo transfer' })
   }

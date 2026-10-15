@@ -48,7 +48,14 @@ delete or reset the previous backend records or extend an existing token.
 
 Both forms have a 100-unit maximum; all isolation, amount and quota enforcement
 remains on the server. HTTP 400/401/403/409/429 produce actionable messages. A
-rejected operation never creates a local transaction or success notice.
+rejected operation never creates a local transaction or success notice. The transfer
+destination excludes the selected source and automatically switches when needed.
+Submission is disabled when no other account is available; the submit handler
+also rejects that state. Partial account responses never fabricate balances.
+Known ProblemDetails titles and validation fields distinguish invalid amounts,
+identical accounts, insufficient funds, session expiry and exhausted write quotas.
+Unknown or non-JSON responses retain a safe status-based fallback; server details
+are never displayed verbatim.
 
 Financial operations generate UUID idempotency keys. An ambiguous network/server
 failure retains the same key for a retry of the same intent. Every HTTP attempt
@@ -67,7 +74,7 @@ npm test
 
 Playwright starts Vite and the real API on **loopback port 15001** using the existing
 `BankingApiFactory` and disposable PostgreSQL, Redis and RabbitMQ containers. Docker
-must be running. Ports 15001 and 5173 must be free; tests deliberately refuse to
+must be running. Ports 15001 and 15173 must be free; tests deliberately refuse to
 reuse an existing server. The harness raises provisioning limits only in its
 disposable test host so repeatable tests do not depend on public throttles.
 It does not connect to the existing Compose database. Shutdown disposes the test
@@ -94,7 +101,7 @@ The exported Google Fonts imports remain, with local fallback fonts when offline
 
 - `npm run typecheck`: passed.
 - `npm run build`: passed (Vite 8.3.4 production output).
-- `npm test -- --reporter=line`: 13 passed, 0 failed, 0 skipped in Chromium.
+- `npm test -- --reporter=line`: 27 passed, 0 failed, 0 skipped in Chromium.
 - Complete .NET suite: 140 passed, 0 failed, 0 skipped (114 integration, 22 unit,
   4 architecture).
 - Solution-wide .NET formatting verification and `git diff --check`: passed.

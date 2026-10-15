@@ -591,15 +591,27 @@ function Dashboard({
     void load()
   }, [load])
 
+  const accounts = snapshot?.accounts ?? []
+  const source = accounts.some(account => account.id === transfer.source) ? transfer.source : accounts[0]?.id ?? ""
+  const destinations = source ? accounts.filter(account => account.id !== source) : []
+  const depositDestination = accounts.some(account => account.id === deposit.destination)
+    ? deposit.destination : accounts[0]?.id ?? ""
+  const destination = destinations.some(account => account.id === transfer.destination)
+    ? transfer.destination : destinations[0]?.id ?? ""
+
   const submitTransfer = async (event: FormEvent) => {
     event.preventDefault()
     setError("")
     setNotice("")
+    if (!source || !destination) {
+      setError("No other account is available for this transfer.")
+      return
+    }
     setSubmitting("transfer")
     try {
       const updated = await bankingApi.transfer(
-        transfer.source,
-        transfer.destination,
+        source,
+        destination,
         Number(transfer.amount),
       )
       setSnapshot(updated)
@@ -621,10 +633,14 @@ function Dashboard({
     event.preventDefault()
     setError("")
     setNotice("")
+    if (!depositDestination) {
+      setError("No account is available for this deposit.")
+      return
+    }
     setSubmitting("deposit")
     try {
       const updated = await bankingApi.deposit(
-        deposit.destination,
+        depositDestination,
         Number(deposit.amount),
       )
       setSnapshot(updated)
@@ -680,7 +696,6 @@ function Dashboard({
     )
   }
 
-  const accounts = snapshot?.accounts ?? []
   const transactions = snapshot?.transactions ?? []
   const total = accounts.reduce((sum, account) => sum + account.balance, 0)
   const paginated = transactions.slice((page - 1) * pageSize, page * pageSize)
@@ -847,10 +862,7 @@ function Dashboard({
                           setTransfer((current) => ({
                             ...current,
                             source: account.id,
-                            destination:
-                              account.id === "checking"
-                                ? "savings"
-                                : "checking",
+                            destination: accounts.find(other => other.id !== account.id)?.id ?? current.destination,
                           }))
                           setView("transfer")
                         }}
@@ -879,11 +891,12 @@ function Dashboard({
                     <div className="form-row">
                       <Field label="From account">
                         <select
-                          value={transfer.source}
+                          value={source}
                           onChange={(e) =>
-                            setTransfer({
-                              ...transfer,
-                              source: e.target.value as AccountId,
+                            setTransfer(current => {
+                              const source = e.target.value as AccountId
+                              return { ...current, source,
+                                destination: accounts.find(account => account.id !== source)?.id ?? current.destination }
                             })
                           }
                         >
@@ -899,7 +912,8 @@ function Dashboard({
                       </span>
                       <Field label="To account">
                         <select
-                          value={transfer.destination}
+                          value={destination}
+                          disabled={!destinations.length}
                           onChange={(e) =>
                             setTransfer({
                               ...transfer,
@@ -907,7 +921,8 @@ function Dashboard({
                             })
                           }
                         >
-                          {accounts.map((account) => (
+                          {!destinations.length && <option value="">No other account available</option>}
+                          {destinations.map((account) => (
                             <option key={account.id} value={account.id}>
                               {account.name}
                             </option>
@@ -933,7 +948,8 @@ function Dashboard({
                         <span>units</span>
                       </div>
                     </Field>
-                    <Button disabled={!!submitting || loading} type="submit">
+                    {!destination && <p role="status">No other account is available for this transfer.</p>}
+                    <Button disabled={!!submitting || loading || !destination} type="submit">
                       {submitting === "transfer"
                         ? "Processing simulated transfer…"
                         : "Submit simulated transfer"}
@@ -956,7 +972,7 @@ function Dashboard({
                     </div>
                     <Field label="Deposit to">
                       <select
-                        value={deposit.destination}
+                        value={depositDestination}
                         onChange={(e) =>
                           setDeposit({
                             ...deposit,
@@ -993,7 +1009,7 @@ function Dashboard({
                       </div>
                     </Field>
                     <Button
-                      disabled={!!submitting || loading}
+                      disabled={!!submitting || loading || !depositDestination}
                       type="submit"
                       variant="secondary"
                     >

@@ -172,3 +172,107 @@ test('real API: the twenty-attempt financial quota cannot be extended in the bro
   await page.getByRole('button', { name: 'View all', exact: true }).click()
   await expect(page.locator('.pagination')).toContainText('of 21')
 })
+
+test('transfer account choices stay distinct when the source changes', async ({ page }) => {
+  await launch(page)
+  const from = page.getByLabel('From account')
+  const to = page.getByLabel('To account')
+  await expect(to).toHaveValue('savings')
+  await expect(to.locator('option[value="checking"]')).toHaveCount(0)
+  await from.selectOption('savings')
+  await expect(to).toHaveValue('checking')
+  await expect(to.locator('option[value="savings"]')).toHaveCount(0)
+  await from.selectOption('checking')
+  await expect(to).toHaveValue('savings')
+})
+
+test('no other available account disables transfers and rejects programmatic submission', async ({ page }) => {
+  await page.route('**/api/v1/accounts', async route => {
+    const response = await route.fetch()
+    const accounts = await response.json() as { accountId: string }[]
+    await route.fulfill({ response, json: accounts.slice(0, 1) })
+  })
+  await launch(page)
+  let posts = 0
+  page.on('request', request => { if (request.url().endsWith('/api/v1/transfers')) posts++ })
+  await expect(page.getByLabel('To account')).toBeDisabled()
+  await expect(transferButton(page)).toBeDisabled()
+  await expect(page.getByRole('status').filter({ hasText: 'No other account' })).toBeVisible()
+  await page.getByLabel('Transfer amount').fill('1')
+  await page.getByLabel('Transfer amount').evaluate(input => (input as HTMLInputElement).form!.requestSubmit())
+  await expect(page.getByRole('alert')).toContainText('No other account')
+  expect(posts).toBe(0)
+})
+
+for (const amount of ['0', '-1', '101']) {
+  test(`invalid transfer amount ${amount} has a specific message and sends no write`, async ({ page }) => {
+    await launch(page)
+    let posts = 0
+    page.on('request', request => { if (request.url().endsWith('/api/v1/transfers')) posts++ })
+    // Exercise the handler guard independently of native browser constraint validation.
+    await page.getByLabel('Transfer amount').evaluate(input => { (input as HTMLInputElement).form!.noValidate = true })
+    await page.getByLabel('Transfer amount').fill(amount)
+    await transferButton(page).click()
+    await expect(page.getByRole('alert')).toContainText('Enter an amount between 0.01 and 100')
+    await expect(page.locator('.alert--success')).toHaveCount(0)
+    expect(posts).toBe(0)
+  })
+}
+
+for (const scenario of [
+  { status: 400, problem: { errors: { Amount: ['Amount must be greater than zero.'] } }, message: 'Enter an amount between 0.01 and 100' },
+  { status: 400, problem: { errors: { DestinationAccountId: ["'Destination Account Id' must not be equal to 'example-id'."] } }, message: 'Choose different source and destination accounts' },
+  { status: 409, problem: { title: 'Invalid transfer' }, message: 'Choose different source and destination accounts' },
+  { status: 401, problem: { title: 'Demo session expired' }, message: 'Your demo session has expired. Start Fresh' },
+  { status: 429, problem: { title: 'Demo write budget exhausted or session expired' }, message: 'used its 20 financial attempts' },
+]) {
+  test(`ProblemDetails ${scenario.status}: ${scenario.message}`, async ({ page }) => {
+    await launch(page)
+    await page.route('**/api/v1/transfers', route => route.fulfill({ status: scenario.status,
+      contentType: 'application/problem+json', body: JSON.stringify(scenario.problem) }))
+    await page.getByLabel('Transfer amount').fill('10')
+    await transferButton(page).click()
+    await expect(page.getByRole('alert')).toContainText(scenario.message)
+    await expect(page.locator('.alert--success')).toHaveCount(0)
+  })
+}
+
+test('unknown backend details use a safe fallback without guessing insufficient funds', async ({ page }) => {
+  await launch(page)
+  await page.route('**/api/v1/transfers', route => route.fulfill({ status: 409,
+    contentType: 'application/problem+json', body: JSON.stringify({ title: 'Unknown conflict', detail: '<script>private-server-detail</script>' }) }))
+  await page.getByLabel('Transfer amount').fill('10')
+  await transferButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('because of a conflict')
+  await expect(page.getByRole('alert')).not.toContainText('insufficient funds')
+  await expect(page.locator('body')).not.toContainText('private-server-detail')
+})
+
+test('non-JSON backend errors retain the safe status fallback', async ({ page }) => {
+  await launch(page)
+  await page.route('**/api/v1/transfers', route => route.fulfill({ status: 400, contentType: 'text/html', body: '<h1>private-server-detail</h1>' }))
+  await page.getByLabel('Transfer amount').fill('10')
+  await transferButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('Check the request')
+  await expect(page.locator('body')).not.toContainText('private-server-detail')
+})
+
+for (const rejection of ['identical accounts', 'amount above limit'] as const) {
+  test(`real API ProblemDetails: ${rejection}`, async ({ page }) => {
+    await launch(page)
+    // Keep the UI valid; corrupt the outgoing test request to exercise real backend validation.
+    await page.route('**/api/v1/transfers', async route => {
+      const body = route.request().postDataJSON() as { sourceAccountId: string; destinationAccountId: string; amount: number }
+      if (rejection === 'identical accounts') body.destinationAccountId = body.sourceAccountId
+      else body.amount = 101
+      await route.continue({ postData: JSON.stringify(body) })
+    })
+    await page.getByLabel('Transfer amount').fill('10')
+    await transferButton(page).click()
+    await expect(page.getByRole('alert')).toContainText(rejection === 'identical accounts'
+      ? 'Choose different source and destination accounts' : 'Enter an amount between 0.01 and 100')
+    await expect(page.locator('.alert--success')).toHaveCount(0)
+    await expect(checking(page)).toContainText('1,000')
+    await expect(page.locator('tbody tr')).toHaveCount(1)
+  })
+}
