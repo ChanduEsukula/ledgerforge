@@ -1,0 +1,193 @@
+export type AccountId = 'checking' | 'savings'
+export interface Account {
+  id: AccountId
+  name: string
+  number: string
+  balance: number
+  accent: 'blue' | 'violet'
+}
+export interface Transaction {
+  id: string
+  type: 'Transfer' | 'Deposit'
+  createdAt: string
+  source: AccountId | null
+  destination: AccountId
+  amount: number
+  status: 'Completed'
+}
+export interface BankingSnapshot { accounts: Account[]; transactions: Transaction[] }
+interface ProvisionedAccount { accountId: string; name: string; balance: number }
+interface DemoSession { sessionId: string; accessToken: string; expiresAt: string; accounts: ProvisionedAccount[] }
+interface AccountDetails { accountId: string; balance: number }
+interface StatementEntry {
+  operationId: string; accountId: string; operationType: string; direction: string
+  amount: number; occurredOn: string
+}
+interface Statement { entries: StatementEntry[] }
+
+const messages: Record<number, string> = {
+  400: 'Check the request. Amounts must be between 0.01 and 100 demo units.',
+  401: 'Your demo session has expired or is no longer valid. Start Fresh to continue.',
+  403: 'This action or account is not available in your demo session.',
+  404: 'Demo sessions are unavailable. The local API must have Demo__Enabled=true.',
+  409: 'The operation was rejected: insufficient funds or a conflicting request.',
+  429: 'The demo limit has been reached. Sessions allow 20 financial attempts; new sessions also have provisioning limits.',
+}
+export class ApiError extends Error {
+  constructor(public readonly status: number, detail?: string) {
+    super(detail || messages[status] || 'The API could not complete the request. Please try again later.')
+  }
+}
+
+// Tokens and pending idempotency keys exist only in this module's memory.
+class BankingApi {
+  private session: DemoSession | null = null
+  private expiresAt: number | null = null
+  private listeners = new Set<() => void>()
+  private launchPromise: Promise<BankingSnapshot> | null = null
+  private busy = false
+  private intent: { fingerprint: string; key: string; committed: boolean } | null = null
+  subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
+  getExpiry = () => this.expiresAt
+  private publish() { this.listeners.forEach(listener => listener()) }
+  expire = () => { if (this.session) { this.session = null; this.expiresAt = Math.min(this.expiresAt ?? Date.now(), Date.now()); this.publish() } }
+
+  private async request<T>(path: string, session: DemoSession | null, body?: object, key?: string): Promise<T> {
+    let response: Response
+    try {
+      response = await fetch(`/api/v1/${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: {
+          'X-Correlation-ID': crypto.randomUUID(),
+          ...(session ? { Authorization: `Bearer ${session.accessToken}` } : {}),
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(key ? { 'Idempotency-Key': key } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(15_000),
+        cache: 'no-store',
+        credentials: 'omit',
+      })
+    } catch {
+      throw new Error(key
+        ? 'The API could not be reached. A financial request may have been accepted; retry the same action to reuse its idempotency key.'
+        : 'The API could not be reached. Check that the local backend is running, then try again.')
+    }
+    if (!response.ok) {
+      if (response.status === 401 && session === this.session) this.expire()
+      // Use fixed messages: never render server traces, credentials or arbitrary HTML.
+      throw new ApiError(response.status)
+    }
+    return response.json() as Promise<T>
+  }
+
+  launch(): Promise<BankingSnapshot> {
+    if (this.launchPromise) return this.launchPromise
+    if (this.session) return this.getSnapshot()
+    if (this.expiresAt !== null) return Promise.reject(new ApiError(401))
+    return this.startFresh()
+  }
+
+  startFresh(): Promise<BankingSnapshot> {
+    if (this.launchPromise) return this.launchPromise
+    if (this.busy) return Promise.reject(new Error('Wait for the current operation to finish before starting fresh.'))
+    this.launchPromise = (async () => {
+      // An old session is replaced only once provisioning actually succeeds.
+      const session = await this.request<DemoSession>('demo/sessions', null, {})
+      if (session.accounts.length !== 2 || !Number.isFinite(Date.parse(session.expiresAt))) {
+        throw new Error('The API returned an invalid demo session.')
+      }
+      this.session = session
+      this.expiresAt = Date.parse(session.expiresAt)
+      this.intent = null
+      this.publish()
+      return this.getSnapshot()
+    })().finally(() => { this.launchPromise = null })
+    return this.launchPromise
+  }
+
+  private activeSession(): DemoSession {
+    if (!this.session || this.expiresAt === null || Date.now() >= this.expiresAt) {
+      if (this.session) this.expire()
+      throw new ApiError(401)
+    }
+    return this.session
+  }
+
+  async getSnapshot(): Promise<BankingSnapshot> {
+    const session = this.activeSession()
+    const [details, statements] = await Promise.all([
+      this.request<AccountDetails[]>('accounts', session),
+      // A session has only 20 writes plus initial funding: 100 entries per account is sufficient.
+      Promise.all(session.accounts.map(account => this.request<Statement>(`accounts/${account.accountId}/statement?page=1&pageSize=100`, session))),
+    ])
+    if (session !== this.session) throw new ApiError(401)
+    const idOf = (uuid: string): AccountId => {
+      const index = session.accounts.findIndex(account => account.accountId === uuid)
+      if (index < 0) throw new Error('The API returned an account outside this session.')
+      return index === 0 ? 'checking' : 'savings'
+    }
+    const entries = statements.flatMap(statement => statement.entries)
+    const groups = new Map<string, StatementEntry[]>()
+    for (const entry of entries) groups.set(entry.operationId, [...(groups.get(entry.operationId) || []), entry])
+    const transactions: Transaction[] = [...groups].map<Transaction>(([id, group]) => {
+      const credit = group.find(entry => entry.direction === 'Credit')
+      const debit = group.find(entry => entry.direction === 'Debit')
+      if (!credit || (credit.operationType === 'Transfer' && !debit)) throw new Error('The API returned an incomplete statement.')
+      return {
+        id, type: credit.operationType === 'Transfer' ? 'Transfer' : 'Deposit',
+        createdAt: credit.occurredOn, source: debit ? idOf(debit.accountId) : null,
+        destination: idOf(credit.accountId), amount: credit.amount, status: 'Completed',
+      }
+    }).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    return {
+      accounts: session.accounts.map((account, index) => {
+        const detail = details.find(item => item.accountId === account.accountId)
+        if (!detail) throw new Error('The API did not return both demo accounts.')
+        return { id: idOf(account.accountId), name: account.name, number: `LF • ${account.accountId.slice(0, 8)}`,
+          balance: detail.balance, accent: index === 0 ? 'blue' : 'violet' }
+      }),
+      transactions,
+    }
+  }
+
+  private async write(route: string, body: object): Promise<BankingSnapshot> {
+    if (this.busy) throw new Error('An operation is already in progress.')
+    const session = this.activeSession()
+    const fingerprint = JSON.stringify({ route, body })
+    if (this.intent && this.intent.fingerprint !== fingerprint) {
+      throw new Error('The previous operation has an uncertain result. Retry it with the same accounts and amount before submitting a different operation.')
+    }
+    const intent = this.intent ?? { fingerprint, key: crypto.randomUUID(), committed: false }
+    this.intent = intent
+    this.busy = true
+    try {
+      if (!intent.committed) {
+        await this.request(route, session, body, intent.key)
+        intent.committed = true
+      }
+      try {
+        const snapshot = await this.getSnapshot()
+        this.intent = null
+        return snapshot
+      } catch {
+        throw new Error('The operation was accepted, but account data could not refresh. Retry the same action to reload without posting it again.')
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) this.intent = null
+      throw error
+    } finally { this.busy = false }
+  }
+
+  transfer(source: AccountId, destination: AccountId, amount: number) {
+    const session = this.activeSession()
+    return this.write('transfers', { sourceAccountId: session.accounts[source === 'checking' ? 0 : 1].accountId,
+      destinationAccountId: session.accounts[destination === 'checking' ? 0 : 1].accountId, amount, description: 'Fictional demo transfer' })
+  }
+  deposit(destination: AccountId, amount: number) {
+    const session = this.activeSession()
+    return this.write('deposits', { accountId: session.accounts[destination === 'checking' ? 0 : 1].accountId,
+      amount, description: 'Fictional demo deposit' })
+  }
+}
+export const bankingApi = new BankingApi()

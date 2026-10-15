@@ -11,3 +11,5 @@ coverage/
 .env
 .env.*
 !.env.example
+# The React client runs separately; keep its dependencies out of backend image builds.
+frontend/

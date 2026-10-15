@@ -13,6 +13,9 @@ namespace Banking.IntegrationTests.Support;
 
 public sealed class BankingApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    // Allows browser tests to configure a directly hosted Kestrel factory.
+    public Action<IWebHostBuilder>? ConfigureHost { get; init; }
+
     private readonly string _signingKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:16-alpine")
@@ -111,5 +114,7 @@ public sealed class BankingApiFactory : WebApplicationFactory<Program>, IAsyncLi
                     ["Jwt:RefreshTokenDays"] = "7"
                 });
         });
+
+        ConfigureHost?.Invoke(builder);
     }
 }

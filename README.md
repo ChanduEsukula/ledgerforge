@@ -10,6 +10,8 @@ Its architecture combines event-sourced account movements, PostgreSQL transactio
 
 **Project status:** Working local Docker demonstration. The last verified automated test run passed 87 tests. This is an educational system, not a production banking platform.
 
+**Interactive React frontend:** [Run the complete local demo and browser tests](frontend/README.md). Demo mode is opt-in; visitor sessions use fictional funds and the existing API.
+
 PIX is simulated locally and does not connect to Banco Central or any real payment network.
 
 

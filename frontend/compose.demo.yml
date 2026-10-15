@@ -1,0 +1,5 @@
+# Opt-in local demo mode. Combine with the repository's docker-compose.yml.
+services:
+  api:
+    environment:
+      Demo__Enabled: "true"
