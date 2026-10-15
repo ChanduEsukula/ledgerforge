@@ -17,7 +17,7 @@ namespace Banking.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.11")
+                .HasAnnotation("ProductVersion", "10.0.13")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -152,6 +152,50 @@ namespace Banking.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_users_normalized_email");
 
                     b.ToTable("users", (string)null);
+                });
+
+            modelBuilder.Entity("Banking.Infrastructure.Demo.DemoSessionRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CheckingAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("checking_account_id");
+
+                    b.Property<string>("ClientAddressHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("client_address_hash");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("SavingsAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("savings_account_id");
+
+                    b.Property<int>("WriteAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("write_attempts");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("ClientAddressHash", "CreatedAt");
+
+                    b.ToTable("demo_sessions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_demo_sessions_write_attempts", "write_attempts BETWEEN 0 AND 20");
+                        });
                 });
 
             modelBuilder.Entity("Banking.Infrastructure.Idempotency.IdempotencyRecord", b =>
@@ -524,6 +568,15 @@ namespace Banking.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Banking.Infrastructure.Demo.DemoSessionRecord", b =>
+                {
+                    b.HasOne("Banking.Infrastructure.Auth.UserRecord", null)
+                        .WithOne()
+                        .HasForeignKey("Banking.Infrastructure.Demo.DemoSessionRecord", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Banking.Infrastructure.Auth.UserRecord", b =>

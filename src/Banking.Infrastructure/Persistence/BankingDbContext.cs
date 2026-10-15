@@ -1,5 +1,6 @@
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Auth;
+using Banking.Infrastructure.Demo;
 using Banking.Infrastructure.Idempotency;
 using Banking.Infrastructure.Outbox;
 using Banking.Infrastructure.Persistence.EventStore;
@@ -15,6 +16,8 @@ public sealed class BankingDbContext(DbContextOptions<BankingDbContext> options)
     public DbSet<EventStoreRecord> EventStore => Set<EventStoreRecord>();
 
     public DbSet<UserRecord> Users => Set<UserRecord>();
+
+    public DbSet<DemoSessionRecord> DemoSessions => Set<DemoSessionRecord>();
 
     public DbSet<RefreshTokenRecord> RefreshTokens => Set<RefreshTokenRecord>();
 

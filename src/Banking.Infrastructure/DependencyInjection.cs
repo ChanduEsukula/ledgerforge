@@ -2,6 +2,7 @@ using Banking.Application.Abstractions.Clock;
 using Banking.Application.Abstractions.Persistence;
 using Banking.Application.Accounts;
 using Banking.Application.Auth;
+using Banking.Application.Demo;
 using Banking.Application.Deposits;
 using Banking.Application.Messaging;
 using Banking.Application.Pix;
@@ -10,6 +11,7 @@ using Banking.Application.Transfers;
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Auth;
 using Banking.Infrastructure.Clock;
+using Banking.Infrastructure.Demo;
 using Banking.Infrastructure.Deposits;
 using Banking.Infrastructure.Outbox;
 using Banking.Infrastructure.Persistence;
@@ -41,6 +43,19 @@ public static class DependencyInjection
         services.AddScoped<IAccountService, AccountService>();
 
         services.AddScoped<IAuthService, AuthService>();
+
+        services.AddOptions<DemoSessionOptions>()
+            .Configure(options =>
+            {
+                var section = configuration.GetSection("Demo");
+                options.Enabled = bool.TryParse(section["Enabled"], out var enabled) && enabled;
+                options.MaxSessionsPerDay = int.TryParse(section["MaxSessionsPerDay"] ?? "100", out var daily) ? daily : 0;
+                options.MaxSessionsPerIpPerHour = int.TryParse(section["MaxSessionsPerIpPerHour"] ?? "5", out var hourly) ? hourly : 0;
+            })
+            .Validate(options => options.MaxSessionsPerDay > 0 && options.MaxSessionsPerIpPerHour > 0,
+                "Demo provisioning limits must be positive.")
+            .ValidateOnStart();
+        services.AddScoped<IDemoSessionService, DemoSessionService>();
 
         services.AddScoped<IDepositService, DepositService>();
 

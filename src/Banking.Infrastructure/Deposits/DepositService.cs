@@ -34,10 +34,10 @@ internal sealed class DepositService(
         EnsureIdempotencyKey(command.IdempotencyKey);
         var requestHash = RequestHasher.Hash(command);
 
-        // Begin the transaction before checking idempotency.
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(
-            IsolationLevel.ReadCommitted,
-            cancellationToken);
+        // Provisioning may own the transaction; ordinary calls retain their own boundary.
+        await using var transaction = dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken)
+            : null;
 
         // Serialize concurrent requests using the same idempotency key.
         await IdempotencyLocks.AcquireAsync(
@@ -69,7 +69,10 @@ internal sealed class DepositService(
                 ?? throw new InvalidOperationException(
                     "Stored idempotency response could not be deserialized.");
 
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
             return replay;
         }
 
@@ -159,7 +162,10 @@ internal sealed class DepositService(
         });
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         account.ClearUncommittedEvents();
 

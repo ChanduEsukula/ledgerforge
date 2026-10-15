@@ -28,7 +28,10 @@ internal sealed class AccountService(
         var account = Account.Open(AccountId.New(), new UserId(command.OwnerUserId));
         var metadata = CreateMetadata(command.OwnerUserId);
 
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        // Provisioning may own the transaction; ordinary calls retain their own boundary.
+        await using var transaction = dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken)
+            : null;
         await eventStore.AppendAsync(
             account.Id,
             AggregateType,
@@ -40,7 +43,10 @@ internal sealed class AccountService(
         var readModel = ToReadModel(account);
         dbContext.AccountsReadModel.Add(readModel);
         await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         account.ClearUncommittedEvents();
 

@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Threading.RateLimiting;
+using Banking.Api.Demo;
 using Banking.Api.Middleware;
 using Banking.Infrastructure;
 using Banking.Infrastructure.Auth;
@@ -28,7 +29,7 @@ builder.Host.UseSerilog((context, configuration) =>
         .WriteTo.Console();
 });
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add<DemoSessionFilter>(-3000));
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 builder.Services.AddProblemDetails();
