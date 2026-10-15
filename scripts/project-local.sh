@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-action="${1:?use start ou stop}"
+action="${1:?use start or stop}"
 shift
 
 project="$(pwd)"
@@ -82,13 +82,13 @@ stop_service_pids() {
 if [[ "$action" == start ]]; then
   if [[ "${1:-}" == --compose ]]; then
     shift
-    command -v docker >/dev/null || { echo "Docker não encontrado." >&2; exit 1; }
-    echo "Subindo dependências (docker compose)..."
+    command -v docker >/dev/null || { echo "Docker not found." >&2; exit 1; }
+    echo "Starting Docker Compose services..."
     docker compose up ${COMPOSE_BUILD:+--build} -d
   fi
 
   if (($#)); then
-    command -v dotnet >/dev/null || { echo ".NET SDK não encontrado." >&2; exit 1; }
+    command -v dotnet >/dev/null || { echo ".NET SDK not found." >&2; exit 1; }
   fi
 
   local_failed=0
@@ -105,11 +105,11 @@ if [[ "$action" == start ]]; then
 elif [[ "$action" == stop ]]; then
   stop_service_pids
   if [[ "${1:-}" == --compose ]]; then
-    command -v docker >/dev/null || { echo "Docker não encontrado." >&2; exit 1; }
-    echo "Parando dependências (docker compose)..."
+    command -v docker >/dev/null || { echo "Docker not found." >&2; exit 1; }
+    echo "Stopping Docker Compose services..."
     docker compose down
   fi
 else
-  echo "Ação inválida: $action" >&2
+  echo "Invalid action: $action" >&2
   exit 2
 fi

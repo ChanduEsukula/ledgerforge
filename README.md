@@ -321,6 +321,20 @@ Targets:
 The `performance` folder contains starter k6 scripts for transfer and statement scenarios. These scripts are intended to be run against a locally seeded environment.
 
 
+## One-Command Local Demo
+
+From the repository root, start the complete Docker stack:
+
+    ./scripts/start-local.sh
+
+The script checks Docker availability, generates a temporary JWT signing key if needed, and uses API port 5001 by default.
+
+Stop the stack without deleting database volumes:
+
+    ./scripts/stop-local.sh
+
+Generating a new signing key when recreating the API invalidates previously issued JWTs. These scripts are intended for local demos.
+
 ## Quick Start — macOS / Linux
 
 Prerequisites: Docker Desktop and Docker Compose.
