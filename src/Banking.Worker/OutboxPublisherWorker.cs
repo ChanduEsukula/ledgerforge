@@ -26,7 +26,12 @@ public sealed class OutboxPublisherWorker(
         {
             try
             {
-                await PublishPendingMessagesAsync(stoppingToken);
+                if (await PublishPendingMessagesAsync(stoppingToken))
+                {
+                    // A full bounded batch may leave eligible work. Drain again without
+                    // imposing the idle polling delay on an existing backlog.
+                    continue;
+                }
             }
             catch (OperationCanceledException)
                 when (stoppingToken.IsCancellationRequested)
@@ -55,7 +60,7 @@ public sealed class OutboxPublisherWorker(
             "LedgerForge outbox publisher stopped.");
     }
 
-    private async Task PublishPendingMessagesAsync(
+    private async Task<bool> PublishPendingMessagesAsync(
         CancellationToken cancellationToken)
     {
         for (var index = 0; index < BatchSize; index++)
@@ -78,7 +83,7 @@ public sealed class OutboxPublisherWorker(
 
             if (message is null)
             {
-                return;
+                return false;
             }
 
             if (message.LeaseToken is not Guid leaseToken)
@@ -191,5 +196,7 @@ public sealed class OutboxPublisherWorker(
                 }
             }
         }
+
+        return true;
     }
 }
