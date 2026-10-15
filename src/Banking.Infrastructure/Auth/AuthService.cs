@@ -1,3 +1,4 @@
+using System.Data;
 using Banking.Application.Abstractions.Clock;
 using Banking.Application.Auth;
 using Banking.Application.Exceptions;
@@ -77,7 +78,10 @@ internal sealed class AuthService(
         CancellationToken cancellationToken = default)
     {
         var tokenHash = refreshTokenProtector.Hash(request.RefreshToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted, cancellationToken);
         var refreshToken = await dbContext.RefreshTokens
+            .AsNoTracking()
             .Include(token => token.User)
             .SingleOrDefaultAsync(token => token.TokenHash == tokenHash, cancellationToken);
 
@@ -86,10 +90,22 @@ internal sealed class AuthService(
             throw new AuthenticationFailedException("Refresh token is invalid or expired.");
         }
 
-        refreshToken.RevokedOn = clock.UtcNow;
-
         var result = IssueTokens(refreshToken.User);
-        refreshToken.ReplacedByTokenHash = refreshTokenProtector.Hash(result.RefreshToken);
+        var successorHash = refreshTokenProtector.Hash(result.RefreshToken);
+        var now = clock.UtcNow;
+
+        // PostgreSQL rechecks this predicate after a concurrent updater commits.
+        // Keep consumption and successor persistence in the same transaction.
+        var consumed = await dbContext.RefreshTokens
+            .Where(token => token.Id == refreshToken.Id
+                && token.RevokedOn == null && token.ExpiresOn > now)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(token => token.RevokedOn, now)
+                .SetProperty(token => token.ReplacedByTokenHash, successorHash), cancellationToken);
+        if (consumed != 1)
+        {
+            throw new AuthenticationFailedException("Refresh token is invalid or expired.");
+        }
 
         dbContext.RefreshTokens.Add(CreateRefreshTokenRecord(
             refreshToken.UserId,
@@ -97,6 +113,7 @@ internal sealed class AuthService(
             result.RefreshTokenExpiresOn));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return result;
     }
