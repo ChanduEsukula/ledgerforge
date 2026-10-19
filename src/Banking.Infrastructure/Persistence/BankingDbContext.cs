@@ -2,6 +2,7 @@ using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Auth;
 using Banking.Infrastructure.Demo;
 using Banking.Infrastructure.Idempotency;
+using Banking.Infrastructure.Ledger;
 using Banking.Infrastructure.Outbox;
 using Banking.Infrastructure.Persistence.EventStore;
 using Banking.Infrastructure.Pix;
@@ -32,6 +33,12 @@ public sealed class BankingDbContext(DbContextOptions<BankingDbContext> options)
     public DbSet<PixKeyRecord> PixKeys => Set<PixKeyRecord>();
 
     public DbSet<OutboxMessageRecord> OutboxMessages => Set<OutboxMessageRecord>();
+
+    public DbSet<LedgerAccountRecord> LedgerAccounts => Set<LedgerAccountRecord>();
+
+    public DbSet<JournalEntryRecord> JournalEntries => Set<JournalEntryRecord>();
+
+    public DbSet<JournalPostingRecord> JournalPostings => Set<JournalPostingRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
