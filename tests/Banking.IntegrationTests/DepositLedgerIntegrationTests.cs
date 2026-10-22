@@ -31,7 +31,7 @@ public sealed class DepositLedgerIntegrationTests(BankingApiFactory factory)
         Assert.NotNull(ledgerAccount);
         Assert.Equal("Liability", ledgerAccount.AccountType);
         Assert.Equal("USD", ledgerAccount.Currency);
-        Assert.Equal(account.CreatedAt, ledgerAccount.CreatedAt);
+        Assert.Equal(TruncateToPostgresMicroseconds(account.CreatedAt), ledgerAccount.CreatedAt);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class DepositLedgerIntegrationTests(BankingApiFactory factory)
 
         Assert.NotNull(journalEntry);
         Assert.Equal("USD", journalEntry.Currency);
-        Assert.Equal(deposit.OccurredOn, journalEntry.OccurredOn);
+        Assert.Equal(TruncateToPostgresMicroseconds(deposit.OccurredOn), journalEntry.OccurredOn);
 
         var postings = await factory.ExecuteDbContextAsync(db =>
             db.JournalPostings
@@ -331,4 +331,7 @@ public sealed class DepositLedgerIntegrationTests(BankingApiFactory factory)
                 .Where(p => p.Direction == "Credit")
                 .Sum(p => p.AmountMinorUnits);
     }
+
+    private static DateTimeOffset TruncateToPostgresMicroseconds(DateTimeOffset value) =>
+        new(value.UtcTicks - (value.UtcTicks % TimeSpan.TicksPerMicrosecond), TimeSpan.Zero);
 }

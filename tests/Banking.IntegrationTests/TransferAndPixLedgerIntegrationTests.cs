@@ -54,7 +54,7 @@ public sealed class TransferAndPixLedgerIntegrationTests(BankingApiFactory facto
 
         Assert.NotNull(journalEntry);
         Assert.Equal("USD", journalEntry.Currency);
-        Assert.Equal(transfer.OccurredOn, journalEntry.OccurredOn);
+        Assert.Equal(TruncateToPostgresMicroseconds(transfer.OccurredOn), journalEntry.OccurredOn);
 
         var postings = await factory.ExecuteDbContextAsync(db =>
             db.JournalPostings.AsNoTracking()
@@ -1255,4 +1255,7 @@ public sealed class TransferAndPixLedgerIntegrationTests(BankingApiFactory facto
                 .Where(p => p.Direction == "Credit")
                 .Sum(p => p.AmountMinorUnits);
     }
+
+    private static DateTimeOffset TruncateToPostgresMicroseconds(DateTimeOffset value) =>
+        new(value.UtcTicks - (value.UtcTicks % TimeSpan.TicksPerMicrosecond), TimeSpan.Zero);
 }
