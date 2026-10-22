@@ -13,6 +13,7 @@ using Banking.Infrastructure.Auth;
 using Banking.Infrastructure.Clock;
 using Banking.Infrastructure.Demo;
 using Banking.Infrastructure.Deposits;
+using Banking.Infrastructure.Ledger;
 using Banking.Infrastructure.Outbox;
 using Banking.Infrastructure.Persistence;
 using Banking.Infrastructure.Persistence.EventStore;
@@ -58,6 +59,8 @@ public static class DependencyInjection
         services.AddScoped<IDemoSessionService, DemoSessionService>();
 
         services.AddScoped<IDepositService, DepositService>();
+
+        services.AddScoped<LedgerPoster>();
 
         services.AddScoped<TransferService>();
 

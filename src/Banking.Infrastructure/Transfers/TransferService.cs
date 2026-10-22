@@ -11,6 +11,7 @@ using Banking.Domain.Exceptions;
 using Banking.Domain.ValueObjects;
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Idempotency;
+using Banking.Infrastructure.Ledger;
 using Banking.Infrastructure.Persistence;
 using Banking.Infrastructure.Statements;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,8 @@ namespace Banking.Infrastructure.Transfers;
 internal sealed class TransferService(
     BankingDbContext dbContext,
     IEventStore eventStore,
-    IOutboxWriter outboxWriter) : ITransferService
+    IOutboxWriter outboxWriter,
+    LedgerPoster ledgerPoster) : ITransferService
 {
     private const string AggregateType = "Account";
     private const string OperationType = "Transfer";
@@ -171,6 +173,14 @@ internal sealed class TransferService(
             CompletedStatus,
             command.Description ?? string.Empty,
             DateTimeOffset.UtcNow);
+
+        await ledgerPoster.StageTransferJournalAsync(
+            response.TransferId,
+            response.SourceAccountId,
+            response.DestinationAccountId,
+            response.Amount,
+            response.OccurredOn,
+            cancellationToken);
 
         var correlationId = Guid.NewGuid();
 

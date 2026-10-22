@@ -7,7 +7,12 @@ internal sealed class AccountReadModelConfiguration : IEntityTypeConfiguration<A
 {
     public void Configure(EntityTypeBuilder<AccountReadModel> builder)
     {
-        builder.ToTable("accounts_read_model");
+        builder.ToTable("accounts_read_model", table =>
+        {
+            table.HasCheckConstraint(
+                "ck_accounts_read_model_non_negative_balance",
+                "balance >= 0");
+        });
 
         builder.HasKey(account => account.Id);
 
