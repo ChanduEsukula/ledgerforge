@@ -5,6 +5,7 @@ using Banking.Application.Auth;
 using Banking.Application.Exceptions;
 using Banking.Domain.Accounts;
 using Banking.Domain.ValueObjects;
+using Banking.Infrastructure.Ledger;
 using Banking.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +13,8 @@ namespace Banking.Infrastructure.Accounts;
 
 internal sealed class AccountService(
     BankingDbContext dbContext,
-    IEventStore eventStore) : IAccountService
+    IEventStore eventStore,
+    LedgerPoster ledgerPoster) : IAccountService
 {
     private const string AggregateType = "Account";
 
@@ -42,6 +44,7 @@ internal sealed class AccountService(
 
         var readModel = ToReadModel(account);
         dbContext.AccountsReadModel.Add(readModel);
+        ledgerPoster.AddCustomerAccount(account.Id.Value, account.CreatedAt);
         await dbContext.SaveChangesAsync(cancellationToken);
         if (transaction is not null)
         {

@@ -32,6 +32,9 @@ public sealed class JournalEntry
         if (entries.Length < 2)
             throw new ArgumentException("A journal requires at least two postings.", nameof(postings));
 
+        if (entries.Select(p => p.AccountId).Distinct().Count() < 2)
+            throw new ArgumentException("A journal requires postings across at least two distinct ledger accounts.", nameof(postings));
+
         if (entries.Select(p => p.Currency).Distinct(StringComparer.Ordinal).Count() != 1)
             throw new ArgumentException("Mixed currencies are not supported.", nameof(postings));
 

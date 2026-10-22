@@ -165,8 +165,13 @@ public sealed class AccountAtomicityTests(BankingApiFactory factory)
         var stream = await scope.ServiceProvider.GetRequiredService<IEventStore>().LoadAsync(new AccountId(id));
         var replay = Account.Rehydrate(stream.Select(envelope => envelope.Event));
         var projection = await factory.ExecuteDbContextAsync(db => db.AccountsReadModel.AsNoTracking().SingleAsync(a => a.Id == id));
+        var ledgerAccount = await factory.ExecuteDbContextAsync(db => db.LedgerAccounts.AsNoTracking().SingleAsync(la => la.BankingAccountId == id));
+        var postings = await factory.ExecuteDbContextAsync(db => db.JournalPostings.AsNoTracking()
+            .Where(jp => jp.LedgerAccountId == ledgerAccount.Id).ToArrayAsync());
+        var netLiabilityMinorUnits = postings.Sum(p => p.Direction == "Credit" ? p.AmountMinorUnits : -p.AmountMinorUnits);
         Assert.Equal(replay.Balance.Amount, projection.Balance);
         Assert.Equal(replay.Version, projection.Version);
         Assert.Equal(replay.Status.ToString(), projection.Status);
+        Assert.Equal(projection.Balance, netLiabilityMinorUnits / 100m);
     }
 }

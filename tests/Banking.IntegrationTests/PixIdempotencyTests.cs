@@ -244,6 +244,8 @@ public sealed class PixIdempotencyTests(BankingApiFactory factory)
         Assert.Equal(40m, balances[setup.Destination]);
         Assert.Equal(100m, balances.Values.Sum());
         Assert.Equal(1, await factory.ExecuteDbContextAsync(db => db.TransfersReadModel.CountAsync(t => t.SourceAccountId == setup.Source)));
+        Assert.Equal(1, await factory.ExecuteDbContextAsync(db => db.JournalEntries.CountAsync(je =>
+            je.OperationType == "Transfer" && je.OperationId == payment.TransferId)));
         Assert.Equal(2, await factory.ExecuteDbContextAsync(db => db.StatementEntriesReadModel.CountAsync(e => e.OperationId == payment.TransferId)));
         Assert.Equal(1, await factory.ExecuteDbContextAsync(db => db.IdempotencyRecords.CountAsync(r =>
             r.UserId == setup.UserId && r.OperationType == "PixPayment" && r.IdempotencyKey == key)));

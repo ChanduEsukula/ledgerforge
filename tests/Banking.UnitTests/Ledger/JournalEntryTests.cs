@@ -70,4 +70,16 @@ public sealed class JournalEntryTests
                     new JournalPosting(SourceAccount, PostingDirection.Debit, 100m, "USD")
                 ]));
     }
+
+    [Fact]
+    public void Should_reject_same_account_postings()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            JournalEntry.Create(
+                Guid.NewGuid(),
+                [
+                    new JournalPosting(SourceAccount, PostingDirection.Debit, 100m, "USD"),
+                    new JournalPosting(SourceAccount, PostingDirection.Credit, 100m, "USD")
+                ]));
+    }
 }

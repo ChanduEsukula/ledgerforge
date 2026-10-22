@@ -2,6 +2,9 @@ namespace Banking.Domain.Ledger;
 
 public sealed class LedgerAccount
 {
+    public static readonly Guid SimulatedUsdClearingAccountId =
+        new("00000000-0000-0000-0000-000000000001");
+
     private LedgerAccount(
         Guid id,
         Guid? bankingAccountId,

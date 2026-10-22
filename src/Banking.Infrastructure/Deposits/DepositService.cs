@@ -11,6 +11,7 @@ using Banking.Domain.Accounts.Events;
 using Banking.Domain.ValueObjects;
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Idempotency;
+using Banking.Infrastructure.Ledger;
 using Banking.Infrastructure.Persistence;
 using Banking.Infrastructure.Statements;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,8 @@ namespace Banking.Infrastructure.Deposits;
 internal sealed class DepositService(
     BankingDbContext dbContext,
     IEventStore eventStore,
-    IOutboxWriter outboxWriter) : IDepositService
+    IOutboxWriter outboxWriter,
+    LedgerPoster ledgerPoster) : IDepositService
 {
     private const string AggregateType = "Account";
     private const string OperationType = "Deposit";
@@ -125,6 +127,14 @@ internal sealed class DepositService(
             depositedEvent.OccurredOn);
 
         var correlationId = Guid.NewGuid();
+        var operationId = Guid.NewGuid();
+
+        await ledgerPoster.StageDepositJournalAsync(
+            operationId,
+            account.Id.Value,
+            response.Amount,
+            response.OccurredOn,
+            cancellationToken);
 
         outboxWriter.Add(
             new MoneyDepositedIntegrationEvent(
@@ -139,7 +149,7 @@ internal sealed class DepositService(
         {
             Id = Guid.NewGuid(),
             AccountId = account.Id.Value,
-            OperationId = Guid.NewGuid(),
+            OperationId = operationId,
             OperationType = OperationType,
             Direction = "Credit",
             Amount = response.Amount,
