@@ -54,5 +54,18 @@ public sealed class CleanArchitectureTests
 
         result.IsSuccessful.Should().BeTrue();
     }
+
+    [Fact]
+    public void Controllers_should_not_depend_on_infrastructure_ledger_records()
+    {
+        var result = Types.InAssembly(typeof(AuthController).Assembly)
+            .That()
+            .HaveNameEndingWith("Controller")
+            .ShouldNot()
+            .HaveDependencyOn("Banking.Infrastructure.Ledger")
+            .GetResult();
+
+        result.IsSuccessful.Should().BeTrue();
+    }
 }
 

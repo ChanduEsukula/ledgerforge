@@ -4,13 +4,21 @@ public sealed class JournalEntry
 {
     private readonly IReadOnlyList<JournalPosting> postings;
 
-    private JournalEntry(Guid id, IReadOnlyList<JournalPosting> postings)
+    private JournalEntry(
+        Guid id,
+        IReadOnlyList<JournalPosting> postings,
+        Guid? reversesJournalEntryId = null)
     {
         Id = id;
         this.postings = Array.AsReadOnly(postings.ToArray());
+        ReversesJournalEntryId = reversesJournalEntryId;
     }
 
     public Guid Id { get; }
+
+    public Guid? ReversesJournalEntryId { get; }
+
+    public bool IsReversal => ReversesJournalEntryId.HasValue;
 
     public IReadOnlyList<JournalPosting> Postings => postings;
 
@@ -45,5 +53,24 @@ public sealed class JournalEntry
             throw new ArgumentException("Journal postings must balance.", nameof(postings));
 
         return new JournalEntry(id, entries);
+    }
+
+    public static JournalEntry CreateReversal(Guid id, JournalEntry original)
+    {
+        if (id == Guid.Empty)
+            throw new ArgumentException("Journal ID is required.", nameof(id));
+
+        ArgumentNullException.ThrowIfNull(original);
+
+        if (id == original.Id)
+            throw new ArgumentException(
+                "Reversal journal ID must differ from the original journal ID.",
+                nameof(id));
+
+        var invertedPostings = original.Postings
+            .Select(posting => posting.Invert())
+            .ToArray();
+
+        return new JournalEntry(id, invertedPostings, original.Id);
     }
 }
