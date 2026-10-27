@@ -30,4 +30,13 @@ public sealed record JournalPosting
     public PostingDirection Direction { get; }
     public decimal Amount { get; }
     public string Currency { get; }
+
+    public JournalPosting Invert() =>
+        new(
+            AccountId,
+            Direction == PostingDirection.Debit
+                ? PostingDirection.Credit
+                : PostingDirection.Debit,
+            Amount,
+            Currency);
 }

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Banking.Api.Controllers;
 using Banking.Application.Accounts;
 using Banking.Application.Deposits;
+using Banking.Application.Ledger;
 using Banking.Application.Pix;
 using Banking.Application.Statements;
 using Banking.Application.Transfers;
@@ -154,6 +155,64 @@ public sealed class BankingApiClient(HttpClient httpClient)
         response.EnsureSuccessStatusCode();
 
         return await ReadAsync<PagedStatementResponse>(response);
+    }
+
+    public async Task<PagedLedgerAccountEntriesResponse> GetLedgerAccountEntriesAsync(
+        string token,
+        Guid accountId,
+        int page = 1,
+        int pageSize = 20)
+    {
+        using var request = CreateRequest(
+            HttpMethod.Get,
+            $"/api/v1/ledger/accounts/{accountId}/entries?page={page}&pageSize={pageSize}",
+            token);
+        var response = await httpClient.SendAsync(request);
+
+        response.EnsureSuccessStatusCode();
+
+        return await ReadAsync<PagedLedgerAccountEntriesResponse>(response);
+    }
+
+    public async Task<JournalEntryResponse> GetJournalEntryAsync(
+        string token,
+        Guid journalEntryId)
+    {
+        using var request = CreateRequest(
+            HttpMethod.Get,
+            $"/api/v1/ledger/journal-entries/{journalEntryId}",
+            token);
+        var response = await httpClient.SendAsync(request);
+
+        response.EnsureSuccessStatusCode();
+
+        return await ReadAsync<JournalEntryResponse>(response);
+    }
+
+    public async Task<LedgerReconciliationReport> GetLedgerReconciliationAsync(string token)
+    {
+        using var request = CreateRequest(
+            HttpMethod.Get,
+            "/api/v1/ledger/reconciliation",
+            token);
+        var response = await httpClient.SendAsync(request);
+
+        response.EnsureSuccessStatusCode();
+
+        return await ReadAsync<LedgerReconciliationReport>(response);
+    }
+
+    public async Task<LedgerReconciliationReport> GetLedgerTrialBalanceAsync(string token)
+    {
+        using var request = CreateRequest(
+            HttpMethod.Get,
+            "/api/v1/ledger/trial-balance",
+            token);
+        var response = await httpClient.SendAsync(request);
+
+        response.EnsureSuccessStatusCode();
+
+        return await ReadAsync<LedgerReconciliationReport>(response);
     }
 
     public static string UniqueEmail()

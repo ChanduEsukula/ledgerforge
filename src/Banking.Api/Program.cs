@@ -18,6 +18,7 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Preserve JWT claim names instead of mapping them to framework claim types.
 JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
 
 builder.Host.UseSerilog((context, configuration) =>
@@ -29,12 +30,15 @@ builder.Host.UseSerilog((context, configuration) =>
         .WriteTo.Console();
 });
 
-builder.Services.AddControllers(options => options.Filters.Add<DemoSessionFilter>(-3000));
+builder.Services.AddControllers(options =>
+    options.Filters.Add<DemoSessionFilter>(-3000));
+
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks();
 builder.Services.AddEndpointsApiExplorer();
+
 builder.Services.AddSwaggerGen(options =>
 {
     options.SwaggerDoc("v1", new OpenApiInfo
@@ -43,6 +47,7 @@ builder.Services.AddSwaggerGen(options =>
         Version = "v1",
         Description = "Educational banking API with Clean Architecture, CQRS, Event Sourcing, Outbox, idempotency, and concurrency control."
     });
+
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Name = "Authorization",
@@ -52,6 +57,7 @@ builder.Services.AddSwaggerGen(options =>
         In = ParameterLocation.Header,
         Description = "Enter a JWT bearer token."
     });
+
     options.AddSecurityRequirement(new OpenApiSecurityRequirement
     {
         {
@@ -67,8 +73,10 @@ builder.Services.AddSwaggerGen(options =>
         }
     });
 });
+
 builder.Services.AddOpenTelemetry()
-    .ConfigureResource(resource => resource.AddService("Banking.Api"))
+    .ConfigureResource(resource =>
+        resource.AddService("Banking.Api"))
     .WithTracing(tracing =>
     {
         tracing
@@ -76,15 +84,25 @@ builder.Services.AddOpenTelemetry()
             .AddHttpClientInstrumentation()
             .AddConsoleExporter();
     });
+
 builder.Services.AddInfrastructure(builder.Configuration);
+
 builder.Services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
 builder.Services.AddOptions<JwtOptions>().ValidateOnStart();
+
+// JWT authentication.
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer();
-builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+
+builder.Services.AddOptions<JwtBearerOptions>(
+        JwtBearerDefaults.AuthenticationScheme)
     .Configure<IOptions<JwtOptions>>((options, jwtOptions) =>
     {
         var jwt = jwtOptions.Value;
+
+        // Keep the JWT's original claim names, including "role".
+        // This allows RequireRole("Admin") to recognize the Admin role.
+        options.MapInboundClaims = false;
 
         options.TokenValidationParameters = new TokenValidationParameters
         {
@@ -95,60 +113,90 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             ClockSkew = TimeSpan.FromMinutes(1),
             ValidIssuer = jwt.Issuer,
             ValidAudience = jwt.Audience,
-            IssuerSigningKey = new SymmetricSecurityKey(jwt.GetSigningKeyBytes()),
+            IssuerSigningKey = new SymmetricSecurityKey(
+                jwt.GetSigningKeyBytes()),
             NameClaimType = JwtRegisteredClaimNames.Sub,
             RoleClaimType = "role"
         };
     });
+
+// Role-based authorization.
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
-    options.AddPolicy("CustomerOnly", policy => policy.RequireRole("Customer"));
+    options.AddPolicy(
+        "AdminOnly",
+        policy => policy.RequireRole("Admin"));
+
+    options.AddPolicy(
+        "CustomerOnly",
+        policy => policy.RequireRole("Customer"));
 });
+
+// Global rate limiting.
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-    {
-        var partitionKey = context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
-            ?? context.Connection.RemoteIpAddress?.ToString()
-            ?? "anonymous";
 
-        return RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey,
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 1_000,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0,
-                AutoReplenishment = true
-            });
-    });
+    options.GlobalLimiter =
+        PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        {
+            var partitionKey =
+                context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
+                ?? context.Connection.RemoteIpAddress?.ToString()
+                ?? "anonymous";
+
+            return RateLimitPartition.GetFixedWindowLimiter(
+                partitionKey,
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 1_000,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                });
+        });
 });
 
 var app = builder.Build();
 
-// Validate before migrations as well as host startup: invalid secrets must not touch storage.
+// Validate JWT configuration before touching the database.
 _ = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
+
+// Apply database migrations.
 await app.Services.ApplyDatabaseMigrationsAsync();
 
+// Seed development users only in the development environment.
 if (app.Environment.IsDevelopment())
 {
     await app.Services.SeedDevelopmentDataAsync();
 }
 
-app.MapGet("/", () => Results.Ok(new { service = "Banking API" }));
+// Root endpoint.
+app.MapGet("/", () =>
+    Results.Ok(new { service = "Banking API" }));
+
+// Swagger.
 app.UseSwagger();
+
 app.UseSwaggerUI(options =>
 {
-    options.SwaggerEndpoint("/swagger/v1/swagger.json", "Banking API v1");
+    options.SwaggerEndpoint(
+        "/swagger/v1/swagger.json",
+        "Banking API v1");
 });
+
+// Middleware.
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseSerilogRequestLogging();
+
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
+
+// API endpoints.
 app.MapControllers();
+
+// Health checks.
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
 

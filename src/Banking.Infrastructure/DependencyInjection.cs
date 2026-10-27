@@ -4,6 +4,7 @@ using Banking.Application.Accounts;
 using Banking.Application.Auth;
 using Banking.Application.Demo;
 using Banking.Application.Deposits;
+using Banking.Application.Ledger;
 using Banking.Application.Messaging;
 using Banking.Application.Pix;
 using Banking.Application.Statements;
@@ -61,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<IDepositService, DepositService>();
 
         services.AddScoped<LedgerPoster>();
+        services.AddScoped<ILedgerQueryService, LedgerQueryService>();
 
         services.AddScoped<TransferService>();
 
