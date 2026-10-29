@@ -22,6 +22,11 @@ internal sealed class AuthService(
         var email = NormalizeEmail(request.Email);
         EnsurePasswordIsValid(request.Password);
 
+        if (SyntheticUserIdentity.IsSyntheticEmail(email))
+        {
+            throw new InvalidOperationException("Reserved synthetic identity domain cannot be registered.");
+        }
+
         var emailAlreadyExists = await dbContext.Users
             .AnyAsync(user => user.NormalizedEmail == email, cancellationToken);
 
@@ -59,7 +64,7 @@ internal sealed class AuthService(
         var user = await dbContext.Users
             .SingleOrDefaultAsync(candidate => candidate.NormalizedEmail == email, cancellationToken);
 
-        if (user is null || !passwordHasher.Verify(request.Password, user.PasswordHash))
+        if (user is null || SyntheticUserIdentity.IsSyntheticUser(user) || !passwordHasher.Verify(request.Password, user.PasswordHash))
         {
             throw new AuthenticationFailedException("Invalid email or password.");
         }
@@ -85,7 +90,7 @@ internal sealed class AuthService(
             .Include(token => token.User)
             .SingleOrDefaultAsync(token => token.TokenHash == tokenHash, cancellationToken);
 
-        if (refreshToken is null || !refreshToken.IsActive(clock.UtcNow))
+        if (refreshToken is null || SyntheticUserIdentity.IsSyntheticUser(refreshToken.User) || !refreshToken.IsActive(clock.UtcNow))
         {
             throw new AuthenticationFailedException("Refresh token is invalid or expired.");
         }

@@ -455,6 +455,319 @@ namespace Banking.Infrastructure.Persistence.Migrations
                     b.ToTable("outbox_messages", (string)null);
                 });
 
+            modelBuilder.Entity("Banking.Infrastructure.PaySim.PaySimAccountMappingRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("BankingAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("banking_account_id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid?>("BootstrapDepositOperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bootstrap_deposit_operation_id");
+
+                    b.Property<decimal>("BootstrapFundedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("bootstrap_funded_amount");
+
+                    b.Property<Guid?>("BootstrapJournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bootstrap_journal_entry_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("InitializationStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("initialization_status");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<string>("PaySimParticipantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("paysim_participant_id");
+
+                    b.Property<decimal>("SourceFirstObservedBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("source_first_observed_balance");
+
+                    b.Property<int>("SourceFirstObservedRowNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_first_observed_row_number");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BankingAccountId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_paysim_account_mappings_banking_account_id")
+                        .HasFilter("banking_account_id IS NOT NULL");
+
+                    b.HasIndex("OwnerUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_paysim_account_mappings_owner_user_id");
+
+                    b.HasIndex("BatchId", "PaySimParticipantId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_paysim_account_mappings_batch_participant");
+
+                    b.ToTable("paysim_account_mappings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_paysim_account_mappings_first_observed_row", "source_first_observed_row_number >= 1");
+
+                            t.HasCheckConstraint("ck_paysim_account_mappings_non_negative_balances", "source_first_observed_balance >= 0 AND bootstrap_funded_amount >= 0");
+
+                            t.HasCheckConstraint("ck_paysim_account_mappings_status", "initialization_status IN ('UserProvisioned', 'AccountOpened', 'Ready')");
+                        });
+                });
+
+            modelBuilder.Entity("Banking.Infrastructure.PaySim.PaySimImportBatchRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BatchKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("batch_key");
+
+                    b.Property<string>("BootstrapMode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("bootstrap_mode");
+
+                    b.Property<int>("CommittedTransferCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("committed_transfer_count");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("DatasetSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("dataset_sha256");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("failure_reason");
+
+                    b.Property<int>("InvalidRowCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("invalid_row_count");
+
+                    b.Property<int>("MaxRows")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_rows");
+
+                    b.Property<bool>("ReconciledAfterImport")
+                        .HasColumnType("boolean")
+                        .HasColumnName("reconciled_after_import");
+
+                    b.Property<int>("RejectedBusinessRuleCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("rejected_business_rule_count");
+
+                    b.Property<int>("RejectedInsufficientFundsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("rejected_insufficient_funds_count");
+
+                    b.Property<int>("SkippedUnsupportedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("skipped_unsupported_count");
+
+                    b.Property<string>("SourceFileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("source_file_name");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<long>("TotalBootstrapFundedMinorUnits")
+                        .HasColumnType("bigint")
+                        .HasColumnName("total_bootstrap_funded_minor_units");
+
+                    b.Property<int>("TotalParticipantsInitialized")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_participants_initialized");
+
+                    b.Property<int>("TotalRowsProcessed")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_rows_processed");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BatchKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_paysim_import_batches_batch_key");
+
+                    b.ToTable("paysim_import_batches", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_paysim_import_batches_bootstrap_mode", "bootstrap_mode IN ('ExplicitSimulationBootstrapFromFirstObservedBalance', 'ZeroInitialBalance')");
+
+                            t.HasCheckConstraint("ck_paysim_import_batches_non_negative_counts", "max_rows >= 0 AND total_rows_processed >= 0 AND committed_transfer_count >= 0 AND rejected_insufficient_funds_count >= 0 AND rejected_business_rule_count >= 0 AND skipped_unsupported_count >= 0 AND invalid_row_count >= 0 AND total_participants_initialized >= 0 AND total_bootstrap_funded_minor_units >= 0");
+
+                            t.HasCheckConstraint("ck_paysim_import_batches_status", "status IN ('InitializingAccounts', 'ProcessingRows', 'Completed', 'Failed')");
+                        });
+                });
+
+            modelBuilder.Entity("Banking.Infrastructure.PaySim.PaySimImportRowOutcomeRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<decimal?>("LedgerDestBalanceAfter")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("ledger_dest_balance_after");
+
+                    b.Property<decimal?>("LedgerSourceBalanceAfter")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("ledger_source_balance_after");
+
+                    b.Property<string>("NameDest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("name_dest");
+
+                    b.Property<string>("NameOrig")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("name_orig");
+
+                    b.Property<string>("OutcomeReason")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("outcome_reason");
+
+                    b.Property<string>("OutcomeStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("outcome_status");
+
+                    b.Property<string>("PaySimType")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("paysim_type");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.Property<string>("RawRowSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("raw_row_sha256");
+
+                    b.Property<bool?>("SourceIsFlaggedFraud")
+                        .HasColumnType("boolean")
+                        .HasColumnName("source_is_flagged_fraud");
+
+                    b.Property<bool?>("SourceIsFraud")
+                        .HasColumnType("boolean")
+                        .HasColumnName("source_is_fraud");
+
+                    b.Property<decimal?>("SourceNewBalanceDest")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("source_new_balance_dest");
+
+                    b.Property<decimal?>("SourceNewBalanceOrig")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("source_new_balance_orig");
+
+                    b.Property<decimal?>("SourceOldBalanceDest")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("source_old_balance_dest");
+
+                    b.Property<decimal?>("SourceOldBalanceOrig")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("source_old_balance_orig");
+
+                    b.Property<int>("SourceRowNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_row_number");
+
+                    b.Property<int?>("Step")
+                        .HasColumnType("integer")
+                        .HasColumnName("step");
+
+                    b.Property<Guid?>("TransferId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transfer_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JournalEntryId");
+
+                    b.HasIndex("BatchId", "SourceRowNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_paysim_import_row_outcomes_batch_row");
+
+                    b.ToTable("paysim_import_row_outcomes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_paysim_import_row_outcomes_committed_links", "(outcome_status = 'Committed' AND transfer_id IS NOT NULL AND journal_entry_id IS NOT NULL AND ledger_source_balance_after IS NOT NULL AND ledger_dest_balance_after IS NOT NULL) OR (outcome_status <> 'Committed' AND transfer_id IS NULL AND journal_entry_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_paysim_import_row_outcomes_row_number", "source_row_number >= 1");
+
+                            t.HasCheckConstraint("ck_paysim_import_row_outcomes_status", "outcome_status IN ('Committed', 'RejectedInsufficientFunds', 'RejectedBusinessRule', 'SkippedUnsupportedType', 'InvalidRow')");
+                        });
+                });
+
             modelBuilder.Entity("Banking.Infrastructure.Persistence.EventStore.EventStoreRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -724,6 +1037,40 @@ namespace Banking.Infrastructure.Persistence.Migrations
                         .HasForeignKey("LedgerAccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Banking.Infrastructure.PaySim.PaySimAccountMappingRecord", b =>
+                {
+                    b.HasOne("Banking.Infrastructure.Accounts.AccountReadModel", null)
+                        .WithMany()
+                        .HasForeignKey("BankingAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Banking.Infrastructure.PaySim.PaySimImportBatchRecord", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Banking.Infrastructure.Auth.UserRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Banking.Infrastructure.PaySim.PaySimImportRowOutcomeRecord", b =>
+                {
+                    b.HasOne("Banking.Infrastructure.PaySim.PaySimImportBatchRecord", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Banking.Infrastructure.Ledger.JournalEntryRecord", null)
+                        .WithMany()
+                        .HasForeignKey("JournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Banking.Infrastructure.Auth.UserRecord", b =>

@@ -4,6 +4,7 @@ using Banking.Infrastructure.Demo;
 using Banking.Infrastructure.Idempotency;
 using Banking.Infrastructure.Ledger;
 using Banking.Infrastructure.Outbox;
+using Banking.Infrastructure.PaySim;
 using Banking.Infrastructure.Persistence.EventStore;
 using Banking.Infrastructure.Pix;
 using Banking.Infrastructure.Statements;
@@ -39,6 +40,12 @@ public sealed class BankingDbContext(DbContextOptions<BankingDbContext> options)
     public DbSet<JournalEntryRecord> JournalEntries => Set<JournalEntryRecord>();
 
     public DbSet<JournalPostingRecord> JournalPostings => Set<JournalPostingRecord>();
+
+    public DbSet<PaySimImportBatchRecord> PaySimImportBatches => Set<PaySimImportBatchRecord>();
+
+    public DbSet<PaySimAccountMappingRecord> PaySimAccountMappings => Set<PaySimAccountMappingRecord>();
+
+    public DbSet<PaySimImportRowOutcomeRecord> PaySimImportRowOutcomes => Set<PaySimImportRowOutcomeRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
