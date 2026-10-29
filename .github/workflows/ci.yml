@@ -60,7 +60,7 @@ jobs:
     timeout-minutes: 10
     env:
       EVIDENCE_DIR: TestResults/ml-github-${{ github.run_id }}-${{ github.run_attempt }}
-      VENV_DIR: ${{ runner.temp }}/ledgerforge-ml-venv
+      VENV_DIR: /tmp/ledgerforge-ml-venv
       PYTHONDONTWRITEBYTECODE: '1'
 
     steps:
