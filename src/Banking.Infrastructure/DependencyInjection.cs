@@ -6,6 +6,7 @@ using Banking.Application.Demo;
 using Banking.Application.Deposits;
 using Banking.Application.Ledger;
 using Banking.Application.Messaging;
+using Banking.Application.Observability;
 using Banking.Application.PaySim;
 using Banking.Application.Pix;
 using Banking.Application.Statements;
@@ -38,6 +39,8 @@ public static class DependencyInjection
         var connectionString = configuration.GetConnectionString("Postgres")
             ?? throw new InvalidOperationException(
                 "Connection string 'Postgres' was not configured.");
+
+        services.AddScoped<OperationContext>();
 
         services.AddDbContext<BankingDbContext>(options =>
             options.UseNpgsql(connectionString));

@@ -1,10 +1,11 @@
+using Banking.Application.Observability;
 using Banking.Domain.Ledger;
 using Banking.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Banking.Infrastructure.Ledger;
 
-internal sealed class LedgerPoster(BankingDbContext dbContext)
+internal sealed class LedgerPoster(BankingDbContext dbContext, OperationContext operationContext)
 {
     private const string DepositOperationType = "Deposit";
     private const string TransferOperationType = "Transfer";
@@ -30,6 +31,7 @@ internal sealed class LedgerPoster(BankingDbContext dbContext)
         DateTimeOffset occurredOn,
         CancellationToken cancellationToken)
     {
+        using var activity = operationContext.StartActivity("ledger.post");
         if (dbContext.Database.CurrentTransaction is null)
         {
             throw new InvalidOperationException("Ledger journal posting requires a caller-owned transaction.");
@@ -83,6 +85,7 @@ internal sealed class LedgerPoster(BankingDbContext dbContext)
         DateTimeOffset occurredOn,
         CancellationToken cancellationToken)
     {
+        using var activity = operationContext.StartActivity("ledger.post");
         if (dbContext.Database.CurrentTransaction is null)
         {
             throw new InvalidOperationException("Ledger journal posting requires a caller-owned transaction.");

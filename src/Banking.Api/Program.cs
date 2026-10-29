@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Threading.RateLimiting;
 using Banking.Api.Demo;
 using Banking.Api.Middleware;
+using Banking.Application.Observability;
 using Banking.Application.PaySim;
 using Banking.Infrastructure;
 using Banking.Infrastructure.Auth;
@@ -17,6 +18,7 @@ using Microsoft.OpenApi.Models;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
+using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -82,7 +84,20 @@ builder.Services.AddOpenTelemetry()
     .WithTracing(tracing =>
     {
         tracing
-            .AddAspNetCoreInstrumentation()
+            .AddSource(OperationTelemetry.SourceName)
+            .AddAspNetCoreInstrumentation(options => options.EnrichWithHttpResponse = (activity, response) =>
+            {
+                // The default server span also exports untrusted diagnostic data.
+                activity.TraceStateString = string.Empty;
+                activity.SetTag("user_agent.original", null);
+                activity.SetTag("server.address", null);
+                activity.SetTag("url.full", null);
+                activity.SetTag("url.query", null);
+                activity.SetTag("url.path", DiagnosticRoute(response.HttpContext));
+                activity.DisplayName = $"{response.HttpContext.Request.Method} {DiagnosticRoute(response.HttpContext)}";
+                foreach (var baggage in activity.Baggage.ToArray())
+                    activity.SetBaggage(baggage.Key, null);
+            })
             .AddHttpClientInstrumentation()
             .AddConsoleExporter();
     });
@@ -195,7 +210,25 @@ app.UseSwaggerUI(options =>
 
 // Middleware.
 app.UseMiddleware<CorrelationIdMiddleware>();
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options =>
+{
+    // Retain route templates, not raw account identifiers, arbitrary paths or query values.
+    options.GetMessageTemplateProperties = (http, _, elapsed, status) =>
+    [
+        new LogEventProperty("RequestMethod", new ScalarValue(http.Request.Method)),
+        new LogEventProperty("RequestPath", new ScalarValue(DiagnosticRoute(http))),
+        new LogEventProperty("StatusCode", new ScalarValue(status)),
+        new LogEventProperty("Elapsed", new ScalarValue(elapsed))
+    ];
+    options.EnrichDiagnosticContext = (diagnostics, http) =>
+    {
+        var operation = http.RequestServices.GetRequiredService<OperationContext>();
+        diagnostics.Set("CorrelationId", operation.CorrelationId);
+        diagnostics.Set("RequestId", operation.RequestId);
+        if (operation.OperationId is Guid operationId)
+            diagnostics.Set("OperationId", operationId);
+    };
+});
 
 app.UseAuthentication();
 app.UseRateLimiter();
@@ -238,5 +271,8 @@ static async Task<int> RunPaySimImportCliAsync(WebApplication app, string[] args
         return 3;
     }
 }
+
+static string DiagnosticRoute(HttpContext context) =>
+    (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "unmatched";
 
 public partial class Program;

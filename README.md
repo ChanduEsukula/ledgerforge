@@ -41,6 +41,7 @@ LedgerForge is a local educational banking backend, not a production-certified f
 For the detailed technical assessment, see:
 
 - [Reliability guarantees](docs/engineering/reliability-guarantees.md)
+- [Operation and trace identity](docs/engineering/operation-tracing.md)
 - [Known limitations](docs/engineering/known-limitations.md)
 - [Phase 1 implementation report](docs/audits/phase-1-implementation-report.md)
 

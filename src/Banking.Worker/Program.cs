@@ -1,10 +1,21 @@
+using Banking.Application.Observability;
 using Banking.Infrastructure;
 using Banking.Worker;
 using MassTransit;
+using MassTransit.Logging;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 var builder = Host.CreateApplicationBuilder(args);
 
+builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
+
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("Banking.Worker"))
+    .WithTracing(tracing => tracing
+        .AddSource(OperationTelemetry.SourceName, DiagnosticHeaders.DefaultListenerName)
+        .AddConsoleExporter());
 
 builder.Services.AddMassTransit(bus =>
 {

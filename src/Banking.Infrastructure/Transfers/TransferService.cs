@@ -5,6 +5,7 @@ using Banking.Application.Auth;
 using Banking.Application.Exceptions;
 using Banking.Application.Messaging;
 using Banking.Application.Messaging.IntegrationEvents;
+using Banking.Application.Observability;
 using Banking.Application.Transfers;
 using Banking.Domain.Accounts;
 using Banking.Domain.Exceptions;
@@ -12,6 +13,7 @@ using Banking.Domain.ValueObjects;
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Idempotency;
 using Banking.Infrastructure.Ledger;
+using Banking.Infrastructure.Observability;
 using Banking.Infrastructure.Persistence;
 using Banking.Infrastructure.Statements;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +24,8 @@ internal sealed class TransferService(
     BankingDbContext dbContext,
     IEventStore eventStore,
     IOutboxWriter outboxWriter,
-    LedgerPoster ledgerPoster) : ITransferService
+    LedgerPoster ledgerPoster,
+    OperationContext operationContext) : ITransferService
 {
     private const string AggregateType = "Account";
     private const string OperationType = "Transfer";
@@ -34,6 +37,7 @@ internal sealed class TransferService(
         TransferMoneyCommand command,
         CancellationToken cancellationToken = default)
     {
+        using var activity = operationContext.StartOperationActivity("financial.transfer");
         EnsureIdempotencyKey(command.IdempotencyKey);
         var requestHash = RequestHasher.Hash(command);
 
@@ -72,6 +76,7 @@ internal sealed class TransferService(
                 ?? throw new InvalidOperationException(
                     "Stored idempotency response could not be deserialized.");
 
+            OperationResponseMetadata.Restore(existingRecord.ResponsePayload, operationContext, replay.TransferId);
             await transaction.CommitAsync(cancellationToken);
             return replay;
         }
@@ -144,6 +149,10 @@ internal sealed class TransferService(
         var destinationExpectedVersion = destination.Version;
         var amount = Money.FromOperationAmount(command.Amount);
 
+        using var activity = operationContext.StartActivity("financial.transfer.post");
+        var operationId = Guid.NewGuid();
+        operationContext.SetOperation(operationId);
+
         source.TransferTo(destination, amount, command.Description);
 
         await eventStore.AppendAsync(
@@ -166,7 +175,7 @@ internal sealed class TransferService(
         UpdateAccountReadModel(destinationReadModel, destination);
 
         var response = new TransferResponse(
-            Guid.NewGuid(),
+            operationId,
             source.Id.Value,
             destination.Id.Value,
             amount.Amount,
@@ -182,8 +191,6 @@ internal sealed class TransferService(
             response.OccurredOn,
             cancellationToken);
 
-        var correlationId = Guid.NewGuid();
-
         outboxWriter.Add(
             new TransferCompletedIntegrationEvent(
                 response.TransferId,
@@ -192,7 +199,7 @@ internal sealed class TransferService(
                 response.Amount,
                 response.Description,
                 response.OccurredOn),
-            correlationId);
+            operationContext.CorrelationId);
 
         dbContext.StatementEntriesReadModel.AddRange(
             new StatementEntryReadModel
@@ -235,9 +242,9 @@ internal sealed class TransferService(
         return response;
     }
 
-    private static string SerializeDirectResponse(TransferResponse response)
+    private string SerializeDirectResponse(TransferResponse response)
     {
-        var payload = JsonSerializer.SerializeToNode(response, JsonOptions)!;
+        var payload = OperationResponseMetadata.Serialize(response, operationContext);
 
         // Distinguish direct transfers from ambiguous legacy PIX records.
         payload["operationOrigin"] = "DirectTransfer";
@@ -276,12 +283,9 @@ internal sealed class TransferService(
         readModel.UpdatedAt = account.UpdatedAt;
     }
 
-    private static EventMetadata CreateMetadata(Guid requesterUserId)
+    private EventMetadata CreateMetadata(Guid requesterUserId)
     {
-        return new EventMetadata(
-            Guid.NewGuid(),
-            CausationId: null,
-            new UserId(requesterUserId));
+        return operationContext.CreateMetadata(requesterUserId);
     }
 
     private static void EnsureIdempotencyKey(string idempotencyKey)
