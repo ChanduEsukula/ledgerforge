@@ -54,3 +54,236 @@ jobs:
             export JWT_SIGNING_KEY
           fi
           docker compose build
+
+  ml-verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EVIDENCE_DIR: TestResults/ml-github-${{ github.run_id }}-${{ github.run_attempt }}
+      VENV_DIR: ${{ runner.temp }}/ledgerforge-ml-venv
+      PYTHONDONTWRITEBYTECODE: '1'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: |
+            ml/requirements.txt
+            ml/pyproject.toml
+
+      - name: Initialize ML verification evidence directory
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$EVIDENCE_DIR"
+          {
+            printf 'start_utc=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            printf 'commit=%s\n' "$(git rev-parse HEAD)"
+            printf 'branch=%s\n' "$(git branch --show-current)"
+            printf 'python=%s\n' "$(python3 --version 2>&1)"
+            printf 'os=%s\n' "$(uname -s)"
+            printf 'architecture=%s\n' "$(uname -m)"
+          } > "$EVIDENCE_DIR/environment.txt"
+
+      - name: Verify no generated datasets, models, or caches are committed
+        run: |
+          set -Eeuo pipefail
+          python3 - <<'PY' 2>&1 | tee "$EVIDENCE_DIR/git-policy-audit.log"
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          allowed_csvs = {"ml/tests/fixtures/paysim_synthetic_fixture.csv"}
+          forbidden_suffixes = (".joblib", ".pkl", ".onnx", ".pyc", ".pyo", ".pyd")
+          forbidden_parts = {"__pycache__", ".pytest_cache", ".venv", "venv"}
+
+          violations = []
+          for rel_path in tracked:
+              p = Path(rel_path)
+              if rel_path.endswith(forbidden_suffixes):
+                  violations.append(f"Forbidden binary/cache artifact tracked: {rel_path}")
+              if any(part in forbidden_parts or part.endswith(".egg-info") for part in p.parts):
+                  violations.append(f"Forbidden cache/venv/egg-info tracked: {rel_path}")
+              if rel_path.endswith(".csv") and rel_path not in allowed_csvs:
+                  violations.append(f"Unapproved CSV dataset tracked: {rel_path}")
+
+          if violations:
+              for v in violations:
+                  print(f"ERROR: {v}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"PASS: Audited {len(tracked)} tracked files; zero forbidden ML binaries, datasets, or caches.")
+          PY
+
+      - name: Create clean virtual environment and build/install ML package
+        run: |
+          set -Eeuo pipefail
+          {
+            python3 -m venv "$VENV_DIR"
+            "$VENV_DIR/bin/python" -m pip install --upgrade pip "setuptools>=68.0" wheel
+            "$VENV_DIR/bin/python" -m pip install -r ml/requirements.txt
+            "$VENV_DIR/bin/python" -m pip wheel --no-build-isolation --no-deps --wheel-dir "$EVIDENCE_DIR/dist" ./ml
+            rm -rf ml/build ml/src/ledgerforge_ml.egg-info
+            ls -la "$EVIDENCE_DIR/dist"
+            "$VENV_DIR/bin/python" -m pip install --no-build-isolation --no-deps "$EVIDENCE_DIR"/dist/ledgerforge_ml-*.whl
+            "$VENV_DIR/bin/python" -m pip freeze > "$EVIDENCE_DIR/pip-freeze.txt"
+          } 2>&1 | tee "$EVIDENCE_DIR/package-build-install.log"
+
+      - name: Run ML pytest suite
+        run: |
+          set -Eeuo pipefail
+          "$VENV_DIR/bin/pytest" ml/tests -v \
+            --junitxml="$EVIDENCE_DIR/pytest.xml" \
+            -o cache_dir="$RUNNER_TEMP/pytest_cache" 2>&1 | tee "$EVIDENCE_DIR/pytest.log"
+          find ml -name "__pycache__" -type d -prune -exec rm -rf {} +
+
+      - name: Verify CLI entry points and run reproducible synthetic fixture training
+        run: |
+          set -Eeuo pipefail
+          {
+            "$VENV_DIR/bin/ledgerforge-ml-train" --help
+            "$VENV_DIR/bin/python" -m ledgerforge_ml.train --help
+
+            "$VENV_DIR/bin/ledgerforge-ml-train" \
+              --data ml/tests/fixtures/paysim_synthetic_fixture.csv \
+              --output "$EVIDENCE_DIR/cli-script-run" \
+              --seed 42 \
+              --primary-model random_forest \
+              --models rule_baseline logistic_regression random_forest hist_gradient_boosting
+
+            "$VENV_DIR/bin/python" -m ledgerforge_ml.train \
+              --data ml/tests/fixtures/paysim_synthetic_fixture.csv \
+              --output "$EVIDENCE_DIR/cli-module-run" \
+              --seed 42 \
+              --primary-model random_forest \
+              --models rule_baseline logistic_regression random_forest hist_gradient_boosting
+          } 2>&1 | tee "$EVIDENCE_DIR/cli-train.log"
+          find ml -name "__pycache__" -type d -prune -exec rm -rf {} +
+
+      - name: Validate generated metrics, artifact metadata, and prediction contract
+        run: |
+          set -Eeuo pipefail
+          "$VENV_DIR/bin/python" - "$EVIDENCE_DIR/cli-script-run" "$EVIDENCE_DIR/cli-module-run" <<'PY' 2>&1 | tee "$EVIDENCE_DIR/artifact-validation.log"
+          import hashlib
+          import json
+          from pathlib import Path
+          import sys
+
+          from ledgerforge_ml.data import compute_file_sha256
+          from ledgerforge_ml.predict import AdvisoryRiskDecision, FraudPredictor, PredictionStatus
+
+          script_dir = Path(sys.argv[1])
+          module_dir = Path(sys.argv[2])
+          fixture_path = Path("ml/tests/fixtures/paysim_synthetic_fixture.csv")
+          expected_dataset_sha = compute_file_sha256(fixture_path)
+
+          for run_dir in (script_dir, module_dir):
+              for required_file in ("manifest.json", "metrics.json", "model.joblib"):
+                  p = run_dir / required_file
+                  assert p.is_file() and p.stat().st_size > 0, f"Missing or empty artifact: {p}"
+              for model_name in ("rule_baseline", "logistic_regression", "random_forest", "hist_gradient_boosting"):
+                  mp = run_dir / "models" / f"{model_name}.joblib"
+                  assert mp.is_file() and mp.stat().st_size > 0, f"Missing candidate model binary: {mp}"
+
+          manifest_1 = json.loads((script_dir / "manifest.json").read_text(encoding="utf-8"))
+          manifest_2 = json.loads((module_dir / "manifest.json").read_text(encoding="utf-8"))
+          metrics_1 = json.loads((script_dir / "metrics.json").read_text(encoding="utf-8"))
+          metrics_2 = json.loads((module_dir / "metrics.json").read_text(encoding="utf-8"))
+
+          assert manifest_1 == manifest_2, "Manifest mismatch between console script and module CLI runs"
+          assert metrics_1 == metrics_2, "Metrics mismatch between console script and module CLI runs"
+
+          model_sha = hashlib.sha256((script_dir / "model.joblib").read_bytes()).hexdigest().lower()
+          assert manifest_1["artifact_sha256"] == model_sha, "Primary model.joblib SHA-256 mismatch"
+          assert manifest_1["input_dataset_sha256"] == expected_dataset_sha, "Input dataset SHA-256 mismatch"
+          assert manifest_1["artifact_format_version"] == "ledgerforge-ml-artifact-v1"
+          assert manifest_1["feature_schema_version"] == "paysim-preauth-v1"
+          assert manifest_1["threshold_version"] == "val-f1-v1"
+          assert manifest_1["primary_model_name"] == "random_forest"
+          assert 0.0 < float(manifest_1["selected_threshold"]) < 1.0
+
+          split_manifest = manifest_1["split_manifest"]
+          assert split_manifest["total_rows"] == 240
+          assert split_manifest["train"]["total_rows"] == 168
+          assert split_manifest["validation"]["total_rows"] == 36
+          assert split_manifest["test"]["total_rows"] == 36
+          assert split_manifest["train"]["max_step"] < split_manifest["validation"]["min_step"]
+          assert split_manifest["validation"]["max_step"] < split_manifest["test"]["min_step"]
+
+          for model_name in ("rule_baseline", "logistic_regression", "random_forest", "hist_gradient_boosting"):
+              assert model_name in metrics_1["models"], f"Missing model in metrics.json: {model_name}"
+              model_entry = metrics_1["models"][model_name]
+              assert model_entry["threshold_policy"]["tuned_on_split"] == "validation"
+              for split_name in ("train", "validation", "test"):
+                  split_metrics = model_entry["splits"][split_name]
+                  assert 0.0 <= split_metrics["average_precision"] <= 1.0
+                  assert 0.0 <= split_metrics["precision"] <= 1.0
+                  assert 0.0 <= split_metrics["recall"] <= 1.0
+                  assert 0.0 <= split_metrics["false_positive_rate"] <= 1.0
+                  cm = split_metrics["confusion_matrix"]
+                  assert cm["tn"] + cm["fp"] + cm["fn"] + cm["tp"] == split_metrics["sample_count"]
+                  assert "brier_score" in split_metrics["calibration"]
+                  assert "expected_calibration_error" in split_metrics["calibration"]
+                  assert "alert_count" in split_metrics["alert_volume"]
+
+          predictor = FraudPredictor.from_artifact_dir(
+              script_dir,
+              trusted=True,
+              expected_artifact_sha256=model_sha,
+          )
+          pred = predictor.predict_transaction({
+              "step": 19,
+              "type": "TRANSFER",
+              "amount": 125000.00,
+              "nameOrig": "C123456789",
+              "oldbalanceOrg": 125000.00,
+              "nameDest": "C987654321",
+              "oldbalanceDest": 0.00,
+          })
+          assert pred.status == PredictionStatus.SCORED
+          assert pred.is_advisory_only is True
+          assert pred.authoritative_accounting_impact == "NONE"
+          assert pred.risk_decision == AdvisoryRiskDecision.ADVISORY_HIGH_RISK
+
+          # Remove binary wheel/joblib artifacts before uploading lightweight evidence logs/JSON
+          for p in (*script_dir.rglob("*.joblib"), *module_dir.rglob("*.joblib")):
+              p.unlink()
+          for p in (script_dir.parent / "dist").glob("*.whl"):
+              p.unlink()
+
+          print("PASS: Verified manifest.json, metrics.json, SHA-256 hashes, chronological splits, and FraudPredictor.")
+          PY
+          find ml -name "__pycache__" -type d -prune -exec rm -rf {} +
+
+      - name: Verify working tree remains clean
+        run: |
+          set -Eeuo pipefail
+          {
+            status_out="$(git status --porcelain)"
+            if [ -n "$status_out" ]; then
+              echo "ERROR: Working tree was dirtied during ML CI verification:" >&2
+              echo "$status_out" >&2
+              exit 1
+            fi
+            ignored_ml="$(git status --porcelain --ignored ml/)"
+            if [ -n "$ignored_ml" ]; then
+              echo "ERROR: Untracked/ignored build or cache files remained inside ml/:" >&2
+              echo "$ignored_ml" >&2
+              exit 1
+            fi
+            echo "PASS: Working tree and ml/ directory are completely clean."
+          } 2>&1 | tee "$EVIDENCE_DIR/working-tree-clean.log"
+
+      - name: Upload ML verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ml-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/ml-github-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: error
+          retention-days: 14
