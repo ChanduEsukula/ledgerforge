@@ -111,7 +111,9 @@ public sealed class BankingApiFactory : WebApplicationFactory<Program>, IAsyncLi
 
                     ["Jwt:AccessTokenMinutes"] = "15",
 
-                    ["Jwt:RefreshTokenDays"] = "7"
+                    ["Jwt:RefreshTokenDays"] = "7",
+
+                    ["PaySimImport:Enabled"] = "true"
                 });
         });
 

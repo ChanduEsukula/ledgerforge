@@ -1,7 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 using Banking.Api.Demo;
 using Banking.Api.Middleware;
+using Banking.Application.PaySim;
 using Banking.Infrastructure;
 using Banking.Infrastructure.Auth;
 using Banking.Infrastructure.Persistence;
@@ -171,6 +173,12 @@ if (app.Environment.IsDevelopment())
     await app.Services.SeedDevelopmentDataAsync();
 }
 
+// Development and testing CLI commands.
+if (PaySimCliParser.IsPaySimImportCommand(args))
+{
+    return await RunPaySimImportCliAsync(app, args);
+}
+
 // Root endpoint.
 app.MapGet("/", () =>
     Results.Ok(new { service = "Banking API" }));
@@ -201,5 +209,34 @@ app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
 
 app.Run();
+return 0;
+
+static async Task<int> RunPaySimImportCliAsync(WebApplication app, string[] args)
+{
+    if (!PaySimCliParser.TryParse(args, out var cliArgs, out var errorMessage))
+    {
+        Console.Error.WriteLine($"Error: {errorMessage}");
+        return 1;
+    }
+
+    await using var scope = app.Services.CreateAsyncScope();
+    var importService = scope.ServiceProvider.GetRequiredService<IPaySimImportService>();
+
+    try
+    {
+        var result = await importService.RunImportAsync(
+            new PaySimImportCommand(cliArgs!.File, cliArgs.BatchKey, cliArgs.BootstrapMode, cliArgs.MaxRows));
+
+        var json = JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true });
+        Console.WriteLine(json);
+
+        return result.Reconciliation.IsFullyReconciled ? 0 : 2;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"PaySim import failed: {ex.Message}");
+        return 3;
+    }
+}
 
 public partial class Program;

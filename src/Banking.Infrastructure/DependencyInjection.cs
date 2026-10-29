@@ -6,6 +6,7 @@ using Banking.Application.Demo;
 using Banking.Application.Deposits;
 using Banking.Application.Ledger;
 using Banking.Application.Messaging;
+using Banking.Application.PaySim;
 using Banking.Application.Pix;
 using Banking.Application.Statements;
 using Banking.Application.Transfers;
@@ -16,6 +17,7 @@ using Banking.Infrastructure.Demo;
 using Banking.Infrastructure.Deposits;
 using Banking.Infrastructure.Ledger;
 using Banking.Infrastructure.Outbox;
+using Banking.Infrastructure.PaySim;
 using Banking.Infrastructure.Persistence;
 using Banking.Infrastructure.Persistence.EventStore;
 using Banking.Infrastructure.Pix;
@@ -72,6 +74,15 @@ public static class DependencyInjection
         services.AddScoped<IStatementService, StatementService>();
 
         services.AddScoped<IPixService, PixService>();
+
+        services.Configure<PaySimImportOptions>(options =>
+        {
+            var section = configuration.GetSection(PaySimImportOptions.SectionName);
+            options.Enabled = bool.TryParse(section["Enabled"], out var enabled) && enabled;
+            options.AllowNonLoopbackDatabase = bool.TryParse(section["AllowNonLoopbackDatabase"], out var allowNonLoopback) && allowNonLoopback;
+        });
+
+        services.AddScoped<IPaySimImportService, PaySimImportService>();
 
         services.AddScoped<IOutboxWriter, OutboxWriter>();
 
