@@ -8,6 +8,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build-test:
     runs-on: ubuntu-24.04
@@ -22,38 +25,32 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Restore
-        run: dotnet restore Banking.sln
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
 
-      - name: Build
-        run: dotnet build Banking.sln --configuration Release --no-restore
+      - name: Verification script regression tests
+        run: python3 scripts/test_verify_release.py
 
-      - name: Format check
-        run: dotnet format Banking.sln --verify-no-changes --no-restore
+      - name: Release verification
+        run: bash scripts/verify-release.sh github-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Unit tests
-        run: >
-          dotnet test tests/Banking.UnitTests/Banking.UnitTests.csproj
-          --configuration Release
-          --no-build
-
-      - name: Architecture tests
-        run: >
-          dotnet test tests/Banking.ArchitectureTests/Banking.ArchitectureTests.csproj
-          --configuration Release
-          --no-build
-
-      - name: Integration tests
-        run: >
-          dotnet test tests/Banking.IntegrationTests/Banking.IntegrationTests.csproj
-          --configuration Release
-          --no-build
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/release-github-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Docker compose build
         env:
           JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
         run: |
           if [ -z "$JWT_SIGNING_KEY" ]; then
-            export JWT_SIGNING_KEY="$(openssl rand -base64 32)"
+            JWT_SIGNING_KEY="$(openssl rand -base64 32)"
+            export JWT_SIGNING_KEY
           fi
           docker compose build
