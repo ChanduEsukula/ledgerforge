@@ -6,12 +6,14 @@ using Banking.Application.Deposits;
 using Banking.Application.Exceptions;
 using Banking.Application.Messaging;
 using Banking.Application.Messaging.IntegrationEvents;
+using Banking.Application.Observability;
 using Banking.Domain.Accounts;
 using Banking.Domain.Accounts.Events;
 using Banking.Domain.ValueObjects;
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Idempotency;
 using Banking.Infrastructure.Ledger;
+using Banking.Infrastructure.Observability;
 using Banking.Infrastructure.Persistence;
 using Banking.Infrastructure.Statements;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +24,8 @@ internal sealed class DepositService(
     BankingDbContext dbContext,
     IEventStore eventStore,
     IOutboxWriter outboxWriter,
-    LedgerPoster ledgerPoster) : IDepositService
+    LedgerPoster ledgerPoster,
+    OperationContext operationContext) : IDepositService
 {
     private const string AggregateType = "Account";
     private const string OperationType = "Deposit";
@@ -33,6 +36,7 @@ internal sealed class DepositService(
         DepositMoneyCommand command,
         CancellationToken cancellationToken = default)
     {
+        using var activity = operationContext.StartOperationActivity("financial.deposit");
         EnsureIdempotencyKey(command.IdempotencyKey);
         var requestHash = RequestHasher.Hash(command);
 
@@ -71,6 +75,7 @@ internal sealed class DepositService(
                 ?? throw new InvalidOperationException(
                     "Stored idempotency response could not be deserialized.");
 
+            OperationResponseMetadata.Restore(existingRecord.ResponsePayload, operationContext);
             if (transaction is not null)
             {
                 await transaction.CommitAsync(cancellationToken);
@@ -102,6 +107,9 @@ internal sealed class DepositService(
 
         account.Deposit(amount, command.Description);
 
+        var operationId = Guid.NewGuid();
+        operationContext.SetOperation(operationId);
+
         await eventStore.AppendAsync(
             account.Id,
             AggregateType,
@@ -126,9 +134,6 @@ internal sealed class DepositService(
             depositedEvent.Description ?? string.Empty,
             depositedEvent.OccurredOn);
 
-        var correlationId = Guid.NewGuid();
-        var operationId = Guid.NewGuid();
-
         await ledgerPoster.StageDepositJournalAsync(
             operationId,
             account.Id.Value,
@@ -143,7 +148,7 @@ internal sealed class DepositService(
                 response.BalanceAfter,
                 response.Description,
                 response.OccurredOn),
-            correlationId);
+            operationContext.CorrelationId);
 
         dbContext.StatementEntriesReadModel.Add(new StatementEntryReadModel
         {
@@ -165,7 +170,7 @@ internal sealed class DepositService(
             OperationType = OperationType,
             IdempotencyKey = command.IdempotencyKey,
             RequestHash = requestHash,
-            ResponsePayload = JsonSerializer.Serialize(response, JsonOptions),
+            ResponsePayload = OperationResponseMetadata.Serialize(response, operationContext).ToJsonString(JsonOptions),
             StatusCode = StatusCodes.Created,
             CreatedAt = DateTimeOffset.UtcNow,
             ExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
@@ -182,12 +187,9 @@ internal sealed class DepositService(
         return response;
     }
 
-    private static EventMetadata CreateMetadata(Guid requesterUserId)
+    private EventMetadata CreateMetadata(Guid requesterUserId)
     {
-        return new EventMetadata(
-            Guid.NewGuid(),
-            CausationId: null,
-            new UserId(requesterUserId));
+        return operationContext.CreateMetadata(requesterUserId);
     }
 
     private static void EnsureIdempotencyKey(string idempotencyKey)

@@ -3,6 +3,7 @@ using Banking.Application.Abstractions.Persistence;
 using Banking.Application.Accounts;
 using Banking.Application.Auth;
 using Banking.Application.Exceptions;
+using Banking.Application.Observability;
 using Banking.Domain.Accounts;
 using Banking.Domain.ValueObjects;
 using Banking.Infrastructure.Ledger;
@@ -14,7 +15,8 @@ namespace Banking.Infrastructure.Accounts;
 internal sealed class AccountService(
     BankingDbContext dbContext,
     IEventStore eventStore,
-    LedgerPoster ledgerPoster) : IAccountService
+    LedgerPoster ledgerPoster,
+    OperationContext operationContext) : IAccountService
 {
     private const string AggregateType = "Account";
 
@@ -22,6 +24,7 @@ internal sealed class AccountService(
         OpenAccountCommand command,
         CancellationToken cancellationToken = default)
     {
+        using var activity = operationContext.StartOperationActivity("account.open");
         if (command.RequesterRole != UserRoles.Customer)
         {
             throw new ForbiddenException("Only customers can open accounts.");
@@ -89,6 +92,7 @@ internal sealed class AccountService(
         ActivateAccountCommand command,
         CancellationToken cancellationToken = default)
     {
+        using var activity = operationContext.StartOperationActivity("account.status");
         EnsureAdmin(command.RequesterRole);
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
@@ -108,6 +112,7 @@ internal sealed class AccountService(
         DeactivateAccountCommand command,
         CancellationToken cancellationToken = default)
     {
+        using var activity = operationContext.StartOperationActivity("account.status");
         EnsureAdmin(command.RequesterRole);
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
@@ -172,12 +177,10 @@ internal sealed class AccountService(
             ?? throw new NotFoundException("Account was not found.");
     }
 
-    private static EventMetadata CreateMetadata(Guid requesterUserId)
+    private EventMetadata CreateMetadata(Guid requesterUserId)
     {
-        return new EventMetadata(
-            Guid.NewGuid(),
-            CausationId: null,
-            new UserId(requesterUserId));
+        operationContext.SetOperation(Guid.NewGuid());
+        return operationContext.CreateMetadata(requesterUserId);
     }
 
     private static AccountReadModel ToReadModel(Account account)

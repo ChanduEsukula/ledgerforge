@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text.Json;
+using Banking.Application.Observability;
 using Banking.Infrastructure.Outbox;
 using MassTransit;
 
@@ -95,6 +97,31 @@ public sealed class OutboxPublisherWorker(
                 continue;
             }
 
+            var headers = OperationHeaders.Read(message.Headers);
+            headers.TryGetValue("traceparent", out var storedParent);
+            OperationHeaders.TryParseParent(storedParent, out var parent);
+            using var activity = OperationTelemetry.StartActivity("outbox.publish", parent, ActivityKind.Producer, useAmbientParent: false);
+            var correlationId = message.CorrelationId != Guid.Empty ? message.CorrelationId : message.Id;
+            headers["X-Correlation-ID"] = correlationId.ToString();
+            headers["X-Message-ID"] = message.Id.ToString();
+            headers.TryAdd("X-Request-ID", Guid.NewGuid().ToString());
+            // Each delivery attempt is a new child span of the original producer context.
+            headers["traceparent"] = activity.Id!;
+            activity.SetTag("messaging.message.id", message.Id.ToString());
+            activity.SetTag("ledgerforge.correlation_id", correlationId.ToString());
+            activity.SetTag("ledgerforge.request_id", headers["X-Request-ID"]);
+            activity.SetTag("ledgerforge.operation_id", headers.GetValueOrDefault("X-Operation-ID"));
+            activity.SetTag("ledgerforge.delivery_attempt", message.RetryCount);
+            using var logScope = logger.BeginScope(new Dictionary<string, object?>
+            {
+                ["MessageId"] = message.Id,
+                ["OperationId"] = headers.GetValueOrDefault("X-Operation-ID"),
+                ["CorrelationId"] = correlationId,
+                ["RequestId"] = headers["X-Request-ID"],
+                ["TraceId"] = activity.TraceId.ToHexString(),
+                ["SpanId"] = activity.SpanId.ToHexString()
+            });
+
             try
             {
                 var messageType = Type.GetType(
@@ -126,10 +153,11 @@ public sealed class OutboxPublisherWorker(
                         // Preserve the message identity across retries.
                         context.MessageId = message.Id;
 
-                        if (message.CorrelationId is Guid correlationId)
-                        {
-                            context.CorrelationId = correlationId;
-                        }
+                        context.CorrelationId = correlationId;
+                        if (headers.TryGetValue("X-Causation-ID", out var causationId))
+                            context.InitiatorId = Guid.Parse(causationId);
+                        foreach (var header in headers)
+                            context.Headers.Set(header.Key, header.Value);
                     },
                     publishTimeout.Token);
 
@@ -170,6 +198,7 @@ public sealed class OutboxPublisherWorker(
                     message.Id,
                     message.RetryCount);
 
+                activity.SetStatus(ActivityStatusCode.Error);
                 var error = exception.Message;
 
                 // Keep the error within the database column limit.

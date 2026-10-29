@@ -5,10 +5,12 @@ using Banking.Application.Auth;
 using Banking.Application.Exceptions;
 using Banking.Application.Messaging;
 using Banking.Application.Messaging.IntegrationEvents;
+using Banking.Application.Observability;
 using Banking.Application.Pix;
 using Banking.Application.Transfers;
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Idempotency;
+using Banking.Infrastructure.Observability;
 using Banking.Infrastructure.Persistence;
 using Banking.Infrastructure.Transfers;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +20,8 @@ namespace Banking.Infrastructure.Pix;
 internal sealed class PixService(
     BankingDbContext dbContext,
     TransferService transferService,
-    IOutboxWriter outboxWriter) : IPixService
+    IOutboxWriter outboxWriter,
+    OperationContext operationContext) : IPixService
 {
     private const string OperationType = "PixPayment";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -88,6 +91,7 @@ internal sealed class PixService(
         PayPixCommand command,
         CancellationToken cancellationToken = default)
     {
+        using var activity = operationContext.StartOperationActivity("financial.pix");
         if (string.IsNullOrWhiteSpace(command.IdempotencyKey) || command.IdempotencyKey.Length > 256)
         {
             throw new ArgumentException("Idempotency-Key header must contain between 1 and 256 characters.", nameof(command.IdempotencyKey));
@@ -117,6 +121,7 @@ internal sealed class PixService(
 
             var replay = JsonSerializer.Deserialize<PixPaymentResponse>(existingRecord.ResponsePayload, JsonOptions)
                 ?? throw new InvalidOperationException("Stored PIX response could not be deserialized.");
+            OperationResponseMetadata.Restore(existingRecord.ResponsePayload, operationContext, replay.TransferId);
             await transaction.CommitAsync(cancellationToken);
             return replay;
         }
@@ -171,7 +176,7 @@ internal sealed class PixService(
                 response.DestinationKey,
                 response.Amount,
                 response.OccurredOn),
-            Guid.NewGuid());
+            operationContext.CorrelationId);
 
         dbContext.IdempotencyRecords.Add(new IdempotencyRecord
         {
@@ -180,7 +185,7 @@ internal sealed class PixService(
             OperationType = OperationType,
             IdempotencyKey = command.IdempotencyKey,
             RequestHash = requestHash,
-            ResponsePayload = JsonSerializer.Serialize(response, JsonOptions),
+            ResponsePayload = OperationResponseMetadata.Serialize(response, operationContext).ToJsonString(JsonOptions),
             StatusCode = 201,
             CreatedAt = DateTimeOffset.UtcNow,
             ExpiresAt = DateTimeOffset.UtcNow.AddHours(24)

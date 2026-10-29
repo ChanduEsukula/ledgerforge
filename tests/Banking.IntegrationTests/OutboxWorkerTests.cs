@@ -1,18 +1,22 @@
 using System.Data.Common;
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using Banking.Application.Messaging.IntegrationEvents;
+using Banking.Application.Observability;
 using Banking.Infrastructure;
 using Banking.Infrastructure.Outbox;
 using Banking.Infrastructure.Persistence;
 using Banking.IntegrationTests.Support;
 using Banking.Worker;
 using MassTransit;
+using MassTransit.Logging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry.Trace;
 using RabbitMQ.Client;
 using Xunit.Abstractions;
 
@@ -37,6 +41,7 @@ public sealed class OutboxWorkerTests(BankingApiFactory factory, ITestOutputHelp
             Payload = JsonSerializer.Serialize(new TransferCompletedIntegrationEvent(
                 Guid.NewGuid(), source, destination, 1m, "Outbox benchmark notification", DateTimeOffset.UtcNow),
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            Headers = _ == 0 ? "[]" : _ == 1 ? "{\"Authorization\":\"synthetic-not-a-credential\",\"traceparent\":\"bad\"}" : "{}",
             // Deliberately aged synthetic notifications, only in the disposable test DB.
             OccurredOn = DateTimeOffset.UtcNow.AddSeconds(-30),
             CorrelationId = Guid.NewGuid()
@@ -88,6 +93,14 @@ public sealed class OutboxWorkerTests(BankingApiFactory factory, ITestOutputHelp
 
         Assert.Equal(count, received.Count);
         Assert.Equal(count, received.Distinct().Count());
+        foreach (var envelope in receiver.Envelopes.Where(e => ids.Contains(e.GetProperty("messageId").GetGuid())))
+        {
+            var headers = envelope.GetProperty("headers");
+            Assert.False(headers.TryGetProperty("Authorization", out _));
+            Assert.False(headers.TryGetProperty("X-Operation-ID", out _));
+            Assert.True(OperationHeaders.TryParseParent(headers.GetProperty("traceparent").GetString(), out _));
+            Assert.Equal(envelope.GetProperty("messageId").GetGuid().ToString(), headers.GetProperty("X-Message-ID").GetString());
+        }
         var after = await SnapshotAsync(ids);
         Assert.Equal(0, after.Pending);
         Assert.Equal(0, after.Processing);
@@ -182,6 +195,25 @@ public sealed class OutboxWorkerTests(BankingApiFactory factory, ITestOutputHelp
         Assert.Null(completed.NextAttemptAt);
         Assert.Null(completed.Error);
         Assert.Equal(before, await FinancialStateAsync(setup));
+        var producerHeaders = OperationHeaders.Read(completed.Headers);
+        var publications = receiver.Envelopes.Where(e => e.GetProperty("messageId").GetGuid() == setup.MessageId).ToArray();
+        Assert.Equal(2, publications.Length);
+        var traceParents = new List<string>();
+        foreach (var envelope in publications)
+        {
+            var headers = envelope.GetProperty("headers");
+            foreach (var name in new[] { "X-Operation-ID", "X-Correlation-ID", "X-Causation-ID", "X-Request-ID", "X-Message-ID" })
+                Assert.Equal(producerHeaders[name], headers.GetProperty(name).GetString());
+            Assert.Equal(Guid.Parse(producerHeaders["X-Causation-ID"]), envelope.GetProperty("initiatorId").GetGuid());
+            var traceParent = headers.GetProperty("traceparent").GetString()!;
+            Assert.True(OperationHeaders.TryParseParent(traceParent, out var parent));
+            Assert.True(OperationHeaders.TryParseParent(producerHeaders["traceparent"], out var producer));
+            Assert.Equal(producer.TraceId, parent.TraceId);
+            Assert.NotEqual(producer.SpanId, parent.SpanId);
+            traceParents.Add(traceParent);
+        }
+        Assert.NotEqual(traceParents[0], traceParents[1]);
+        Assert.Equal(producerHeaders, OperationHeaders.Read((await MessageAsync(setup.MessageId)).Headers));
         output.WriteLine("Two broker publications shared one MessageId; balances remained 60/40, with one transfer and unchanged events/statements/idempotency records.");
     }
 
@@ -272,6 +304,9 @@ public sealed class OutboxWorkerTests(BankingApiFactory factory, ITestOutputHelp
         builder.Logging.ClearProviders();
         builder.Configuration["ConnectionStrings:Postgres"] = factory.PostgresConnectionString;
         builder.Services.AddInfrastructure(builder.Configuration);
+        // Exercise the same tracing listeners as the shipped worker, without a console exporter.
+        builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
+            .AddSource(OperationTelemetry.SourceName, DiagnosticHeaders.DefaultListenerName));
         if (interceptor is not null)
         {
             builder.Services.AddScoped(_ => new DbContextOptionsBuilder<BankingDbContext>()
@@ -358,6 +393,8 @@ public sealed class OutboxWorkerTests(BankingApiFactory factory, ITestOutputHelp
             _channel.QueueBind(_queue, exchange, "");
         }
 
+        public List<JsonElement> Envelopes { get; } = [];
+
         public Guid? Read()
         {
             var delivery = _channel.BasicGet(_queue, autoAck: true);
@@ -367,6 +404,20 @@ public sealed class OutboxWorkerTests(BankingApiFactory factory, ITestOutputHelp
             }
 
             using var envelope = JsonDocument.Parse(delivery.Body.ToArray());
+            Envelopes.Add(envelope.RootElement.Clone());
+            foreach (var header in envelope.RootElement.GetProperty("headers").EnumerateObject())
+            {
+                if (header.Name is "X-Operation-ID" or "X-Request-ID" or "X-Correlation-ID" or "X-Causation-ID" or "X-Message-ID" or "traceparent")
+                {
+                    Assert.True(delivery.BasicProperties.Headers.TryGetValue(header.Name, out var transportValue), header.Name);
+                    var text = transportValue is byte[] bytes ? Encoding.UTF8.GetString(bytes) : transportValue.ToString();
+                    Assert.Equal(header.Value.GetString(), text);
+                }
+            }
+            Assert.False(delivery.BasicProperties.Headers.ContainsKey("Authorization"));
+            Assert.False(delivery.BasicProperties.Headers.ContainsKey("baggage"));
+            Assert.False(delivery.BasicProperties.Headers.ContainsKey("tracestate"));
+            Assert.Equal(envelope.RootElement.GetProperty("messageId").GetGuid(), Guid.Parse(delivery.BasicProperties.MessageId));
             return envelope.RootElement.GetProperty("messageId").GetGuid();
         }
 

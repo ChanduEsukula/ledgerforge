@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Banking.Application.Abstractions.Persistence;
 using Banking.Application.Exceptions;
+using Banking.Application.Observability;
 using Banking.Domain.Events;
 using Banking.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,7 @@ using Npgsql;
 
 namespace Banking.Infrastructure.Persistence.EventStore;
 
-internal sealed class PostgresEventStore(BankingDbContext dbContext) : IEventStore
+internal sealed class PostgresEventStore(BankingDbContext dbContext, OperationContext operationContext) : IEventStore
 {
     private const string UniqueConstraintName = "ix_event_store_aggregate_id_aggregate_version";
 
@@ -33,6 +34,7 @@ internal sealed class PostgresEventStore(BankingDbContext dbContext) : IEventSto
         EventMetadata metadata,
         CancellationToken cancellationToken = default)
     {
+        using var activity = operationContext.StartActivity("event_store.append");
         if (events.Count == 0)
         {
             return;
