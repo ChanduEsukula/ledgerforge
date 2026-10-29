@@ -8,7 +8,7 @@ The application supports customer accounts, deposits, transfers, simulated PIX p
 
 Its architecture combines event-sourced account movements, PostgreSQL transactions, CQRS-style read/write separation, and a transactional outbox that publishes integration events through RabbitMQ.
 
-**Project status:** Working local Docker demonstration. The last verified automated test run passed 87 tests. This is an educational system, not a production banking platform.
+**Project status:** Working local Docker demonstration. The October 29, 2026 local Release verification passed 264 tests (88 unit, 5 architecture, 171 integration), with zero failures and zero skipped tests. This is an educational system, not a production banking platform.
 
 **Interactive React frontend:** [Run the complete local demo and browser tests](frontend/README.md). Demo mode is opt-in; visitor sessions use fictional funds and the existing API.
 
@@ -21,19 +21,19 @@ LedgerForge is a local educational banking backend, not a production-certified f
 
 **Verified implementation:**
 
-- All eight application and test projects target .NET 10.
+- All solution projects target .NET 10.
 - The Docker Compose stack includes the API, worker, PostgreSQL, Redis, and RabbitMQ.
 - The API health endpoint returned HTTP 200 during local verification.
-- The last verified automated test run passed 87 tests: 22 unit, 4 architecture, and 61 integration tests.
+- The October 29, 2026 local Release verification passed 264 tests: 88 unit, 5 architecture, and 171 integration tests, with zero failures and zero skipped tests.
 - Financial posting uses PostgreSQL transactions, account locking, event-version checks, and persisted outbox messages.
 - Current PIX payment operations provide durable replay with tested concurrent same-key submissions.
 
 **Known limitations:**
 
 - PIX is an internal simulation; no external payment network is connected.
-- The system does not implement a full double-entry general ledger, reconciliation, or reversals.
-- Concurrent identical-key replay for direct deposits and transfers remains incomplete.
-- The outbox publisher lacks robust recovery for stuck processing messages and consumer-side deduplication.
+- Double-entry posting and internal reconciliation are implemented for supported financial operations. The ledger is not a general-purpose, multi-currency accounting system. Reversal domain primitives exist, but an operational reversal API and persistence workflow are not yet implemented.
+- Deposit and transfer idempotency and concurrent replay protections are implemented; broader ambiguous-outcome and process-restart verification remains planned.
+- The outbox publisher includes lease-based recovery and retries. A durable downstream consumer with transactional inbox deduplication is not yet implemented.
 - The health endpoints do not currently check downstream dependency readiness.
 - Performance targets have not been validated through measured load testing.
 - Production deployment, backup recovery, and operational security have not been certified.
@@ -50,7 +50,7 @@ For the detailed technical assessment, see:
 - New accounts start active with a zero balance.
 - Inactive accounts cannot send or receive money.
 - Financial operations require an `Idempotency-Key`.
-- Repeating a completed request with the same idempotency key and payload returns its stored response; concurrent duplicate handling has documented limitations for deposits and transfers.
+- Repeating a completed request with the same idempotency key and payload returns its stored response. Concurrent replay protection is implemented, with additional failure-boundary verification planned.
 - The same idempotency key with a different request returns `409 Conflict`.
 - Customers can operate only their own accounts.
 - Admin users can activate, deactivate, and inspect accounts, but cannot bypass financial invariants.
@@ -180,6 +180,9 @@ Core tables:
 - `event_store`
 - `outbox_messages`
 - `idempotency_records`
+- `ledger_accounts`
+- `journal_entries`
+- `journal_postings`
 
 `accounts_read_model` and `statement_entries_read_model` are optimized projections. They support reads and operational screens, but they are not the source of truth for financial balances.
 
@@ -216,6 +219,10 @@ Versioned endpoints use `/api/v1`.
 - `GET /api/v1/pix/keys`
 - `POST /api/v1/pix/payments`
 - `GET /api/v1/accounts/{accountId}/statement?from=&to=&page=&pageSize=`
+- `GET /api/v1/ledger/accounts/{accountId}/entries`
+- `GET /api/v1/ledger/journal-entries/{journalEntryId}`
+- `GET /api/v1/ledger/reconciliation` (admin)
+- `GET /api/v1/ledger/trial-balance` (admin)
 - `GET /health/live`
 - `GET /health/ready`
 
@@ -253,7 +260,7 @@ user_id + operation_type + idempotency_key
 
 The record contains a request hash, status code, response payload, creation time, and expiration. Retrying the same key with the same payload returns the stored response. Reusing the key with a different payload returns `409 Conflict`.
 
-PIX payments have a dedicated `PixPayment` scope and store a stable payment response atomically with the transfer and completion events. Concurrent same-key requests are serialized in PostgreSQL before checking the saved outcome. Ambiguous pre-Phase-1 PIX keys return a conflict without moving more funds; see the [Phase 1 report](docs/audits/phase-1-implementation-report.md) for upgrade guidance. Expiration timestamps are currently informational; no key-purging policy is implemented. Concurrent duplicate replay for direct deposits/transfers remains a known limitation.
+PIX payments have a dedicated `PixPayment` scope and store a stable payment response atomically with the transfer and completion events. Concurrent same-key requests are serialized in PostgreSQL before checking the saved outcome. Ambiguous pre-Phase-1 PIX keys return a conflict without moving more funds; see the [Phase 1 report](docs/audits/phase-1-implementation-report.md) for upgrade guidance. Expiration timestamps are currently informational; no key-purging policy is implemented. Direct deposits and transfers also serialize same-key requests using transaction-scoped PostgreSQL advisory locks and persist their saved responses atomically. Concurrent duplicate replay is covered by integration tests; broader ambiguous-outcome and process-restart verification remains planned.
 
 ## Concurrency Strategy
 
@@ -280,7 +287,7 @@ Application services enqueue integration messages in `outbox_messages` in the sa
 
 Command handlers do not publish directly to RabbitMQ.
 
-The outbox does not guarantee exactly-once delivery. Recovery of messages stuck in Processing and consumer-side deduplication are not implemented.
+The outbox does not guarantee exactly-once delivery. Expired Processing leases (including legacy messages without leases) are recovered, and lease tokens reject stale worker updates. Durable consumer-side inbox deduplication is not implemented.
 
 ## Observability
 
@@ -442,6 +449,33 @@ Seeded login currently has a known email-normalization mismatch; use fresh regis
 
 ## How to Run Tests
 
+For the reproducible Release baseline, install the .NET 10 SDK and Python 3,
+start Docker, and run from the repository root (macOS or Linux):
+
+```bash
+bash scripts/verify-release.sh my-run-id
+```
+
+The optional run ID defaults to a UTC timestamp. Use 1–100 letters, digits,
+underscores or hyphens; each run requires a new ID. Evidence is retained in the
+Git-ignored `TestResults/release-<run-id>/`: per-stage console logs, per-suite
+TRX and VSTest diagnostic logs, `environment.txt`, `stages.txt`, and
+`summary.json`. The JSON records `passed`, `failed`, or `incomplete` status,
+exit codes, evidence errors, and observed totals without fixing the test count.
+Failed stages stop the run; missing, empty, invalid, failed, or skipped test
+evidence also causes a nonzero exit. An interrupted run may have partial logs;
+forced termination (such as SIGKILL) cannot guarantee a final summary.
+Integration tests create and dispose isolated PostgreSQL, RabbitMQ, and Redis
+Testcontainers; a running Compose stack is unnecessary.
+
+Run the isolated verification-script regression tests without Docker or .NET:
+
+```bash
+python3 scripts/test_verify_release.py
+```
+
+Individual development commands:
+
 ```bash
 dotnet restore
 dotnet build
@@ -458,7 +492,7 @@ dotnet test
 
 ## CI/CD Pipeline
 
-GitHub Actions runs:
+The workflow is configured for Ubuntu 24.04 with .NET 10 and Python 3. It runs:
 
 - restore;
 - release build;
@@ -468,12 +502,16 @@ GitHub Actions runs:
 - architecture tests;
 - Docker Compose build.
 
+Verification evidence is uploaded even after failure and retained for 14 days.
+The October 29, 2026 results above are local evidence. This revised workflow
+has not yet been executed on GitHub; hosted CI success is still unverified.
+
 ## Trade-offs
 
 - Event Sourcing is used for financial movements, but the project is still a single deployable system rather than distributed microservices.
 - Read models are updated inside application flows before introducing a full asynchronous projection pipeline.
 - PIX is simulated to keep scope educational and avoid external regulatory integrations.
-- Redis is present in the architecture for cache, idempotency lookup, rate limiting, and optional lock optimization, but PostgreSQL remains the consistency boundary.
+- Redis is provisioned in the local and test stacks but is not currently used by application services. PostgreSQL provides idempotency and the financial consistency boundary.
 - The Outbox worker is deliberately simple and can evolve into richer retry policies, dead-letter handling, and observability dashboards.
 
 ## Future Improvements
@@ -486,7 +524,7 @@ GitHub Actions runs:
 - Add Kubernetes manifests.
 - Add multi-tenant support.
 - Add advanced fraud detection.
-- Add a real ledger accounting model.
+- Extend the existing double-entry ledger with operational reversals and broader accounting support.
 - Add an admin dashboard.
 - Add real PIX or Open Banking integration.
 
