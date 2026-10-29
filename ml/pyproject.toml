@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ledgerforge-ml"
+version = "0.1.0"
+description = "Leakage-safe, reproducible PaySim fraud detection ML foundation for LedgerForge"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "LedgerForge Engineering" }
+]
+dependencies = [
+    "joblib>=1.4.0,<2.0.0",
+    "numpy>=2.0.0,<3.0.0",
+    "pandas>=2.2.0,<3.0.0",
+    "pydantic>=2.7.0,<3.0.0",
+    "scikit-learn>=1.5.0,<2.0.0",
+    "scipy>=1.13.0,<2.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0,<10.0.0",
+]
+
+[project.scripts]
+ledgerforge-ml-train = "ledgerforge_ml.train:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra -q"

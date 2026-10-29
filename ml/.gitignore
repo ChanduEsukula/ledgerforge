@@ -1,0 +1,31 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Packaging and build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Pytest and coverage caches
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Generated ML model artifacts and local datasets (never commit binaries or large CSVs)
+artifacts/
+outputs/
+models/
+data/
+*.joblib
+*.pkl
+*.onnx
+*.csv
+!tests/fixtures/*.csv
