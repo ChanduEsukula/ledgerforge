@@ -33,7 +33,7 @@ LedgerForge is a local educational banking backend, not a production-certified f
 - PIX is an internal simulation; no external payment network is connected.
 - Double-entry posting and internal reconciliation are implemented for supported financial operations. The ledger is not a general-purpose, multi-currency accounting system. Reversal domain primitives exist, but an operational reversal API and persistence workflow are not yet implemented.
 - Deposit and transfer idempotency and concurrent replay protections are implemented; broader ambiguous-outcome and process-restart verification remains planned.
-- The outbox publisher includes lease-based recovery and retries. A durable downstream consumer with transactional inbox deduplication is not yet implemented.
+- The outbox publisher includes lease-based recovery and retries. A durable inbox-backed transfer audit consumer verifies committed transfer journals without changing balances. Other notification consumers and monetary consumer workflows remain unimplemented.
 - The health endpoints do not currently check downstream dependency readiness.
 - Performance targets have not been validated through measured load testing.
 - Production deployment, backup recovery, and operational security have not been certified.
@@ -42,6 +42,7 @@ For the detailed technical assessment, see:
 
 - [Reliability guarantees](docs/engineering/reliability-guarantees.md)
 - [Operation and trace identity](docs/engineering/operation-tracing.md)
+- [Durable inbox and consumer recovery](docs/engineering/durable-inbox-and-consumer-recovery.md)
 - [Known limitations](docs/engineering/known-limitations.md)
 - [Phase 1 implementation report](docs/audits/phase-1-implementation-report.md)
 
@@ -288,7 +289,7 @@ Application services enqueue integration messages in `outbox_messages` in the sa
 
 Command handlers do not publish directly to RabbitMQ.
 
-The outbox does not guarantee exactly-once delivery. Expired Processing leases (including legacy messages without leases) are recovered, and lease tokens reject stale worker updates. Durable consumer-side inbox deduplication is not implemented.
+The outbox does not guarantee exactly-once delivery. Expired Processing leases (including legacy messages without leases) are recovered, and lease tokens reject stale worker updates. The transfer audit consumer uses PostgreSQL inbox deduplication and per-transfer audit receipts; other notification types have no durable consumer yet.
 
 ## Observability
 

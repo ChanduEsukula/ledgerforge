@@ -2,6 +2,7 @@ using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Auth;
 using Banking.Infrastructure.Demo;
 using Banking.Infrastructure.Idempotency;
+using Banking.Infrastructure.Inbox;
 using Banking.Infrastructure.Ledger;
 using Banking.Infrastructure.Outbox;
 using Banking.Infrastructure.PaySim;
@@ -15,6 +16,10 @@ namespace Banking.Infrastructure.Persistence;
 
 public sealed class BankingDbContext(DbContextOptions<BankingDbContext> options) : DbContext(options)
 {
+    public DbSet<InboxMessageRecord> InboxMessages => Set<InboxMessageRecord>();
+
+    public DbSet<TransferAuditReceiptRecord> TransferAuditReceipts => Set<TransferAuditReceiptRecord>();
+
     public DbSet<EventStoreRecord> EventStore => Set<EventStoreRecord>();
 
     public DbSet<UserRecord> Users => Set<UserRecord>();
