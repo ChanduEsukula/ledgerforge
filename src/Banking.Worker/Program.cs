@@ -17,8 +17,11 @@ builder.Services.AddOpenTelemetry()
         .AddSource(OperationTelemetry.SourceName, DiagnosticHeaders.DefaultListenerName)
         .AddConsoleExporter());
 
+// Establish durable receive topology before the outbox publisher starts publishing.
+builder.Services.Configure<MassTransitHostOptions>(options => options.WaitUntilStarted = true);
 builder.Services.AddMassTransit(bus =>
 {
+    bus.AddConsumer<TransferAuditConsumer>();
     bus.UsingRabbitMq((context, configurator) =>
     {
         var rabbitMq = builder.Configuration.GetSection("RabbitMq");
@@ -30,6 +33,9 @@ builder.Services.AddMassTransit(bus =>
                 ? configuredPort
                 : (ushort)5672;
 
+        configurator.ReceiveEndpoint(TransferAuditConsumer.QueueName, endpoint =>
+            TransferAuditConsumer.Configure(endpoint, context));
+
         configurator.Host(host, port, "/", credentials =>
         {
             credentials.Username(rabbitMq["Username"] ?? "guest");
@@ -39,6 +45,7 @@ builder.Services.AddMassTransit(bus =>
 });
 
 builder.Services.AddHostedService<OutboxPublisherWorker>();
+builder.Services.AddHostedService<InboxRetentionWorker>();
 
 var host = builder.Build();
 

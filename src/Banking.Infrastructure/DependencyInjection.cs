@@ -16,6 +16,7 @@ using Banking.Infrastructure.Auth;
 using Banking.Infrastructure.Clock;
 using Banking.Infrastructure.Demo;
 using Banking.Infrastructure.Deposits;
+using Banking.Infrastructure.Inbox;
 using Banking.Infrastructure.Ledger;
 using Banking.Infrastructure.Outbox;
 using Banking.Infrastructure.PaySim;
@@ -90,6 +91,8 @@ public static class DependencyInjection
         services.AddScoped<IOutboxWriter, OutboxWriter>();
 
         // Transactional outbox processing
+        services.AddScoped<DurableInbox>();
+        services.AddScoped<TransferAuditHandler>();
         services.AddScoped<OutboxMessageClaimer>();
         services.AddScoped<OutboxMessageCompletion>();
 

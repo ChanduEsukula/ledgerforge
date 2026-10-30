@@ -13,7 +13,7 @@ never authorization or a replacement for transactional state.
 | CorrelationId | Workflow UUID. Accept one nonzero canonical UUID in X-Correlation-ID, normalize its casing, otherwise replace it. Without HTTP, generate it per DI scope. | Replay restores the original persisted operation's correlation, even if the caller supplies another correlation ID. It is independent of OperationId and is not an idempotency key. |
 | TraceId / SpanId | ASP.NET Core accepts W3C trace context; otherwise create a trace. Named activities cover the HTTP attempt, financial service, event append, ledger posting, outbox staging and publication. | Fresh attempts have fresh spans. Requests without propagated context get separate traces. Callers may intentionally supply the same trace across retries. |
 | MessageId | Existing outbox primary key, set as MassTransit MessageId and X-Message-ID. | Unchanged across retry, lease recovery and duplicate publication. |
-| CausationId | The server-owned operation immediately causing a domain event or outbox notification. Stored in event metadata, X-Causation-ID, and MassTransit InitiatorId. | Original causation remains unchanged. A future consumer must use the incoming MessageId as the cause of new work; no consumer is implemented here. |
+| CausationId | The server-owned operation immediately causing a domain event or outbox notification. Stored in event metadata, X-Causation-ID, and MassTransit InitiatorId. | Original causation remains unchanged. A future consumer must use the incoming MessageId as the cause of new work; PR 02 implemented no consumer; the [Milestone 3 transfer audit consumer](durable-inbox-and-consumer-recovery.md) now records the incoming MessageId as the cause of its receipt. |
 
 HTTP X-Operation-ID, X-Request-ID, X-Causation-ID and message identity headers
 cannot choose authoritative identities. Responses expose X-Correlation-ID,
@@ -96,13 +96,13 @@ W3C context for persistence and propagation.
   lifetime. Correlation is caller-influenced diagnostics, not a trusted tenant ID.
 - Outbox delivery remains at least once. A successful publish followed by a
   completion failure can duplicate M1; lease fencing does not prevent broker
-  delivery already in flight. Durable inbox deduplication is deferred to PR 03/04.
+  delivery already in flight. The [transfer audit inbox](durable-inbox-and-consumer-recovery.md) now deduplicates that consumer; other downstream consumers remain deferred.
 - Service entry points clear the current operation before a new command. This
   prevents rejected commands in reused CLI/demo scopes from inheriting the last
   successful command's OperationId. Scoped services (including the existing
   DbContext) require sequential use; concurrent requests use separate DI scopes.
 - No balance, locking, posting, idempotency-fingerprint, lease or transaction
-  rules change. No durable consumer, AI investigator or ML functionality is added.
+  rules changed in PR 02, which added no durable consumer, AI investigator or ML functionality.
 
 ## Reproduce locally
 
