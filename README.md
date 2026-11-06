@@ -8,7 +8,7 @@ The application supports customer accounts, deposits, transfers, simulated PIX p
 
 Its architecture combines event-sourced account movements, PostgreSQL transactions, CQRS-style read/write separation, and a transactional outbox that publishes integration events through RabbitMQ.
 
-**Project status:** Working local Docker demonstration. The October 29, 2026 local Release verification passed 264 tests (88 unit, 5 architecture, 171 integration), with zero failures and zero skipped tests. This is an educational system, not a production banking platform.
+**Project status:** Working local Docker demonstration. The October 31, 2026 local verification passed 333 .NET tests (110 unit, 5 architecture, 218 integration) and 95 Python ML `pytest` tests, with zero failures and zero skipped tests. This is an educational system, not a production banking platform.
 
 **Interactive React frontend:** [Run the complete local demo and browser tests](frontend/README.md). Demo mode is opt-in; visitor sessions use fictional funds and the existing API.
 
@@ -23,9 +23,10 @@ LedgerForge is a local educational banking backend, not a production-certified f
 
 - All solution projects target .NET 10.
 - The Docker Compose stack includes the API, worker, PostgreSQL, Redis, and RabbitMQ.
-- The API health endpoint returned HTTP 200 during local verification.
-- The October 29, 2026 local Release verification passed 264 tests: 88 unit, 5 architecture, and 171 integration tests, with zero failures and zero skipped tests.
-- Financial posting uses PostgreSQL transactions, account locking, event-version checks, and persisted outbox messages.
+- The API liveness (`/health/live`) and database readiness (`/health/ready`) endpoints returned HTTP 200 during local verification.
+- The October 31, 2026 local verification passed 333 .NET tests (110 unit, 5 architecture, and 218 integration tests) plus 95 Python `pytest` tests in `ml/tests`, with zero failures and zero skipped tests.
+- Reverse-proxy `X-Forwarded-For` / `X-Forwarded-Proto` handling (`UseForwardedHeaders`) is configured for trusted proxy deployments.
+- Financial posting uses PostgreSQL transactions, account locking, event-version checks, double-entry ledger constraint triggers, and persisted outbox messages.
 - Current PIX payment operations provide durable replay with tested concurrent same-key submissions.
 
 **Known limitations:**
@@ -34,12 +35,14 @@ LedgerForge is a local educational banking backend, not a production-certified f
 - Double-entry posting and internal reconciliation are implemented for supported financial operations. The ledger is not a general-purpose, multi-currency accounting system. Reversal domain primitives exist, but an operational reversal API and persistence workflow are not yet implemented.
 - Deposit and transfer idempotency and concurrent replay protections are implemented; broader ambiguous-outcome and process-restart verification remains planned.
 - The outbox publisher includes lease-based recovery and retries. A durable inbox-backed transfer audit consumer verifies committed transfer journals without changing balances. Other notification consumers and monetary consumer workflows remain unimplemented.
-- The health endpoints do not currently check downstream dependency readiness.
-- Performance targets have not been validated through measured load testing.
+- `/health/ready` verifies PostgreSQL database connectivity; RabbitMQ broker readiness is not separately probed on the API health endpoint.
+- Performance targets have not been validated through measured cloud load testing.
 - Production deployment, backup recovery, and operational security have not been certified.
 
 For the detailed technical assessment, see:
 
+- [CardSim, ML & Agentic AI Architecture Plan](docs/engineering/cardsim-and-agentic-ai-plan.md)
+- [Double-entry ledger design](docs/engineering/double-entry-ledger-design.md)
 - [Reliability guarantees](docs/engineering/reliability-guarantees.md)
 - [Operation and trace identity](docs/engineering/operation-tracing.md)
 - [Durable inbox and consumer recovery](docs/engineering/durable-inbox-and-consumer-recovery.md)
@@ -185,6 +188,8 @@ Core tables:
 - `ledger_accounts`
 - `journal_entries`
 - `journal_postings`
+- `transaction_category_assignments` (customer planning metadata, separate from financial journals)
+- `monthly_category_budgets` (customer planning metadata, stored in USD minor units)
 
 `accounts_read_model` and `statement_entries_read_model` are optimized projections. They support reads and operational screens, but they are not the source of truth for financial balances.
 
@@ -225,6 +230,11 @@ Versioned endpoints use `/api/v1`.
 - `GET /api/v1/ledger/journal-entries/{journalEntryId}`
 - `GET /api/v1/ledger/reconciliation` (admin)
 - `GET /api/v1/ledger/trial-balance` (admin)
+- `POST /api/v1/investigations/transfers/{transferId}` (admin, read-only advisory)
+- `POST /api/v1/assistant/messages` (customer & active demo sessions, read-only Money Assistant)
+- `GET /api/v1/planning/spending-summary?month=YYYY-MM` (customer & active demo sessions)
+- `PUT /api/v1/planning/budgets` (customer & active demo sessions)
+- `PUT /api/v1/planning/transactions/{operationId}/category` (customer & active demo sessions)
 - `GET /health/live`
 - `GET /health/ready`
 
@@ -447,8 +457,6 @@ Development seeds are applied when `Banking.Api` runs in `Development`:
 - `customer@test.com` / `Password123!`
 - `admin@test.com` / `Password123!`
 
-Seeded login currently has a known email-normalization mismatch; use fresh registration for the customer demo until that separate fix is implemented.
-
 ## How to Run Tests
 
 For the reproducible Release baseline, install the .NET 10 SDK and Python 3,
@@ -529,6 +537,100 @@ has not yet been executed on GitHub; hosted CI success is still unverified.
 - Extend the existing double-entry ledger with operational reversals and broader accounting support.
 - Add an admin dashboard.
 - Add real PIX or Open Banking integration.
+
+## Payment Reliability Investigation Agent
+
+LedgerForge includes a bounded, read-only agentic investigation endpoint (`POST /api/v1/investigations/transfers/{transferId}`) restricted to authenticated `Admin` principals (`AdminOnly` policy) and protected by a dedicated per-principal rate limiter (`InvestigationLimiter`).
+
+- **Server-Fixed Scope & Zero-Argument Tools:** The server fixes `transferId` and executes each tool inside an isolated PostgreSQL `RepeatableRead` + `SET TRANSACTION READ ONLY` snapshot. The model can only invoke four parameterless (`{}`) tools: `inspect_payment`, `inspect_delivery`, `inspect_journal`, and `inspect_idempotency`. Any attempt to pass arguments (`transferId`, `accountId`, SQL, URLs) or invoke unknown tools is rejected before tool execution.
+- **Privacy & Redaction:** Raw transfer descriptions, user IDs, account IDs, idempotency keys, request hashes, stored response payloads, and raw outbox/inbox error strings are excluded from model inputs and API responses.
+- **Safety & Verification:** The feature is disabled by default (`Investigations:Enabled=false`) and makes zero external API calls during automated tests. Every finding must cite observed evidence IDs (`E1..En`) and include `inspect_payment`; recommended recovery checks are restricted to `["inspect_worker", "inspect_broker", "manual_review", "none"]`. Citation validation checks that referenced evidence IDs were observed during the run; it is not a mathematical proof of every natural-language claim, and all outputs are explicitly marked read-only (`isReadOnly: true`).
+
+### Configuration
+
+Configure server-side via environment variables or `Investigations` configuration section:
+
+```bash
+export Investigations__Enabled=true
+export Investigations__ApiKey="sk-..."
+export Investigations__Model="gpt-5-mini"
+export Investigations__Endpoint="https://api.openai.com/v1/responses"
+export Investigations__MaxOutputTokens=1200
+export Investigations__TimeoutSeconds=20
+export Investigations__PermitLimitPerMinute=10
+```
+
+### Runnable Request Example
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/investigations/transfers/0196ed10-5c11-7e20-8a14-649f710b9402" \
+  -H "Authorization: Bearer ${ADMIN_ACCESS_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "question": "The transfer succeeded but its notification is missing. Investigate and recommend the next checks."
+  }'
+```
+
+## Customer Money Assistant (Milestone 1 — "Understand My Money" & Milestone 2A — "Categories & Monthly Budgets")
+
+LedgerForge provides a customer-scoped read-only **Money Assistant** (`POST /api/v1/assistant/messages`) and **Spending & Budgets** planning endpoints (`/api/v1/planning/...`) restricted to `CustomerOnly` principals (including active demo sessions) and rate-limited via `MoneyAssistantLimiter`. It never exposes admin investigation tools or raw account numbers/UUIDs.
+
+- **Tools (`MoneyAssistantTools`):**
+  - `get_my_accounts`: Reads owned accounts (`acct_1`, `acct_2`, ...) and computes total balance in USD minor units.
+  - `get_my_transactions`: Reads paginated statement entries (`page: 1..20`, `pageSize: 1..25`) for owned accounts over a bounded explicit-UTC date window (defaults to 30 days ending at `UtcNow` when both `fromUtc` and `toUtc` are omitted; rejects incomplete half-open ranges, reversed ranges, non-UTC timestamps, or ranges `> 90` days). Clearly separates `pageTotals` (`returned_page_only`) from `periodTotals` (`entire_period` / `truncated_at_500_entries`) and emits `isPartialPageOfPeriod` so a partial page never appears to explain an entire month.
+  - `explain_my_transaction`: Explains a specific transaction by canonical `transactionRef` (`OperationId` UUID) only if it belongs to the authenticated customer's owned accounts, including its net impact across owned accounts and customer-assigned spending category.
+  - `get_my_spending_summary`: Returns the deterministic monthly spending summary (`YYYY-MM`), category breakdowns, explicit `"Uncategorized"` spending, excluded own-account transfers, monthly category budgets, and remaining budget amounts calculated in USD minor units.
+- **Customer Memo & Untrusted Data Handling:**
+  - `get_my_transactions` omits free-text transaction descriptions from list entries altogether (exposing only `hasCustomerNote: bool`).
+  - `explain_my_transaction` strips control characters and angle brackets (`<`, `>`) and bounds `untrustedCustomerNote` to 64 characters. Length bounding is a token limit only—not PII redaction or prompt-injection prevention. Safety relies on server-fixed customer ownership, strict tool argument validation, read-only database transactions, and evidence ID citation checks.
+- **Milestone 2A Planning Endpoints (`/api/v1/planning`):**
+  - `GET /api/v1/planning/spending-summary?month=YYYY-MM`: Computes actual spending, uncategorized total, excluded own-account transfers, monthly category budgets, and remaining amounts in USD minor units.
+  - `PUT /api/v1/planning/budgets`: Sets or updates a monthly budget (`YYYY-MM`) for a budgetable category (`Housing`, `Groceries`, `Dining`, `Utilities`, `Transport`, `Healthcare`, `Entertainment`, `Shopping`, `Education`, `Other`).
+  - `PUT /api/v1/planning/transactions/{operationId}/category`: Assigns a category (or resets to `"Uncategorized"`) on an owned external spending debit. Rejects own-account transfers and deposits (`400 Bad Request`) and never infers categories or merchants from free-text descriptions. Planning metadata is stored in `transaction_category_assignments` and `monthly_category_budgets`, strictly separate from `journal_entries` and `journal_postings`.
+- **Testing & Evaluation Separation:**
+  - Scripted model tests in `tests/Banking.UnitTests/Assistant/` are labeled `[Trait("Category", "DeterministicOrchestration")]` and verify orchestration, date-window validation, and citation checks without network calls.
+  - Live-model quality evaluation (`[Trait("Category", "LiveModelEvaluation")]`) is strictly opt-in (`RUN_LIVE_MONEY_ASSISTANT_EVAL=true` + `OPENAI_API_KEY`) and never executes paid calls during standard test runs.
+- **Configuration:**
+  ```bash
+  export MoneyAssistant__Enabled=true
+  export MoneyAssistant__ApiKey="sk-..."
+  export MoneyAssistant__Model="gpt-5-mini"
+  export MoneyAssistant__Endpoint="https://api.openai.com/v1/responses"
+  export MoneyAssistant__MaxOutputTokens=1200
+  export MoneyAssistant__TimeoutSeconds=20
+  export MoneyAssistant__PermitLimitPerMinute=15
+  ```
+- **Runnable Request Examples (Milestone 1 + Milestone 2A Demo Script):**
+  ```bash
+  # 1. Set a 250.00 USD monthly Groceries budget for 2026-11
+  curl -X PUT "http://localhost:8080/api/v1/planning/budgets" \
+    -H "Authorization: Bearer ${CUSTOMER_ACCESS_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{ "month": "2026-11", "category": "Groceries", "monthlyBudget": 250.00 }'
+
+  # 2. Assign an external spending transaction to Groceries
+  curl -X PUT "http://localhost:8080/api/v1/planning/transactions/${EXTERNAL_TRANSFER_OPERATION_ID}/category" \
+    -H "Authorization: Bearer ${CUSTOMER_ACCESS_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{ "category": "Groceries", "month": "2026-11" }'
+
+  # 3. Inspect deterministic monthly spending & remaining budget summary
+  curl -X GET "http://localhost:8080/api/v1/planning/spending-summary?month=2026-11" \
+    -H "Authorization: Bearer ${CUSTOMER_ACCESS_TOKEN}"
+
+  # 4. Ask the Customer Money Assistant about balances, transactions, or monthly budgets
+  curl -X POST "http://localhost:8080/api/v1/assistant/messages" \
+    -H "Authorization: Bearer ${CUSTOMER_ACCESS_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{
+      "message": "How am I doing against my monthly budgets?",
+      "history": []
+    }'
+  ```
+- **Implemented vs. Planned Customer Assistant Capabilities:**
+  - [x] Milestone 1: Read-only customer Money Assistant (`get_my_accounts`, `get_my_transactions`, `explain_my_transaction`), `pageTotals` vs. `periodTotals` coverage semantics, bounded explicit-UTC date windows (`<= 90` days), minimized untrusted customer notes, and evidence cards UI.
+  - [x] Milestone 2A: Customer-editable transaction categories, explicit `"Uncategorized"` bucket (no merchant inference from descriptions), monthly category budgets in USD minor units, own-account transfer exclusion, `get_my_spending_summary` tool, and `Spending & Budgets` dashboard view.
+  - [ ] Planned (Future Milestones): Recurring bills & upcoming obligations, savings goals, cash-flow forecasting, purchase simulations, and human-confirmed action preparation.
 
 ## JWT configuration (LedgerForge Phase 1)
 

@@ -9,6 +9,8 @@ using Banking.Infrastructure.Demo;
 using Banking.Infrastructure.Outbox;
 using Banking.Infrastructure.Persistence;
 using Banking.IntegrationTests.Support;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -325,6 +327,50 @@ public sealed class DemoSessionTests(BankingApiFactory factory)
         using var second = secondHost.CreateClient();
         using var rejected = await second.PostAsync("/api/v1/demo/sessions", null);
         Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+    }
+
+    [Fact]
+    public async Task should_isolate_per_ip_provisioning_buckets_when_forwarded_headers_arrive_from_trusted_proxy()
+    {
+        void ConfigureTrustedProxyAndLimit(IServiceCollection services)
+        {
+            services.PostConfigure<DemoSessionOptions>(options => options.MaxSessionsPerIpPerHour = 1);
+            services.AddTransient<IStartupFilter, LoopbackRemoteIpStartupFilter>();
+        }
+
+        using var host = CreateDemoHost(ConfigureTrustedProxyAndLimit);
+        using var client = host.CreateClient();
+
+        using var reqIpA1 = new HttpRequestMessage(HttpMethod.Post, "/api/v1/demo/sessions");
+        reqIpA1.Headers.Add("X-Forwarded-For", "198.51.100.10");
+        using var resIpA1 = await client.SendAsync(reqIpA1);
+        Assert.Equal(HttpStatusCode.Created, resIpA1.StatusCode);
+
+        using var reqIpA2 = new HttpRequestMessage(HttpMethod.Post, "/api/v1/demo/sessions");
+        reqIpA2.Headers.Add("X-Forwarded-For", "198.51.100.10");
+        using var resIpA2 = await client.SendAsync(reqIpA2);
+        Assert.Equal(HttpStatusCode.TooManyRequests, resIpA2.StatusCode);
+
+        using var reqIpB1 = new HttpRequestMessage(HttpMethod.Post, "/api/v1/demo/sessions");
+        reqIpB1.Headers.Add("X-Forwarded-For", "198.51.100.20");
+        using var resIpB1 = await client.SendAsync(reqIpB1);
+        Assert.Equal(HttpStatusCode.Created, resIpB1.StatusCode);
+    }
+
+    private sealed class LoopbackRemoteIpStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
+        {
+            return app =>
+            {
+                app.Use(async (context, nextMiddleware) =>
+                {
+                    context.Connection.RemoteIpAddress ??= IPAddress.Loopback;
+                    await nextMiddleware(context);
+                });
+                next(app);
+            };
+        }
     }
 
     [Fact]

@@ -1013,6 +1013,83 @@ namespace Banking.Infrastructure.Persistence.Migrations
                     b.ToTable("pix_keys", (string)null);
                 });
 
+            modelBuilder.Entity("Banking.Infrastructure.Planning.MonthlyCategoryBudgetRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("BudgetAmountMinorUnits")
+                        .HasColumnType("bigint")
+                        .HasColumnName("budget_amount_minor_units");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("category");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("YearMonth")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("year_month");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "YearMonth", "Category")
+                        .IsUnique()
+                        .HasDatabaseName("ix_monthly_category_budgets_owner_month_category");
+
+                    b.ToTable("monthly_category_budgets", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_monthly_category_budgets_positive_amount", "budget_amount_minor_units > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Banking.Infrastructure.Planning.TransactionCategoryAssignmentRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("category");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_id");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "OperationId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_transaction_category_assignments_owner_operation");
+
+                    b.ToTable("transaction_category_assignments", (string)null);
+                });
+
             modelBuilder.Entity("Banking.Infrastructure.Statements.StatementEntryReadModel", b =>
                 {
                     b.Property<Guid>("Id")

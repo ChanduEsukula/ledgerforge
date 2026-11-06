@@ -8,6 +8,7 @@ using Banking.Infrastructure.Outbox;
 using Banking.Infrastructure.PaySim;
 using Banking.Infrastructure.Persistence.EventStore;
 using Banking.Infrastructure.Pix;
+using Banking.Infrastructure.Planning;
 using Banking.Infrastructure.Statements;
 using Banking.Infrastructure.Transfers;
 using Microsoft.EntityFrameworkCore;
@@ -51,6 +52,10 @@ public sealed class BankingDbContext(DbContextOptions<BankingDbContext> options)
     public DbSet<PaySimAccountMappingRecord> PaySimAccountMappings => Set<PaySimAccountMappingRecord>();
 
     public DbSet<PaySimImportRowOutcomeRecord> PaySimImportRowOutcomes => Set<PaySimImportRowOutcomeRecord>();
+
+    public DbSet<TransactionCategoryAssignmentRecord> TransactionCategoryAssignments => Set<TransactionCategoryAssignmentRecord>();
+
+    public DbSet<MonthlyCategoryBudgetRecord> MonthlyCategoryBudgets => Set<MonthlyCategoryBudgetRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

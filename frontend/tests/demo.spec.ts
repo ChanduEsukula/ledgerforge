@@ -276,3 +276,118 @@ for (const rejection of ['identical accounts', 'amount above limit'] as const) {
     await expect(page.locator('tbody tr')).toHaveCount(1)
   })
 }
+
+test('money assistant view: displays chat, evidence cards, and handles failure states safely', async ({ page }) => {
+  await launch(page)
+  await page.getByRole('button', { name: 'Money Assistant', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Understand My Money' })).toBeVisible()
+
+  // Ask starter question and verify response + evidence cards
+  await page.getByRole('button', { name: 'Why did my balance change?', exact: true }).click()
+  await expect(page.getByRole('article', { name: 'Assistant response 1' })).toContainText('1,000.00 USD')
+  await expect(page.getByLabel('Assistant evidence cards')).toContainText('[E1]')
+  await expect(page.getByLabel('Assistant evidence cards')).toContainText('[E2]')
+
+  // Verify 503 failure state displays safe alert without losing previous turn
+  await page.route('**/api/v1/assistant/messages', route =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ status: 503, title: 'Money assistant unavailable', detail: 'assistant_disabled' }),
+    }))
+  await page.getByLabel('Ask Money Assistant').fill('Show my recent transactions.')
+  await page.getByRole('button', { name: 'Send assistant question', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('currently disabled or unavailable')
+  await expect(page.getByRole('article', { name: 'Assistant response 1' })).toBeVisible()
+})
+
+test('spending & budgets view: loads fictional spending scenario, excludes own-account transfers, and saves monthly category budgets', async ({ page }) => {
+  await launch(page)
+  await page.getByRole('button', { name: 'Spending & Budgets', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Monthly Spending & Category Budgets' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Load fictional spending scenario', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Loaded isolated fictional spending scenario' })).toBeVisible()
+  await expect(page.getByLabel('Spending and budgets')).toContainText('155 USD')
+  await expect(page.getByLabel('Spending and budgets')).toContainText('50 USD excluded')
+  await expect(page.getByLabel('Spending and budgets')).toContainText('Complete period coverage')
+
+  const groceriesRow = page.getByLabel('Category budgets and actual spending').locator('tbody tr').filter({ hasText: 'Groceries' })
+  await expect(groceriesRow).toContainText('95 USD')
+  await expect(groceriesRow).toContainText('150 USD')
+  await expect(groceriesRow).toContainText('55 USD')
+  await expect(groceriesRow).toContainText('Within budget')
+
+  // Verify an additional own-account transfer does not change spending total (remains 155 USD)
+  await page.getByRole('button', { name: 'Simulated Transfer', exact: true }).click()
+  await page.getByLabel('Transfer amount').fill('25')
+  await transferButton(page).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Simulated transfer completed' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Spending & Budgets', exact: true }).click()
+  await expect(page.getByLabel('Spending and budgets')).toContainText('155 USD')
+  await expect(page.getByLabel('Spending and budgets')).toContainText('75 USD excluded')
+
+  // Ask Money Assistant about monthly budgets and verify evidence card [E1]
+  await page.getByRole('button', { name: 'Money Assistant', exact: true }).click()
+  await page.getByRole('button', { name: 'How am I doing against my monthly budgets?', exact: true }).click()
+  await expect(page.getByRole('article', { name: 'Assistant response 1' })).toContainText('55.00 USD')
+  await expect(page.getByLabel('Assistant evidence cards')).toContainText('Groceries')
+})
+
+test('spending & budgets view: incomplete monthly coverage labels spending as partial, remaining budgets as provisional, and suppresses unconditional Within budget', async ({ page }) => {
+  await launch(page)
+  await page.route('**/api/v1/planning/spending-summary*', route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        period: '2026-11',
+        currency: 'USD',
+        totalSpending: 95,
+        totalBudgeted: 150,
+        totalRemainingAcrossBudgetedCategories: 55,
+        uncategorizedSpending: 0,
+        excludedOwnAccountTransfers: 50,
+        isPartialSpending: true,
+        areRemainingBudgetsProvisional: true,
+        incompleteCoverageWarning:
+          'Monthly statement coverage is incomplete (1000 of 1050 statement entries evaluated). Spending totals are partial and remaining budget amounts are provisional.',
+        coverage: {
+          period: '2026-11',
+          periodStartUtc: '2026-11-01T00:00:00Z',
+          periodEndExclusiveUtc: '2026-12-01T00:00:00Z',
+          totalStatementEntriesInPeriod: 1050,
+          evaluatedStatementEntryCount: 1000,
+          evaluatedSpendingTransactionCount: 2,
+          excludedOwnAccountTransferCount: 1,
+          excludedCreditInflowCount: 1,
+          isCompletePeriodCoverage: false,
+        },
+        categories: [
+          {
+            category: 'Groceries',
+            actualSpending: 95,
+            budgetAmount: 150,
+            remainingAmount: 55,
+            transactionCount: 2,
+            isOverBudget: false,
+            budgetStatus: 'ProvisionalWithinBudget',
+            isPartialSpending: true,
+            isRemainingAmountProvisional: true,
+          },
+        ],
+        spendingTransactions: [],
+        supportedCategories: ['Groceries', 'Dining', 'Uncategorized'],
+      }),
+    }))
+
+  await page.getByRole('button', { name: 'Spending & Budgets', exact: true }).click()
+  await expect(page.getByLabel('Spending and budgets')).toContainText('Partial period coverage')
+  await expect(page.getByLabel('Spending and budgets')).toContainText('95 USD (partial)')
+  await expect(page.getByLabel('Spending and budgets')).toContainText('55 USD (provisional)')
+  await expect(page.getByLabel('Category budgets and actual spending')).toContainText('Provisional (incomplete coverage)')
+  await expect(page.getByLabel('Category budgets and actual spending')).not.toContainText('Within budget')
+})
+
+

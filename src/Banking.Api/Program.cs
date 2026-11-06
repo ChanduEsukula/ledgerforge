@@ -1,7 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using Banking.Api.Demo;
+using Banking.Api.Diagnostics;
 using Banking.Api.Middleware;
 using Banking.Application.Observability;
 using Banking.Application.PaySim;
@@ -12,6 +14,8 @@ using Banking.Infrastructure.Seed;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -40,7 +44,28 @@ builder.Services.AddControllers(options =>
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 builder.Services.AddProblemDetails();
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseReadinessHealthCheck>("database", tags: ["ready"]);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+
+    var configuredProxies = builder.Configuration
+        .GetSection("ForwardedHeaders:KnownProxies")
+        .Get<string[]>();
+
+    if (configuredProxies is not null)
+    {
+        foreach (var rawIp in configuredProxies)
+        {
+            if (IPAddress.TryParse(rawIp, out var proxyIp))
+            {
+                options.KnownProxies.Add(proxyIp);
+            }
+        }
+    }
+});
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(options =>
@@ -172,6 +197,54 @@ builder.Services.AddRateLimiter(options =>
                     AutoReplenishment = true
                 });
         });
+
+    var investigationPermitLimit =
+        int.TryParse(builder.Configuration["Investigations:PermitLimitPerMinute"], out var configuredLimit)
+        && configuredLimit is >= 1 and <= 60
+            ? configuredLimit
+            : 10;
+
+    options.AddPolicy("InvestigationLimiter", context =>
+    {
+        var partitionKey =
+            context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
+            ?? context.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"investigation:{partitionKey}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = investigationPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    var assistantPermitLimit =
+        int.TryParse(builder.Configuration["MoneyAssistant:PermitLimitPerMinute"], out var configuredAssistantLimit)
+        && configuredAssistantLimit is >= 1 and <= 60
+            ? configuredAssistantLimit
+            : 15;
+
+    options.AddPolicy("MoneyAssistantLimiter", context =>
+    {
+        var partitionKey =
+            context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
+            ?? context.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"money-assistant:{partitionKey}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = assistantPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
 });
 
 var app = builder.Build();
@@ -209,6 +282,7 @@ app.UseSwaggerUI(options =>
 });
 
 // Middleware.
+app.UseForwardedHeaders();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseSerilogRequestLogging(options =>
 {
@@ -238,8 +312,14 @@ app.UseAuthorization();
 app.MapControllers();
 
 // Health checks.
-app.MapHealthChecks("/health/live");
-app.MapHealthChecks("/health/ready");
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false
+});
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = registration => registration.Tags.Contains("ready")
+});
 
 app.Run();
 return 0;

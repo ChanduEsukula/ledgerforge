@@ -11,11 +11,89 @@ export interface Transaction {
   type: 'Transfer' | 'Deposit'
   createdAt: string
   source: AccountId | null
-  destination: AccountId
+  destination: AccountId | null
   amount: number
   status: 'Completed'
 }
 export interface BankingSnapshot { accounts: Account[]; transactions: Transaction[] }
+export interface AssistantHistoryItem {
+  role: 'user' | 'assistant'
+  content: string
+}
+export interface AssistantFindingItem {
+  claim: string
+  evidenceIds: string[]
+}
+export interface AssistantEvidenceCardItem {
+  evidenceId: string
+  tool: string
+  kind: string
+  title: string
+  summary: string
+  transactionRef: string | null
+  accountRef: string | null
+  amount: number | null
+  occurredOn: string | null
+  observedAt: string
+}
+export interface AssistantResponse {
+  responseId: string
+  status: 'completed' | 'needs_clarification' | 'inconclusive'
+  reply: string
+  findings: AssistantFindingItem[]
+  assumptionsAndUncertainties: string[]
+  evidenceCards: AssistantEvidenceCardItem[]
+  modelTurns: number
+  toolCalls: number
+  isReadOnly: boolean
+}
+export interface SpendingPeriodCoverage {
+  period: string
+  periodStartUtc: string
+  periodEndExclusiveUtc: string
+  totalStatementEntriesInPeriod: number
+  evaluatedStatementEntryCount?: number
+  evaluatedSpendingTransactionCount: number
+  excludedOwnAccountTransferCount: number
+  excludedCreditInflowCount: number
+  isCompletePeriodCoverage: boolean
+}
+export interface CategorySpendingBreakdown {
+  category: string
+  actualSpending: number
+  budgetAmount: number | null
+  remainingAmount: number | null
+  isOverBudget: boolean
+  transactionCount: number
+  budgetStatus?: string
+  isPartialSpending?: boolean
+  isRemainingAmountProvisional?: boolean
+}
+export interface CategorizedSpendingTransaction {
+  transactionRef: string
+  accountRef: string
+  accountLabel: string
+  operationType: string
+  amount: number
+  category: string
+  occurredOn: string
+}
+export interface MonthlySpendingSummary {
+  period: string
+  observedAt: string
+  coverage: SpendingPeriodCoverage
+  totalSpending: number
+  uncategorizedSpending: number
+  totalBudgeted: number
+  totalRemainingAcrossBudgetedCategories: number
+  excludedOwnAccountTransfers: number
+  categories: CategorySpendingBreakdown[]
+  spendingTransactions: CategorizedSpendingTransaction[]
+  supportedCategories: string[]
+  isPartialSpending?: boolean
+  areRemainingBudgetsProvisional?: boolean
+  incompleteCoverageWarning?: string | null
+}
 interface ProvisionedAccount { accountId: string; name: string; balance: number }
 interface DemoSession { sessionId: string; accessToken: string; expiresAt: string; accounts: ProvisionedAccount[] }
 interface AccountDetails { accountId: string; balance: number }
@@ -59,6 +137,11 @@ function problemMessage(status: number, path: string, problem: unknown): string 
     if (title === 'Inactive account') return 'One of these accounts is inactive. Refresh account data before transferring.'
   }
   if (status === 401 && title === 'Demo session expired') return 'Your demo session has expired. Start Fresh to continue.'
+  if (path === 'assistant/messages') {
+    if (status === 400) return 'Enter a question between 1 and 1,000 characters.'
+    if (status === 429) return 'The Money Assistant rate limit has been reached. Please wait a moment and try again.'
+    if (status === 503) return 'The Money Assistant is currently disabled or unavailable on the server.'
+  }
   if (status === 429) {
     if (title === 'Demo write budget exhausted or session expired') {
       return 'Your demo session has used its 20 financial attempts. Start Fresh to request a new session; provisioning limits still apply.'
@@ -87,11 +170,17 @@ class BankingApi {
   private publish() { this.listeners.forEach(listener => listener()) }
   expire = () => { if (this.session) { this.session = null; this.expiresAt = Math.min(this.expiresAt ?? Date.now(), Date.now()); this.publish() } }
 
-  private async request<T>(path: string, session: DemoSession | null, body?: object, key?: string): Promise<T> {
+  private async request<T>(
+    path: string,
+    session: DemoSession | null,
+    body?: object,
+    key?: string,
+    method: 'GET' | 'POST' | 'PUT' = body === undefined ? 'GET' : 'POST',
+  ): Promise<T> {
     let response: Response
     try {
       response = await fetch(`/api/v1/${path}`, {
-        method: body === undefined ? 'GET' : 'POST',
+        method,
         headers: {
           'X-Correlation-ID': crypto.randomUUID(),
           ...(session ? { Authorization: `Bearer ${session.accessToken}` } : {}),
@@ -168,6 +257,17 @@ class BankingApi {
     const transactions: Transaction[] = [...groups].map<Transaction>(([id, group]) => {
       const credit = group.find(entry => entry.direction === 'Credit')
       const debit = group.find(entry => entry.direction === 'Debit')
+      if (debit && !credit) {
+        return {
+          id,
+          type: 'Transfer',
+          createdAt: debit.occurredOn,
+          source: idOf(debit.accountId),
+          destination: null,
+          amount: debit.amount,
+          status: 'Completed',
+        }
+      }
       if (!credit || (credit.operationType === 'Transfer' && !debit)) throw new Error('The API returned an incomplete statement.')
       return {
         id, type: credit.operationType === 'Transfer' ? 'Transfer' : 'Deposit',
@@ -228,6 +328,52 @@ class BankingApi {
     const session = this.activeSession()
     return this.write('deposits', { accountId: session.accounts[destination === 'checking' ? 0 : 1].accountId,
       amount, description: 'Fictional demo deposit' })
+  }
+  askAssistant(message: string, history: AssistantHistoryItem[] = []): Promise<AssistantResponse> {
+    const session = this.activeSession()
+    const trimmed = message.trim()
+    if (!trimmed || trimmed.length > 1000) {
+      return Promise.reject(new ApiError(400, 'Enter a question between 1 and 1,000 characters.'))
+    }
+    return this.request<AssistantResponse>('assistant/messages', session, {
+      message: trimmed,
+      history: history.slice(-6),
+    })
+  }
+  getSpendingSummary(month?: string): Promise<MonthlySpendingSummary> {
+    const session = this.activeSession()
+    const query = month ? `?month=${encodeURIComponent(month.trim())}` : ''
+    return this.request<MonthlySpendingSummary>(`planning/spending-summary${query}`, session)
+  }
+  upsertMonthlyBudget(month: string, category: string, monthlyBudget: number): Promise<MonthlySpendingSummary> {
+    const session = this.activeSession()
+    return this.request<MonthlySpendingSummary>(
+      'planning/budgets',
+      session,
+      { month: month.trim(), category: category.trim(), monthlyBudget },
+      undefined,
+      'PUT',
+    )
+  }
+  assignTransactionCategory(operationId: string, category: string, month?: string): Promise<MonthlySpendingSummary> {
+    const session = this.activeSession()
+    return this.request<MonthlySpendingSummary>(
+      `planning/transactions/${encodeURIComponent(operationId.trim())}/category`,
+      session,
+      { category: category.trim(), month: month?.trim() || null },
+      undefined,
+      'PUT',
+    )
+  }
+  loadFictionalSpendingScenario(month?: string): Promise<MonthlySpendingSummary> {
+    const session = this.activeSession()
+    return this.request<MonthlySpendingSummary>(
+      'planning/demo-scenario',
+      session,
+      { month: month?.trim() || null },
+      undefined,
+      'POST',
+    )
   }
 }
 export const bankingApi = new BankingApi()

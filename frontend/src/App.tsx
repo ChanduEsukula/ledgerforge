@@ -10,12 +10,15 @@ import {
   bankingApi,
   type Account,
   type AccountId,
+  type AssistantHistoryItem,
+  type AssistantResponse,
   type BankingSnapshot,
+  type MonthlySpendingSummary,
   type Transaction,
 } from "./services/bankingApi"
 
 type Page = "home" | "dashboard" | "architecture"
-type DashboardView = "overview" | "accounts" | "transfer" | "history"
+type DashboardView = "overview" | "accounts" | "transfer" | "history" | "spending" | "assistant"
 const GITHUB_REPOSITORY = "https://github.com/ChanduEsukula/ledgerforge"
 
 const formatUnits = (value: number) =>
@@ -714,6 +717,8 @@ function Dashboard({
             ["accounts", "wallet", "Accounts"],
             ["transfer", "transfer", "Simulated Transfer"],
             ["history", "layers", "Transaction History"],
+            ["spending", "database", "Spending & Budgets"],
+            ["assistant", "spark", "Money Assistant"],
           ].map(([id, icon, label]) => (
             <button
               className={view === id ? "active" : ""}
@@ -756,7 +761,11 @@ function Dashboard({
             <b>
               {view === "history"
                 ? "Transaction History"
-                : view[0].toUpperCase() + view.slice(1)}
+                : view === "spending"
+                  ? "Spending & Budgets"
+                  : view === "assistant"
+                    ? "Money Assistant"
+                    : view[0].toUpperCase() + view.slice(1)}
             </b>
           </div>
           <div className="topbar-actions">
@@ -802,12 +811,20 @@ function Dashboard({
                     ? "Transaction history"
                     : view === "transfer"
                       ? "Simulated transfer"
-                      : "Your accounts"}
+                      : view === "spending"
+                        ? "Spending & Budgets"
+                        : view === "assistant"
+                          ? "Money Assistant"
+                          : "Your accounts"}
               </h1>
               <p>
                 {view === "overview"
                   ? "A live view of your fictional accounts and recent activity."
-                  : "Explore the simulation with safe, fictional units."}
+                  : view === "spending"
+                    ? "Customer-editable spending categories and monthly category budgets in USD minor units."
+                    : view === "assistant"
+                      ? "Ask evidence-backed questions about your balances, transactions, and monthly budgets."
+                      : "Explore the simulation with safe, fictional units."}
               </p>
             </div>
             <Button onClick={() => setView("transfer")}>
@@ -1077,11 +1094,693 @@ function Dashboard({
                   )}
                 </section>
               )}
+
+              {view === "spending" && (
+                <SpendingBudgetsView
+                  key={accounts.map((a) => a.number).join(":")}
+                  onScenarioLoaded={() => void load()}
+                />
+              )}
+
+              {view === "assistant" && (
+                <MoneyAssistantView
+                  key={accounts.map((a) => a.number).join(":")}
+                />
+              )}
             </>
           )}
         </main>
       </div>
     </div>
+  )
+}
+
+function SpendingBudgetsView({
+  onScenarioLoaded,
+}: {
+  onScenarioLoaded?: () => void
+}) {
+  const [summary, setSummary] = useState<MonthlySpendingSummary | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [planError, setPlanError] = useState("")
+  const [planNotice, setPlanNotice] = useState("")
+  const [selectedCategory, setSelectedCategory] = useState("Groceries")
+  const [budgetInput, setBudgetInput] = useState("250.00")
+
+  const loadSummary = useCallback(async (month?: string) => {
+    setLoading(true)
+    setPlanError("")
+    try {
+      const response = await bankingApi.getSpendingSummary(month)
+      setSummary(response)
+    } catch (caught) {
+      setPlanError(
+        caught instanceof Error
+          ? caught.message
+          : "Monthly spending summary could not be loaded.",
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadSummary()
+  }, [loadSummary])
+
+  const budgetableCategories = (
+    summary?.supportedCategories ?? [
+      "Housing",
+      "Groceries",
+      "Dining",
+      "Utilities",
+      "Transport",
+      "Healthcare",
+      "Entertainment",
+      "Shopping",
+      "Education",
+      "Other",
+    ]
+  ).filter((category) => category !== "Uncategorized")
+
+  async function loadFictionalScenario() {
+    setPlanError("")
+    setPlanNotice("")
+    setBusy(true)
+    try {
+      const updated = await bankingApi.loadFictionalSpendingScenario(
+        summary?.period,
+      )
+      setSummary(updated)
+      setPlanNotice(
+        `Loaded isolated fictional spending scenario for ${updated.period}: Groceries budget 150 USD (95 USD spent, 55 USD remaining), Dining budget 80 USD (42 USD spent, 38 USD remaining), 18 USD Uncategorized, and 50 USD own-account transfer excluded from spending.`,
+      )
+      onScenarioLoaded?.()
+    } catch (caught) {
+      setPlanError(
+        caught instanceof Error
+          ? caught.message
+          : "Fictional spending scenario could not be loaded.",
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitBudget(event: FormEvent) {
+    event.preventDefault()
+    if (!summary) return
+    setPlanError("")
+    setPlanNotice("")
+    const amount = Number(budgetInput)
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) {
+      setPlanError("Enter a monthly budget between 0.01 and 1,000,000.00 USD.")
+      return
+    }
+    setBusy(true)
+    try {
+      const updated = await bankingApi.upsertMonthlyBudget(
+        summary.period,
+        selectedCategory,
+        amount,
+      )
+      setSummary(updated)
+      setPlanNotice(
+        `Saved ${selectedCategory} monthly budget (${formatUnits(amount)} USD) for ${updated.period}.`,
+      )
+    } catch (caught) {
+      setPlanError(
+        caught instanceof Error
+          ? caught.message
+          : "Monthly budget could not be updated.",
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function changeTransactionCategory(
+    operationId: string,
+    category: string,
+  ) {
+    if (!summary) return
+    setPlanError("")
+    setPlanNotice("")
+    setBusy(true)
+    try {
+      const updated = await bankingApi.assignTransactionCategory(
+        operationId,
+        category,
+        summary.period,
+      )
+      setSummary(updated)
+      setPlanNotice(`Updated transaction category to ${category}.`)
+    } catch (caught) {
+      setPlanError(
+        caught instanceof Error
+          ? caught.message
+          : "Transaction category could not be updated.",
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (loading && !summary) {
+    return (
+      <section className="recent-card" aria-label="Spending and budgets">
+        <p role="status">Loading monthly spending summary…</p>
+      </section>
+    )
+  }
+
+  return (
+    <section className="recent-card" aria-label="Spending and budgets">
+      <div className="section-bar">
+        <div>
+          <h2>Monthly Spending &amp; Category Budgets</h2>
+          <p>
+            Deterministic USD minor-unit calculations. Own-account transfers and
+            deposits are excluded from spending; uncategorized spending is
+            preserved explicitly.
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
+          <Button
+            disabled={busy}
+            onClick={() => void loadFictionalScenario()}
+            type="button"
+            variant="secondary"
+          >
+            {busy ? "Working…" : "Load fictional spending scenario"}
+          </Button>
+          {summary && (
+            <span className="status-complete">
+              <i />
+              Period: {summary.period} UTC ·{" "}
+              {summary.coverage.isCompletePeriodCoverage
+                ? "Complete period coverage"
+                : "Partial period coverage"}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {planError && (
+        <div
+          className="alert alert--error"
+          role="alert"
+          style={{ marginTop: "1rem" }}
+        >
+          <Icon name="warning" size={18} />
+          <span>{planError}</span>
+          <button onClick={() => setPlanError("")} type="button">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {planNotice && (
+        <div
+          className="alert alert--success"
+          role="status"
+          style={{ marginTop: "1rem" }}
+        >
+          <Icon name="check" size={18} />
+          <span>{planNotice}</span>
+          <button onClick={() => setPlanNotice("")} type="button">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {summary && !summary.coverage.isCompletePeriodCoverage && (
+        <div
+          className="warning-banner"
+          role="alert"
+          style={{ marginTop: "1rem" }}
+        >
+          <Icon name="warning" size={18} />
+          <span>
+            <b>Incomplete month coverage — partial spending &amp; provisional remaining budgets:</b>{" "}
+            {summary.incompleteCoverageWarning ??
+              "Only a subset of monthly statement entries was evaluated. Spending totals are partial and remaining budget amounts are provisional."}
+          </span>
+        </div>
+      )}
+
+      {summary && (
+        <>
+          <div
+            className="account-grid"
+            style={{ marginTop: "1rem", marginBottom: "1rem" }}
+          >
+            <article className="form-card">
+              <small>
+                {summary.isPartialSpending
+                  ? `PARTIAL SPENDING (${summary.period})`
+                  : `ACTUAL SPENDING (${summary.period})`}
+              </small>
+              <strong style={{ display: "block", fontSize: "1.4rem" }}>
+                {formatUnits(summary.totalSpending)} USD
+                {summary.isPartialSpending ? " (partial)" : ""}
+              </strong>
+              <small>
+                Uncategorized: {formatUnits(summary.uncategorizedSpending)} USD
+                {summary.isPartialSpending ? " (partial)" : ""} · Evaluated
+                spending debits:{" "}
+                {summary.coverage.evaluatedSpendingTransactionCount}
+              </small>
+            </article>
+            <article className="form-card">
+              <small>
+                {summary.areRemainingBudgetsProvisional
+                  ? "MONTHLY BUDGETS & PROVISIONAL REMAINING"
+                  : "MONTHLY BUDGETS & REMAINING"}
+              </small>
+              <strong style={{ display: "block", fontSize: "1.4rem" }}>
+                {formatUnits(summary.totalBudgeted)} USD budgeted
+              </strong>
+              <small>
+                {summary.areRemainingBudgetsProvisional
+                  ? "Provisional remaining across budgeted categories: "
+                  : "Remaining across budgeted categories: "}
+                {formatUnits(summary.totalRemainingAcrossBudgetedCategories)}{" "}
+                USD{summary.areRemainingBudgetsProvisional ? " (provisional)" : ""}
+              </small>
+            </article>
+            <article className="form-card">
+              <small>COVERAGE &amp; EXCLUDED OWN-ACCOUNT TRANSFERS</small>
+              <strong style={{ display: "block", fontSize: "1.4rem" }}>
+                {formatUnits(summary.excludedOwnAccountTransfers)} USD excluded
+              </strong>
+              <small>
+                {summary.coverage.excludedOwnAccountTransferCount} own-account{" "}
+                {summary.coverage.excludedOwnAccountTransferCount === 1
+                  ? "transfer"
+                  : "transfers"}{" "}
+                · {summary.coverage.excludedCreditInflowCount}{" "}
+                {summary.coverage.excludedCreditInflowCount === 1
+                  ? "credit/deposit"
+                  : "credits/deposits"}{" "}
+                excluded · Window:{" "}
+                {summary.coverage.periodStartUtc.slice(0, 10)} to{" "}
+                {summary.coverage.periodEndExclusiveUtc.slice(0, 10)} UTC
+              </small>
+            </article>
+          </div>
+
+          <form
+            className="form-card"
+            onSubmit={(event) => void submitBudget(event)}
+            style={{ marginBottom: "1rem" }}
+          >
+            <div className="form-row">
+              <Field label="Budget category">
+                <select
+                  aria-label="Budget category"
+                  disabled={busy}
+                  value={selectedCategory}
+                  onChange={(event) => setSelectedCategory(event.target.value)}
+                >
+                  {budgetableCategories.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                label="Monthly budget (USD)"
+                hint={`Applies to ${summary.period} · Stored in USD minor units separate from ledger journal entries`}
+              >
+                <input
+                  aria-label="Monthly budget amount"
+                  disabled={busy}
+                  max="1000000"
+                  min="0.01"
+                  step="0.01"
+                  type="number"
+                  value={budgetInput}
+                  onChange={(event) => setBudgetInput(event.target.value)}
+                />
+              </Field>
+            </div>
+            <Button disabled={busy} type="submit">
+              {busy ? "Saving budget…" : "Save monthly budget"}
+            </Button>
+          </form>
+
+          <div className="table-scroll">
+            <table aria-label="Category budgets and actual spending">
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Actual spending</th>
+                  <th>Monthly budget</th>
+                  <th>Remaining amount</th>
+                  <th>Transactions</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.categories.map((row) => (
+                  <tr key={row.category}>
+                    <td>
+                      <b>{row.category}</b>
+                    </td>
+                    <td>
+                      {formatUnits(row.actualSpending)} USD
+                      {row.isPartialSpending ? " (partial)" : ""}
+                    </td>
+                    <td>
+                      {row.budgetAmount !== null
+                        ? `${formatUnits(row.budgetAmount)} USD`
+                        : "—"}
+                    </td>
+                    <td>
+                      {row.remainingAmount !== null
+                        ? `${formatUnits(row.remainingAmount)} USD${row.isRemainingAmountProvisional ? " (provisional)" : ""}`
+                        : "—"}
+                    </td>
+                    <td>{row.transactionCount}</td>
+                    <td>
+                      {row.category === "Uncategorized"
+                        ? "Explicit uncategorized bucket"
+                        : row.budgetAmount === null
+                          ? "No budget set"
+                          : row.isOverBudget
+                            ? row.isPartialSpending
+                              ? "Over budget (partial history)"
+                              : "Over budget"
+                            : row.isRemainingAmountProvisional
+                              ? "Provisional (incomplete coverage)"
+                              : "Within budget"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div style={{ marginTop: "1rem" }}>
+            <h3>Categorize Spending Transactions ({summary.period})</h3>
+            {summary.spendingTransactions.length === 0 ? (
+              <p className="field-note" style={{ marginTop: "0.35rem" }}>
+                No external spending debits recorded in {summary.period}.
+                Simulated transfers between your own Demo Checking and Demo
+                Savings accounts are excluded from spending totals.
+              </p>
+            ) : (
+              <div className="table-scroll" style={{ marginTop: "0.5rem" }}>
+                <table aria-label="Spending transactions">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Account</th>
+                      <th>Type</th>
+                      <th>Amount</th>
+                      <th>Assigned category</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summary.spendingTransactions.map((tx) => (
+                      <tr key={tx.transactionRef}>
+                        <td>
+                          {new Date(tx.occurredOn).toLocaleDateString("en-US")}
+                        </td>
+                        <td>
+                          {tx.accountLabel} ({tx.accountRef})
+                        </td>
+                        <td>{tx.operationType}</td>
+                        <td>−{formatUnits(tx.amount)} USD</td>
+                        <td>
+                          <select
+                            aria-label={`Category for transaction ${tx.transactionRef}`}
+                            disabled={busy}
+                            value={tx.category}
+                            onChange={(event) =>
+                              void changeTransactionCategory(
+                                tx.transactionRef,
+                                event.target.value,
+                              )
+                            }
+                          >
+                            {summary.supportedCategories.map((category) => (
+                              <option key={category} value={category}>
+                                {category}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+function MoneyAssistantView() {
+  const [question, setQuestion] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [assistantError, setAssistantError] = useState("")
+  const [turns, setTurns] = useState<
+    { question: string; response: AssistantResponse }[]
+  >([])
+
+  const prompts = [
+    "How much money do I have?",
+    "Why did my balance change?",
+    "Show my recent transactions.",
+    "How am I doing against my monthly budgets?",
+  ]
+
+  async function submitQuestion(text: string) {
+    const trimmed = text.trim()
+    setAssistantError("")
+    if (!trimmed || trimmed.length > 1000) {
+      setAssistantError("Enter a question between 1 and 1,000 characters.")
+      return
+    }
+
+    const history: AssistantHistoryItem[] = turns
+      .slice(-3)
+      .flatMap((turn) => [
+        { role: "user" as const, content: turn.question.slice(0, 600) },
+        { role: "assistant" as const, content: turn.response.reply.slice(0, 600) },
+      ])
+
+    setBusy(true)
+    try {
+      const response = await bankingApi.askAssistant(trimmed, history)
+      setTurns((current) => [...current, { question: trimmed, response }])
+      setQuestion("")
+    } catch (caught) {
+      setAssistantError(
+        caught instanceof Error
+          ? caught.message
+          : "The Money Assistant could not complete the request.",
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="recent-card" aria-label="Customer Money Assistant">
+      <div className="section-bar">
+        <div>
+          <h2>Understand My Money</h2>
+          <p>
+            Read-only, tool-driven assistant scoped strictly to your own accounts
+            and statement records.
+          </p>
+        </div>
+        {turns.length > 0 && (
+          <button
+            disabled={busy}
+            onClick={() => {
+              setTurns([])
+              setAssistantError("")
+            }}
+            type="button"
+          >
+            Clear conversation
+          </button>
+        )}
+      </div>
+
+      <div
+        className="hero__actions"
+        style={{ marginBottom: "1rem", flexWrap: "wrap" }}
+      >
+        {prompts.map((prompt) => (
+          <Button
+            disabled={busy}
+            key={prompt}
+            onClick={() => void submitQuestion(prompt)}
+            type="button"
+            variant="secondary"
+          >
+            {prompt}
+          </Button>
+        ))}
+      </div>
+
+      <form
+        className="form-card"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submitQuestion(question)
+        }}
+      >
+        <Field
+          label="Ask Money Assistant"
+          hint="Treat answers as read-only summaries of your recorded accounts and transactions."
+        >
+          <input
+            disabled={busy}
+            maxLength={1000}
+            placeholder="e.g., Why did my balance change after my last transfer?"
+            type="text"
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+          />
+        </Field>
+        <Button disabled={busy} icon="spark" type="submit">
+          {busy ? "Gathering account evidence…" : "Send assistant question"}
+        </Button>
+      </form>
+
+      {assistantError && (
+        <div
+          className="alert alert--error"
+          role="alert"
+          style={{ marginTop: "1rem" }}
+        >
+          <Icon name="warning" size={18} />
+          <span>{assistantError}</span>
+          <button onClick={() => setAssistantError("")} type="button">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {turns.length === 0 ? (
+        <div className="empty-state" style={{ marginTop: "1rem" }}>
+          <span>
+            <Icon name="spark" />
+          </span>
+          <h3>Ask a question about your money</h3>
+          <p>
+            Select a starter prompt above or ask a custom question to inspect
+            your balances and recent transactions with cited evidence cards.
+          </p>
+        </div>
+      ) : (
+        <div style={{ display: "grid", gap: "1rem", marginTop: "1rem" }}>
+          {turns.map((turn, index) => (
+            <article
+              aria-label={`Assistant response ${index + 1}`}
+              className="form-card"
+              key={turn.response.responseId || index}
+              style={{ overflowWrap: "anywhere" }}
+            >
+              <div className="section-bar">
+                <div>
+                  <span className="kicker">YOU ASKED</span>
+                  <h3>{turn.question}</h3>
+                </div>
+                <span className="status-complete">
+                  <i />
+                  {turn.response.status} · Read-only
+                </span>
+              </div>
+
+              <p style={{ marginTop: "0.5rem" }}>{turn.response.reply}</p>
+
+              {turn.response.findings.length > 0 && (
+                <div style={{ marginTop: "0.75rem" }}>
+                  <b>Verified Findings</b>
+                  <ul>
+                    {turn.response.findings.map((finding, fIdx) => (
+                      <li key={fIdx}>
+                        {finding.claim}{" "}
+                        <code>[{finding.evidenceIds.join(", ")}]</code>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {turn.response.assumptionsAndUncertainties.length > 0 && (
+                <div className="field-note" style={{ marginTop: "0.5rem" }}>
+                  <b>Scope &amp; Assumptions:</b>{" "}
+                  {turn.response.assumptionsAndUncertainties.join(" · ")}
+                </div>
+              )}
+
+              {turn.response.evidenceCards.length > 0 && (
+                <div
+                  aria-label="Assistant evidence cards"
+                  style={{ display: "grid", gap: "0.5rem", marginTop: "0.75rem" }}
+                >
+                  <b>
+                    Evidence Cards ({turn.response.evidenceCards.length}) ·{" "}
+                    {turn.response.modelTurns} model{" "}
+                    {turn.response.modelTurns === 1 ? "turn" : "turns"} ·{" "}
+                    {turn.response.toolCalls} tool{" "}
+                    {turn.response.toolCalls === 1 ? "call" : "calls"}
+                  </b>
+                  {turn.response.evidenceCards.map((card, cIdx) => (
+                    <div
+                      className="empty-state"
+                      key={`${card.evidenceId}-${cIdx}`}
+                      style={{
+                        padding: "0.85rem 1rem",
+                        textAlign: "left",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      <div>
+                        <code>[{card.evidenceId}]</code> <b>{card.title}</b>{" "}
+                        <small>({card.tool})</small>
+                      </div>
+                      <p style={{ margin: "0.25rem 0" }}>{card.summary}</p>
+                      <small>
+                        {card.accountRef && <>Account: {card.accountRef} · </>}
+                        {card.amount !== null && (
+                          <>Amount: {formatUnits(card.amount)} USD · </>
+                        )}
+                        {card.transactionRef && (
+                          <>Ref: {card.transactionRef} · </>
+                        )}
+                        {card.occurredOn && (
+                          <>
+                            Date:{" "}
+                            {new Date(card.occurredOn).toLocaleString("en-US")}{" "}
+                            ·{" "}
+                          </>
+                        )}
+                        Observed:{" "}
+                        {new Date(card.observedAt).toLocaleTimeString("en-US")}
+                      </small>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -1184,7 +1883,11 @@ function TransactionTable({ transactions }: { transactions: Transaction[] }) {
                 </small>
               </td>
               <td>{accountName(transaction.source)}</td>
-              <td>{accountName(transaction.destination)}</td>
+              <td>
+                {transaction.destination === null
+                  ? "Fictional demo counterparty"
+                  : accountName(transaction.destination)}
+              </td>
               <td className={transaction.type === "Deposit" ? "positive" : ""}>
                 {transaction.type === "Deposit" ? "+" : "−"}
                 {formatUnits(transaction.amount)} units
@@ -1343,6 +2046,11 @@ function Architecture({ navigate }: { navigate: (page: Page) => void }) {
                 "How tests verify correctness",
                 "The automated test suite exercises containerized dependencies, repeated commands, conflicting updates, and worker restarts to check that the educational implementation follows its stated rules.",
               ],
+              [
+                "06",
+                "Bounded agentic transfer investigation",
+                "An admin-only, read-only investigation agent inspects transfer projection, outbox/inbox delivery, operation-local USD journals, and redacted idempotency metadata with server-fixed scope and mandatory evidence citations.",
+              ],
             ].map(([number, title, text]) => (
               <article key={number}>
                 <span>{number}</span>
@@ -1393,11 +2101,12 @@ function Architecture({ navigate }: { navigate: (page: Page) => void }) {
             </article>
             <article>
               <small>TEST COVERAGE</small>
-              <strong>140 tests</strong>
-              <p>Verified .NET suite at 023f5fc</p>
+              <strong>333 .NET + 95 ML</strong>
+              <p>Verified Release &amp; pytest suites</p>
             </article>
           </div>
         </section>
+        <AdminInvestigationPanel />
         <section className="testing-band">
           <div>
             <Icon name="shield" size={30} />
@@ -1425,6 +2134,140 @@ function Architecture({ navigate }: { navigate: (page: Page) => void }) {
         </a>
       </footer>
     </div>
+  )
+}
+
+function AdminInvestigationPanel() {
+  const [adminToken, setAdminToken] = useState("")
+  const [transferId, setTransferId] = useState("")
+  const [question, setQuestion] = useState(
+    "The transfer succeeded but its notification is missing. Investigate and recommend the next checks.",
+  )
+  const [busy, setBusy] = useState(false)
+  const [panelError, setPanelError] = useState("")
+  const [report, setReport] = useState<{
+    investigationId: string
+    transferId: string
+    status: string
+    isReadOnly: boolean
+    modelTurns: number
+    toolCalls: number
+    findings: { claim: string; evidenceIds: string[] }[]
+    unknowns: string[]
+    recommendedChecks: string[]
+    evidence: { id: string; tool: string; observedAt: string }[]
+  } | null>(null)
+
+  async function runInvestigation(event: FormEvent) {
+    event.preventDefault()
+    setPanelError("")
+    setReport(null)
+    if (!adminToken.trim() || !transferId.trim() || !question.trim()) {
+      setPanelError("Provide an Admin JWT bearer token, a transfer UUID, and a question.")
+      return
+    }
+    setBusy(true)
+    try {
+      const response = await fetch(
+        `/api/v1/investigations/transfers/${encodeURIComponent(transferId.trim())}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${adminToken.trim()}`,
+          },
+          body: JSON.stringify({ question: question.trim() }),
+        },
+      )
+      if (!response.ok) {
+        const problem = (await response.json().catch(() => null)) as {
+          title?: string
+          detail?: string
+        } | null
+        setPanelError(
+          `HTTP ${response.status}: ${problem?.detail || problem?.title || "Investigation request failed."}`,
+        )
+        return
+      }
+      setReport(await response.json())
+    } catch {
+      setPanelError("Could not reach the investigation endpoint.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="section architecture-content" aria-label="Admin transfer reliability investigation">
+      <div className="section-heading">
+        <span className="kicker">ADMIN-ONLY RELIABILITY TOOLING</span>
+        <h2>Read-Only Transfer Investigation Agent</h2>
+        <p>
+          Requires an authenticated <code>Admin</code> JWT and server-side{" "}
+          <code>Investigations:Enabled=true</code>. Demo session tokens are rejected.
+        </p>
+      </div>
+      <form className="form-card" onSubmit={(e) => void runInvestigation(e)}>
+        <div className="form-row">
+          <Field label="Admin Bearer Token (memory only)">
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="eyJhbGciOi..."
+              value={adminToken}
+              onChange={(e) => setAdminToken(e.target.value)}
+            />
+          </Field>
+          <Field label="Transfer ID (UUID)">
+            <input
+              type="text"
+              placeholder="00000000-0000-0000-0000-000000000000"
+              value={transferId}
+              onChange={(e) => setTransferId(e.target.value)}
+            />
+          </Field>
+        </div>
+        <Field label="Investigation Question (1–1000 chars)">
+          <input
+            type="text"
+            maxLength={1000}
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+          />
+        </Field>
+        <Button disabled={busy} type="submit">
+          {busy ? "Investigating…" : "Run Read-Only Investigation"}
+        </Button>
+        {panelError && (
+          <p className="field-note" role="status">
+            {panelError}
+          </p>
+        )}
+        {report && (
+          <div className="empty-state" style={{ textAlign: "left", marginTop: "1rem" }}>
+            <h3>
+              Status: {report.status} · Read-only: {String(report.isReadOnly)} · Turns:{" "}
+              {report.modelTurns} · Tool calls: {report.toolCalls}
+            </h3>
+            <p>
+              <b>Recommended checks:</b> {report.recommendedChecks.join(", ")}
+            </p>
+            <ul>
+              {report.findings.map((finding, idx) => (
+                <li key={idx}>
+                  {finding.claim} <code>[{finding.evidenceIds.join(", ")}]</code>
+                </li>
+              ))}
+            </ul>
+            {report.unknowns.length > 0 && (
+              <p>
+                <b>Unknowns:</b> {report.unknowns.join(" | ")}
+              </p>
+            )}
+          </div>
+        )}
+      </form>
+    </section>
   )
 }
 

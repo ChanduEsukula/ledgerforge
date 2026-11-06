@@ -15,5 +15,6 @@ RUN dotnet publish src/Banking.Worker/Banking.Worker.csproj -c Release -o /app/p
 FROM runtime AS final
 WORKDIR /app
 COPY --from=build /app/publish .
+USER $APP_UID
 ENTRYPOINT ["dotnet", "Banking.Worker.dll"]
 

@@ -1,38 +1,50 @@
 using Banking.Application.Abstractions.Clock;
 using Banking.Application.Abstractions.Persistence;
 using Banking.Application.Accounts;
+using Banking.Application.Assistant;
 using Banking.Application.Auth;
 using Banking.Application.Demo;
 using Banking.Application.Deposits;
+using Banking.Application.Investigations;
 using Banking.Application.Ledger;
 using Banking.Application.Messaging;
 using Banking.Application.Observability;
 using Banking.Application.PaySim;
 using Banking.Application.Pix;
+using Banking.Application.Planning;
 using Banking.Application.Statements;
 using Banking.Application.Transfers;
 using Banking.Infrastructure.Accounts;
+using Banking.Infrastructure.Assistant;
 using Banking.Infrastructure.Auth;
 using Banking.Infrastructure.Clock;
 using Banking.Infrastructure.Demo;
 using Banking.Infrastructure.Deposits;
 using Banking.Infrastructure.Inbox;
+using Banking.Infrastructure.Investigations;
 using Banking.Infrastructure.Ledger;
 using Banking.Infrastructure.Outbox;
 using Banking.Infrastructure.PaySim;
 using Banking.Infrastructure.Persistence;
 using Banking.Infrastructure.Persistence.EventStore;
 using Banking.Infrastructure.Pix;
+using Banking.Infrastructure.Planning;
 using Banking.Infrastructure.Statements;
 using Banking.Infrastructure.Transfers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Banking.Infrastructure;
 
 public static class DependencyInjection
 {
+    private static readonly HttpClient InvestigationHttpClient = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        AllowAutoRedirect = false
+    });
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -87,6 +99,78 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IPaySimImportService, PaySimImportService>();
+
+        services.Configure<InvestigationOptions>(options =>
+        {
+            var section = configuration.GetSection(InvestigationOptions.SectionName);
+            options.Enabled = bool.TryParse(section["Enabled"], out var enabled) && enabled;
+            if (!string.IsNullOrWhiteSpace(section["Endpoint"]))
+            {
+                options.Endpoint = section["Endpoint"]!;
+            }
+
+            options.ApiKey = section["ApiKey"] ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(section["Model"]))
+            {
+                options.Model = section["Model"]!;
+            }
+
+            if (int.TryParse(section["MaxOutputTokens"], out var maxTokens))
+            {
+                options.MaxOutputTokens = maxTokens;
+            }
+
+            if (int.TryParse(section["TimeoutSeconds"], out var timeoutSeconds))
+            {
+                options.TimeoutSeconds = timeoutSeconds;
+            }
+
+            if (int.TryParse(section["PermitLimitPerMinute"], out var permitLimit))
+            {
+                options.PermitLimitPerMinute = permitLimit;
+            }
+        });
+
+        services.TryAddSingleton(InvestigationHttpClient);
+        services.AddScoped<IInvestigationEvidenceReader, TransferInvestigationEvidenceReader>();
+        services.AddScoped<IInvestigationModel, OpenAiInvestigationModel>();
+        services.AddScoped<ITransferInvestigator, TransferInvestigator>();
+
+        services.Configure<MoneyAssistantOptions>(options =>
+        {
+            var section = configuration.GetSection(MoneyAssistantOptions.SectionName);
+            options.Enabled = bool.TryParse(section["Enabled"], out var enabled) && enabled;
+            if (!string.IsNullOrWhiteSpace(section["Endpoint"]))
+            {
+                options.Endpoint = section["Endpoint"]!;
+            }
+
+            options.ApiKey = section["ApiKey"] ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(section["Model"]))
+            {
+                options.Model = section["Model"]!;
+            }
+
+            if (int.TryParse(section["MaxOutputTokens"], out var maxTokens))
+            {
+                options.MaxOutputTokens = maxTokens;
+            }
+
+            if (int.TryParse(section["TimeoutSeconds"], out var timeoutSeconds))
+            {
+                options.TimeoutSeconds = timeoutSeconds;
+            }
+
+            if (int.TryParse(section["PermitLimitPerMinute"], out var permitLimit))
+            {
+                options.PermitLimitPerMinute = permitLimit;
+            }
+        });
+
+        services.AddScoped<ICustomerSpendingPlanningService, CustomerSpendingPlanningService>();
+        services.AddScoped<ICustomerMoneyEvidenceReader, CustomerMoneyEvidenceReader>();
+        services.AddScoped<IMoneyAssistantModel, OpenAiMoneyAssistantModel>();
+        services.AddScoped<ICustomerMoneyAssistant, CustomerMoneyAssistant>();
 
         services.AddScoped<IOutboxWriter, OutboxWriter>();
 
