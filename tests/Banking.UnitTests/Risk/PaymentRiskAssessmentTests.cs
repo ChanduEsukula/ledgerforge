@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Banking.Application.Investigations;
 using Banking.Application.Risk;
+using Banking.Application.Transfers;
 using Banking.Infrastructure.Risk;
 using FluentAssertions;
 
@@ -118,8 +119,29 @@ public sealed class PaymentRiskAssessmentTests
         dto.RiskScore.Should().BeNull();
         dto.RiskCategory.Should().Be("Unavailable");
         dto.AdvisoryDecision.Should().Be("UnavailableFailOpen");
-        dto.Features.Amount.Should().Be(120.00m);
+        dto.Features.Should().NotBeNull();
+        dto.Features!.Amount.Should().Be(120.00m);
         dto.Limitations.Should().ContainSingle().Which.Should().Contain("failed open");
+
+        // When FeaturesJson is missing or corrupted, features must explicitly be null (never fabricated defaults)
+        record.FeaturesJson = "{}";
+        var dtoWithoutFeatures = PaymentRiskAssessmentService.ToDto(record);
+        dtoWithoutFeatures.Features.Should().BeNull();
+
+        record.FeaturesJson = "invalid-json";
+        var dtoWithCorruptedFeatures = PaymentRiskAssessmentService.ToDto(record);
+        dtoWithCorruptedFeatures.Features.Should().BeNull();
+
+        // When synthesizing missing assessment fallback, features and evaluatedAt must explicitly be null
+        var fallbackDto = PaymentRiskAssessmentService.BuildUnavailableFailOpenDto(
+            record.OwnerUserId,
+            new TransferResponse(record.OperationId, record.SourceAccountId, record.DestinationAccountId, 120.00m, "Completed", "Simulated card", DateTimeOffset.UtcNow));
+        fallbackDto.Features.Should().BeNull();
+        fallbackDto.EvaluatedAt.Should().BeNull();
+        fallbackDto.ModelName.Should().Be("Unavailable");
+        fallbackDto.ModelVersion.Should().Be("Unavailable");
+        fallbackDto.FeatureSchemaVersion.Should().Be("Unavailable");
+        fallbackDto.FeatureContributions.Should().BeEmpty();
     }
 
     [Fact]

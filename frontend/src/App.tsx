@@ -17,6 +17,11 @@ import {
   type PaymentRiskAssessment,
   type Transaction,
 } from "./services/bankingApi"
+import {
+  PaymentRiskView,
+  RiskStatusBadge,
+  TransactionDetailInspector,
+} from "./components/PaymentRiskWorkspace"
 
 type Page = "home" | "dashboard" | "architecture"
 type DashboardView =
@@ -571,6 +576,15 @@ function Dashboard({
 }) {
   const [view, setView] = useState<DashboardView>("overview")
   const [snapshot, setSnapshot] = useState<BankingSnapshot | null>(null)
+  const [riskAssessments, setRiskAssessments] = useState<
+    PaymentRiskAssessment[]
+  >([])
+  const [inspectedTransactionId, setInspectedTransactionId] = useState<
+    string | null
+  >(null)
+  const [focusedRiskOperationId, setFocusedRiskOperationId] = useState<
+    string | null
+  >(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
@@ -591,16 +605,30 @@ function Dashboard({
     setLoading(true)
     setError("")
     try {
-      setSnapshot(await bankingApi.launch())
+      const nextSnapshot = await bankingApi.launch()
+      setSnapshot(nextSnapshot)
+      const assessments = await bankingApi
+        .getMyRiskAssessments()
+        .catch(() => [])
+      setRiskAssessments(assessments)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The demo data could not be loaded. Please try again.")
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "The demo data could not be loaded. Please try again.",
+      )
     } finally {
       setLoading(false)
     }
   }, [])
   const refreshSnapshot = useCallback(async () => {
     try {
-      setSnapshot(await bankingApi.getSnapshot())
+      const [nextSnapshot, assessments] = await Promise.all([
+        bankingApi.getSnapshot(),
+        bankingApi.getMyRiskAssessments().catch(() => []),
+      ])
+      setSnapshot(nextSnapshot)
+      setRiskAssessments(assessments)
     } catch {
       // Keep current snapshot if background refresh fails.
     }
@@ -680,6 +708,9 @@ function Dashboard({
     setError("")
     setNotice("")
     setSnapshot(null)
+    setRiskAssessments([])
+    setInspectedTransactionId(null)
+    setFocusedRiskOperationId(null)
     try {
       setSnapshot(await bankingApi.startFresh())
       setPage(1)
@@ -718,6 +749,12 @@ function Dashboard({
   const total = accounts.reduce((sum, account) => sum + account.balance, 0)
   const paginated = transactions.slice((page - 1) * pageSize, page * pageSize)
   const pageCount = Math.max(1, Math.ceil(transactions.length / pageSize))
+  const assessmentsByOperationId = new Map(
+    riskAssessments.map((item) => [item.operationId, item]),
+  )
+  const inspectedTransaction = inspectedTransactionId
+    ? transactions.find((tx) => tx.id === inspectedTransactionId) ?? null
+    : null
 
   return (
     <div className="app-shell">
@@ -849,9 +886,14 @@ function Dashboard({
                         : "Explore the simulation with safe, fictional units."}
               </p>
             </div>
-            <Button onClick={() => setView("transfer")}>
-              <Icon name="transfer" size={18} /> New simulated transfer
-            </Button>
+            <div className="dashboard-heading__actions">
+              <Button onClick={() => setView("risk")} variant="secondary">
+                <Icon name="shield" size={18} /> Simulate card payment &amp; risk check
+              </Button>
+              <Button onClick={() => setView("transfer")}>
+                <Icon name="transfer" size={18} /> New simulated transfer
+              </Button>
+            </div>
           </div>
 
           {error && (
@@ -908,6 +950,38 @@ function Dashboard({
                       />
                     ))}
                   </div>
+                </section>
+              )}
+
+              {view === "overview" && (
+                <section
+                  aria-label="Simulated card payment journey entry"
+                  className="overview-journey-card"
+                >
+                  <div className="overview-journey-card__body">
+                    <span className="kicker">
+                      FEATURED PAYMENT RELIABILITY &amp; AI RISK JOURNEY
+                    </span>
+                    <h2>
+                      Simulate a Card Payment, Inspect its Advisory Risk Score,
+                      and Verify Cited Evidence
+                    </h2>
+                    <p>
+                      Execute an idempotent double-entry card debit from Demo
+                      Checking, review the post-transaction CardSim
+                      HistGradientBoosting risk assessment (fail-open), and
+                      inspect a tool-grounded explanation.
+                    </p>
+                    <div className="overview-journey-steps">
+                      <span>1. Scenario &amp; Review</span>
+                      <span>2. Server-Confirmed Receipt</span>
+                      <span>3. Advisory Risk Assessment</span>
+                      <span>4. Evidence-Backed Explanation</span>
+                    </div>
+                  </div>
+                  <Button icon="shield" onClick={() => setView("risk")}>
+                    Launch simulated card payment
+                  </Button>
                 </section>
               )}
 
@@ -1083,10 +1157,34 @@ function Dashboard({
                     )}
                   </div>
                   <TransactionTable
+                    assessmentsByOperationId={assessmentsByOperationId}
+                    inspectedTransactionId={inspectedTransactionId}
+                    onInspectTransaction={(tx) =>
+                      setInspectedTransactionId((current) =>
+                        current === tx.id ? null : tx.id,
+                      )
+                    }
                     transactions={
                       view === "overview" ? transactions.slice(0, 4) : paginated
                     }
                   />
+                  {inspectedTransaction && (
+                    <div style={{ marginTop: "1rem" }}>
+                      <TransactionDetailInspector
+                        assessment={
+                          assessmentsByOperationId.get(
+                            inspectedTransaction.id,
+                          ) ?? null
+                        }
+                        onClose={() => setInspectedTransactionId(null)}
+                        onOpenRiskWorkspace={(opId) => {
+                          setFocusedRiskOperationId(opId)
+                          setView("risk")
+                        }}
+                        transaction={inspectedTransaction}
+                      />
+                    </div>
+                  )}
                   {view === "history" && (
                     <div className="pagination">
                       <span>
@@ -1126,6 +1224,7 @@ function Dashboard({
 
               {view === "risk" && (
                 <PaymentRiskView
+                  initialOperationId={focusedRiskOperationId}
                   key={accounts.map((a) => a.number).join(":")}
                   onTransactionCreated={() => void refreshSnapshot()}
                 />
@@ -1813,543 +1912,6 @@ function MoneyAssistantView() {
   )
 }
 
-function PaymentRiskView({
-  onTransactionCreated,
-}: {
-  onTransactionCreated?: () => void
-}) {
-  const [assessments, setAssessments] = useState<PaymentRiskAssessment[]>([])
-  const [selectedAssessment, setSelectedAssessment] =
-    useState<PaymentRiskAssessment | null>(null)
-  const [explanation, setExplanation] = useState<AssistantResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [submitting, setSubmitting] = useState(false)
-  const [explaining, setExplaining] = useState(false)
-  const [riskError, setRiskError] = useState("")
-  const [riskNotice, setRiskNotice] = useState("")
-
-  const [amountInput, setAmountInput] = useState("240.00")
-  const [creditCardInput, setCreditCardInput] = useState("1")
-  const [remoteInput, setRemoteInput] = useState("1")
-  const [hourInput, setHourInput] = useState("2")
-  const [distanceInput, setDistanceInput] = useState("45.0")
-  const [merchantInput, setMerchantInput] = useState("Nocturnal Electronics Store")
-
-  const presets = [
-    {
-      label: "Routine Local POS (Low Risk)",
-      amount: "28.50",
-      creditCard: "0",
-      remote: "0",
-      hour: "14",
-      distance: "3.2",
-      merchant: "Neighborhood Market POS",
-    },
-    {
-      label: "Late-Night Remote Debit (Medium Risk)",
-      amount: "31.95",
-      creditCard: "0",
-      remote: "1",
-      hour: "3",
-      distance: "80.0",
-      merchant: "Digital Subscription Portal",
-    },
-    {
-      label: "High-Amount Nocturnal CNP (High Risk)",
-      amount: "240.00",
-      creditCard: "1",
-      remote: "1",
-      hour: "2",
-      distance: "45.0",
-      merchant: "Nocturnal Electronics Store",
-    },
-  ]
-
-  const loadAssessments = useCallback(async () => {
-    setLoading(true)
-    setRiskError("")
-    try {
-      const items = await bankingApi.getMyRiskAssessments()
-      setAssessments(items)
-      if (items.length > 0) {
-        setSelectedAssessment((current) => current ?? items[0])
-      }
-    } catch (caught) {
-      setRiskError(
-        caught instanceof Error
-          ? caught.message
-          : "Payment risk assessments could not be loaded.",
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void loadAssessments()
-  }, [loadAssessments])
-
-  function applyPreset(preset: (typeof presets)[number]) {
-    setAmountInput(preset.amount)
-    setCreditCardInput(preset.creditCard)
-    setRemoteInput(preset.remote)
-    setHourInput(preset.hour)
-    setDistanceInput(preset.distance)
-    setMerchantInput(preset.merchant)
-  }
-
-  async function submitSimulatedCardTransaction(event: FormEvent) {
-    event.preventDefault()
-    setRiskError("")
-    setRiskNotice("")
-    setExplanation(null)
-
-    const amount = Number(amountInput)
-    const creditCard = Number(creditCardInput)
-    const remote = Number(remoteInput)
-    const hour = Number(hourInput)
-    const distance = Number(distanceInput)
-
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000) {
-      setRiskError("Enter a transaction amount between 0.01 and 1,000.00 USD.")
-      return
-    }
-
-    setSubmitting(true)
-    try {
-      const result = await bankingApi.simulateCardTransaction({
-        amount,
-        creditCard,
-        remote,
-        hour,
-        distance,
-        merchantDescriptor: merchantInput,
-      })
-
-      setSelectedAssessment(result.riskAssessment)
-      setAssessments((current) => [
-        result.riskAssessment,
-        ...current.filter(
-          (item) => item.operationId !== result.riskAssessment.operationId,
-        ),
-      ])
-      setRiskNotice(
-        `Committed simulated card transaction (${formatUnits(result.transfer.amount)} USD, ref ${result.transfer.transferId.slice(0, 8)}…) and recorded ${result.riskAssessment.riskCategory} advisory risk assessment (${result.riskAssessment.advisoryDecision}).`,
-      )
-      onTransactionCreated?.()
-    } catch (caught) {
-      setRiskError(
-        caught instanceof Error
-          ? caught.message
-          : "Simulated card transaction could not be completed.",
-      )
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  async function askAiWhyFlagged(assessment: PaymentRiskAssessment) {
-    setRiskError("")
-    setExplaining(true)
-    try {
-      const response = await bankingApi.explainRiskAssessment(
-        assessment.operationId,
-        `Why did simulated card transaction ${assessment.operationId} receive a ${assessment.riskCategory} (${assessment.advisoryDecision}) fraud-risk assessment?`,
-      )
-      setExplanation(response)
-    } catch (caught) {
-      setRiskError(
-        caught instanceof Error
-          ? caught.message
-          : "Could not retrieve AI risk explanation.",
-      )
-    } finally {
-      setExplaining(false)
-    }
-  }
-
-  return (
-    <section
-      className="recent-card"
-      aria-label="Payment Risk and AI Investigation"
-    >
-      <div className="section-bar">
-        <div>
-          <h2>Simulated Card Transaction &amp; Advisory Fraud-Risk AI</h2>
-          <p>
-            End-to-end educational workflow: Double-entry ledger transfer
-            committed first → Post-transaction advisory CardSim
-            HistGradientBoosting risk evaluation on CPU (fail-open, using 5
-            pre-authorization-compatible features) → Evidence-grounded AI
-            explanation.
-          </p>
-        </div>
-        <span className="status-complete">
-          <i />
-          Model: cardsim-hgb-baseline-sigmoid-v1 · Post-transaction advisory
-        </span>
-      </div>
-
-      <div
-        className="hero__actions"
-        style={{ marginTop: "1rem", marginBottom: "1rem", flexWrap: "wrap" }}
-      >
-        {presets.map((preset) => (
-          <Button
-            disabled={submitting || explaining}
-            key={preset.label}
-            onClick={() => applyPreset(preset)}
-            type="button"
-            variant="secondary"
-          >
-            {preset.label}
-          </Button>
-        ))}
-      </div>
-
-      {riskError && (
-        <div
-          className="alert alert--error"
-          role="alert"
-          style={{ marginBottom: "1rem" }}
-        >
-          <Icon name="warning" size={18} />
-          <span>{riskError}</span>
-          <button onClick={() => setRiskError("")} type="button">
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {riskNotice && (
-        <div
-          className="alert alert--success"
-          role="status"
-          style={{ marginBottom: "1rem" }}
-        >
-          <Icon name="check" size={18} />
-          <span>{riskNotice}</span>
-          <button onClick={() => setRiskNotice("")} type="button">
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      <form
-        className="form-card"
-        onSubmit={(event) => void submitSimulatedCardTransaction(event)}
-        style={{ marginBottom: "1.25rem" }}
-      >
-        <div className="form-row">
-          <Field
-            label="Amount (USD)"
-            hint="Debited from Demo Checking via idempotent double-entry transfer"
-          >
-            <input
-              aria-label="Simulated card amount"
-              disabled={submitting}
-              max="1000"
-              min="0.01"
-              required
-              step="0.01"
-              type="number"
-              value={amountInput}
-              onChange={(event) => setAmountInput(event.target.value)}
-            />
-          </Field>
-          <Field label="Card instrument">
-            <select
-              aria-label="Card instrument"
-              disabled={submitting}
-              value={creditCardInput}
-              onChange={(event) => setCreditCardInput(event.target.value)}
-            >
-              <option value="0">Debit Card (0)</option>
-              <option value="1">Credit Card (1)</option>
-            </select>
-          </Field>
-          <Field label="Channel (Remote / POS)">
-            <select
-              aria-label="Transaction channel"
-              disabled={submitting}
-              value={remoteInput}
-              onChange={(event) => setRemoteInput(event.target.value)}
-            >
-              <option value="0">In-Person POS Terminal (0)</option>
-              <option value="1">Remote Card-Not-Present (1)</option>
-            </select>
-          </Field>
-        </div>
-
-        <div className="form-row">
-          <Field label="Hour of day (0–23 UTC)">
-            <input
-              aria-label="Transaction hour UTC"
-              disabled={submitting}
-              max="23"
-              min="0"
-              required
-              step="1"
-              type="number"
-              value={hourInput}
-              onChange={(event) => setHourInput(event.target.value)}
-            />
-          </Field>
-          <Field label="Merchant Euclidean distance">
-            <input
-              aria-label="Merchant Euclidean distance"
-              disabled={submitting}
-              max="5000"
-              min="0"
-              required
-              step="0.1"
-              type="number"
-              value={distanceInput}
-              onChange={(event) => setDistanceInput(event.target.value)}
-            />
-          </Field>
-          <Field label="Simulated merchant memo">
-            <input
-              aria-label="Simulated merchant memo"
-              disabled={submitting}
-              maxLength={64}
-              type="text"
-              value={merchantInput}
-              onChange={(event) => setMerchantInput(event.target.value)}
-            />
-          </Field>
-        </div>
-
-        <Button disabled={submitting} icon="shield" type="submit">
-          {submitting
-            ? "Evaluating risk & posting ledger transfer…"
-            : "Submit simulated card transaction"}
-        </Button>
-      </form>
-
-      {selectedAssessment && (
-        <article
-          aria-label="Selected payment risk assessment"
-          className="form-card"
-          style={{ marginBottom: "1.25rem" }}
-        >
-          <div className="section-bar">
-            <div>
-              <span className="kicker">ADVISORY RISK ASSESSMENT</span>
-              <h3>
-                {selectedAssessment.riskCategory} Risk ·{" "}
-                {selectedAssessment.advisoryDecision}
-              </h3>
-              <small>
-                Operation ID: <code>{selectedAssessment.operationId}</code> ·
-                Model: <code>{selectedAssessment.modelVersion}</code>
-              </small>
-            </div>
-            <Button
-              disabled={explaining}
-              icon="spark"
-              onClick={() => void askAiWhyFlagged(selectedAssessment)}
-              type="button"
-            >
-              {explaining
-                ? "Gathering evidence…"
-                : "Ask AI why this transaction was assessed"}
-            </Button>
-          </div>
-
-          <div
-            className="account-grid"
-            style={{ marginTop: "0.85rem", marginBottom: "0.85rem" }}
-          >
-            <div className="empty-state" style={{ padding: "0.85rem", textAlign: "left" }}>
-              <small>CALIBRATED RISK PROBABILITY</small>
-              <strong style={{ display: "block", fontSize: "1.35rem" }}>
-                {selectedAssessment.riskScore !== null
-                  ? `${(selectedAssessment.riskScore * 100).toFixed(2)}% (${selectedAssessment.riskScore.toFixed(4)})`
-                  : "Unavailable (Fail-Open)"}
-              </strong>
-              <small>
-                Thresholds: Elevated &ge;{" "}
-                {selectedAssessment.elevatedThreshold.toFixed(2)} · Review &ge;{" "}
-                {selectedAssessment.reviewThreshold.toFixed(2)}
-              </small>
-            </div>
-
-            <div className="empty-state" style={{ padding: "0.85rem", textAlign: "left" }}>
-              <small>FINANCIAL OPERATION &amp; LEDGER STATUS</small>
-              <strong style={{ display: "block", fontSize: "1.35rem" }}>
-                {formatUnits(selectedAssessment.amount)} USD · Completed
-              </strong>
-              <small>
-                Fail-open advisory mode: risk scoring never auto-blocks or
-                alters double-entry journal postings.
-              </small>
-            </div>
-          </div>
-
-          <p style={{ marginBottom: "0.75rem" }}>
-            {selectedAssessment.explanationSummary}
-          </p>
-
-          {selectedAssessment.featureContributions.length > 0 && (
-            <div className="table-scroll" style={{ marginBottom: "0.75rem" }}>
-              <table aria-label="Counterfactual feature contributions">
-                <thead>
-                  <tr>
-                    <th>Feature</th>
-                    <th>Transaction Value</th>
-                    <th>Non-Fraud Median Baseline</th>
-                    <th>Counterfactual Score Delta</th>
-                    <th>Effect</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedAssessment.featureContributions.map((fc) => (
-                    <tr key={fc.feature}>
-                      <td>
-                        <code>{fc.feature}</code>
-                      </td>
-                      <td>{fc.value}</td>
-                      <td>{fc.referenceValue}</td>
-                      <td>
-                        {fc.scoreDelta >= 0 ? "+" : ""}
-                        {fc.scoreDelta.toFixed(6)}
-                      </td>
-                      <td>{fc.direction}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          <div className="field-note">
-            <b>Model &amp; Simulation Limitations:</b>{" "}
-            {selectedAssessment.limitations.join(" · ")}
-          </div>
-        </article>
-      )}
-
-      {explanation && (
-        <article
-          aria-label="AI risk explanation"
-          className="form-card"
-          style={{ marginBottom: "1.25rem", overflowWrap: "anywhere" }}
-        >
-          <div className="section-bar">
-            <div>
-              <span className="kicker">EVIDENCE-GROUNDED AI EXPLANATION</span>
-              <h3>Why was this simulated transaction flagged/assessed?</h3>
-            </div>
-            <span className="status-complete">
-              <i />
-              {explanation.status} · Cited Evidence
-            </span>
-          </div>
-
-          <p style={{ marginTop: "0.5rem" }}>{explanation.reply}</p>
-
-          {explanation.findings.length > 0 && (
-            <div style={{ marginTop: "0.75rem" }}>
-              <b>Verified Findings</b>
-              <ul>
-                {explanation.findings.map((finding, idx) => (
-                  <li key={idx}>
-                    {finding.claim}{" "}
-                    <code>[{finding.evidenceIds.join(", ")}]</code>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {explanation.assumptionsAndUncertainties.length > 0 && (
-            <div className="field-note" style={{ marginTop: "0.5rem" }}>
-              <b>Uncertainties &amp; Limitations:</b>{" "}
-              {explanation.assumptionsAndUncertainties.join(" · ")}
-            </div>
-          )}
-
-          {explanation.evidenceCards.length > 0 && (
-            <div
-              style={{ display: "grid", gap: "0.5rem", marginTop: "0.75rem" }}
-            >
-              <b>Observed Evidence Cards ({explanation.evidenceCards.length})</b>
-              {explanation.evidenceCards.map((card, idx) => (
-                <div
-                  className="empty-state"
-                  key={`${card.evidenceId}-${idx}`}
-                  style={{ padding: "0.75rem 1rem", textAlign: "left" }}
-                >
-                  <div>
-                    <code>[{card.evidenceId}]</code> <b>{card.title}</b>{" "}
-                    <small>({card.tool})</small>
-                  </div>
-                  <p style={{ margin: "0.25rem 0" }}>{card.summary}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </article>
-      )}
-
-      {!loading && assessments.length > 0 && (
-        <div>
-          <h3>Session Risk Assessments ({assessments.length})</h3>
-          <div className="table-scroll" style={{ marginTop: "0.5rem" }}>
-            <table aria-label="Session payment risk assessments">
-              <thead>
-                <tr>
-                  <th>Evaluated At</th>
-                  <th>Operation Ref</th>
-                  <th>Amount</th>
-                  <th>Score</th>
-                  <th>Category</th>
-                  <th>Advisory Decision</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {assessments.map((item) => (
-                  <tr key={item.assessmentId}>
-                    <td>
-                      {new Date(item.evaluatedAt).toLocaleTimeString("en-US")}
-                    </td>
-                    <td>
-                      <code>{item.operationId.slice(0, 8)}…</code>
-                    </td>
-                    <td>{formatUnits(item.amount)} USD</td>
-                    <td>
-                      {item.riskScore !== null
-                        ? item.riskScore.toFixed(4)
-                        : "N/A"}
-                    </td>
-                    <td>
-                      <b>{item.riskCategory}</b>
-                    </td>
-                    <td>{item.advisoryDecision}</td>
-                    <td>
-                      <button
-                        onClick={() => {
-                          setSelectedAssessment(item)
-                          setExplanation(null)
-                        }}
-                        type="button"
-                      >
-                        Inspect
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </section>
-  )
-}
-
 function AccountCard({
   account,
   onTransfer,
@@ -2396,7 +1958,17 @@ function DashboardSkeleton() {
   )
 }
 
-function TransactionTable({ transactions }: { transactions: Transaction[] }) {
+function TransactionTable({
+  transactions,
+  assessmentsByOperationId,
+  inspectedTransactionId,
+  onInspectTransaction,
+}: {
+  transactions: Transaction[]
+  assessmentsByOperationId: Map<string, PaymentRiskAssessment>
+  inspectedTransactionId: string | null
+  onInspectTransaction: (tx: Transaction) => void
+}) {
   if (!transactions.length)
     return (
       <div className="empty-state">
@@ -2417,55 +1989,101 @@ function TransactionTable({ transactions }: { transactions: Transaction[] }) {
             <th>Source account</th>
             <th>Destination account</th>
             <th>Amount</th>
-            <th>Status</th>
+            <th>Payment &amp; Risk Status</th>
+            <th>Details</th>
           </tr>
         </thead>
         <tbody>
-          {transactions.map((transaction) => (
-            <tr key={transaction.id}>
-              <td>
-                <span
-                  className={`transaction-icon transaction-icon--${transaction.type.toLowerCase()}`}
-                >
-                  <Icon
-                    name={
-                      transaction.type === "Transfer" ? "transfer" : "deposit"
-                    }
-                    size={16}
-                  />
-                </span>
-                <b>Simulated {transaction.type}</b>
-              </td>
-              <td>
-                {new Date(transaction.createdAt).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                })}
-                <small>
-                  {new Date(transaction.createdAt).toLocaleTimeString("en-US", {
-                    hour: "numeric",
-                    minute: "2-digit",
+          {transactions.map((transaction) => {
+            const linkedAssessment = assessmentsByOperationId.get(
+              transaction.id,
+            )
+            return (
+              <tr key={transaction.id}>
+                <td>
+                  <span
+                    className={`transaction-icon transaction-icon--${transaction.type.toLowerCase()}`}
+                  >
+                    <Icon
+                      name={
+                        transaction.type === "Transfer" ? "transfer" : "deposit"
+                      }
+                      size={16}
+                    />
+                  </span>
+                  <div>
+                    <b>Simulated {transaction.type}</b>
+                    <small>
+                      Ref: <code>{transaction.id.slice(0, 8)}…</code>
+                    </small>
+                  </div>
+                </td>
+                <td>
+                  {new Date(transaction.createdAt).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
                   })}
-                </small>
-              </td>
-              <td>{accountName(transaction.source)}</td>
-              <td>
-                {transaction.destination === null
-                  ? "Fictional demo counterparty"
-                  : accountName(transaction.destination)}
-              </td>
-              <td className={transaction.type === "Deposit" ? "positive" : ""}>
-                {transaction.type === "Deposit" ? "+" : "−"}
-                {formatUnits(transaction.amount)} units
-              </td>
-              <td>
-                <span className="status-complete">
-                  <i />
-                  {transaction.status}
-                </span>
-              </td>
-            </tr>
-          ))}
+                  <small>
+                    {new Date(transaction.createdAt).toLocaleTimeString(
+                      "en-US",
+                      {
+                        hour: "numeric",
+                        minute: "2-digit",
+                      },
+                    )}
+                  </small>
+                </td>
+                <td>{accountName(transaction.source)}</td>
+                <td>
+                  {transaction.destination === null
+                    ? "Fictional demo counterparty"
+                    : accountName(transaction.destination)}
+                </td>
+                <td
+                  className={
+                    transaction.type === "Deposit"
+                      ? "positive tabular-nums"
+                      : "tabular-nums"
+                  }
+                >
+                  {transaction.type === "Deposit" ? "+" : "−"}
+                  {formatUnits(transaction.amount)} units
+                </td>
+                <td>
+                  <div className="badge-row">
+                    <span className="status-complete">
+                      <i />
+                      {transaction.status}
+                    </span>
+                    {linkedAssessment ? (
+                      <RiskStatusBadge assessment={linkedAssessment} />
+                    ) : transaction.destination === null ? (
+                      <span
+                        aria-label="Risk assessment status"
+                        className="status-badge status-badge--failopen"
+                      >
+                        <i />
+                        Risk Status: Unavailable (Fail-Open) · UnavailableFailOpen
+                      </span>
+                    ) : null}
+                  </div>
+                </td>
+                <td>
+                  <button
+                    aria-expanded={inspectedTransactionId === transaction.id}
+                    aria-label={`Inspect transaction ${transaction.id}`}
+                    className="table-action-btn"
+                    onClick={() => onInspectTransaction(transaction)}
+                    type="button"
+                  >
+                    {inspectedTransactionId === transaction.id
+                      ? "Hide details"
+                      : "Inspect"}
+                  </button>
+                </td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>

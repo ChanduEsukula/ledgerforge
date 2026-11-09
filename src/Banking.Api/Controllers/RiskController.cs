@@ -159,6 +159,51 @@ public sealed class RiskController(
         }
     }
 
+    [HttpGet("simulated-card-transactions/reconcile")]
+    [ProducesResponseType<SimulatedCardTransactionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ReconcileSimulatedCardTransaction(
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        using var activity = operationContext.StartOperationActivity("risk.reconcile_simulated_card_transaction");
+
+        if (string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            return Problem(
+                title: "Missing Idempotency-Key",
+                detail: "The Idempotency-Key header is required to reconcile a simulated card transaction.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        try
+        {
+            var response = await riskService.ReconcileSimulatedCardTransactionAsync(
+                GetUserId(),
+                idempotencyKey,
+                cancellationToken);
+            return Ok(response);
+        }
+        catch (ArgumentException exception)
+        {
+            return Problem(
+                title: "Invalid request",
+                detail: exception.Message,
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (NotFoundException exception)
+        {
+            return Problem(
+                title: "Not found",
+                detail: exception.Message,
+                statusCode: StatusCodes.Status404NotFound);
+        }
+    }
+
     [HttpGet("assessments")]
     [ProducesResponseType<IReadOnlyList<PaymentRiskAssessmentDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]

@@ -81,6 +81,7 @@ public sealed class DemoSessionFilter(
             or ("Planning", "UpsertBudget")
             or ("Planning", "AssignTransactionCategory")
             or ("Risk", "EvaluateFeatures")
+            or ("Risk", "ReconcileSimulatedCardTransaction")
             or ("Risk", "GetMyAssessments")
             or ("Risk", "GetAssessmentByOperationId")
             or ("Risk", "ExplainAssessment");

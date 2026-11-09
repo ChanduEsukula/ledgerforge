@@ -1,22 +1,19 @@
 # LedgerForge agent progress
 
-- Task: LedgerForge Phase I — Azure Deployment Preparation and Portfolio Launch.
-- Stage: All Phase I tasks (Tasks 1–6) completed and verified up to the cloud resource-creation approval boundary.
-- Subagent status: All subagents stopped. Direct implementation and verification in main conversation.
-- Phase I Deliverables & Verification Summary:
-  1. **Azure Prerequisites Audit (Task 1):**
-     - Verified local host environment: Docker Desktop `29.9.2` active; Azure CLI (`az`) is not currently installed on this workstation (`AZ_CLI_STATUS=not_installed`).
-     - Documented prerequisite steps (`brew install azure-cli && az login`) and automated provider checks (`Microsoft.App`, `Microsoft.DBforPostgreSQL`, `Microsoft.OperationalInsights`, `Microsoft.CostManagement`) in `deploy/azure/deploy-azure-demo.sh --check-prereqs` without exposing any subscription or tenant identifiers.
-  2. **Minimal Deployment Architecture & Redis Elimination (Task 2):**
-     - Audited `src/` (`grep -rn -i "redis" src/`) and confirmed **zero runtime references to Redis** in `Banking.Api` or `Banking.Worker`. Removed `redis` from `api.depends_on` in `docker-compose.yml` and from the CI smoke stack, eliminating ~$16+/month in unnecessary Azure Cache for Redis costs.
-     - Enhanced `src/Banking.Worker/Program.cs` to support configurable `RabbitMq:VirtualHost` (default `"/"`) and `RabbitMq:UseSsl` (TLS 1.2/1.3), supporting both an internal `rabbitmq:3-alpine` Container App (`TCP 5672`) and external managed CloudAMQP (`AMQPS 5671`).
-  3. **Reproducible Deployment & Cost-Control Configuration (Task 3 & Task 6):**
-     - Created `deploy/azure/deploy-azure-demo.sh` (supporting `--dry-run`, `--check-prereqs`, `--execute`, `--stop`, `--start`, `--rollback`, and `--teardown`) and `deploy/azure/azure-demo.env.example`.
-     - Verified pay-as-you-go Azure pricing in `docs/engineering/azure-demo-plan.md` without assuming free-tier eligibility: `~$5.13/month` when stopped between scheduled interview demonstrations via `deploy-azure-demo.sh --stop` (or `~$26.67–$38.24/month` if run 24/7 continuously with zero free grants).
-  4. **Deployment Readiness & Security Verification (Task 4):**
-     - Inspected `ledgerforge-api:latest` and `ledgerforge-worker:latest` via `docker inspect` and `docker history`: confirmed non-root execution (`User = 1654`) and **zero embedded secrets** in image layers or environment variables.
-     - Verified full Azure-equivalent container stack (`postgres` + `rabbitmq` + `api --migrate-only` + `api` + `worker`, **no Redis**) end-to-end: single-origin React UI (`/`), SPA fallback (`/dashboard`), API `404` guard (`/api/v1/nonexistent-endpoint`), health checks (`/health/live`, `/health/ready`), CardSim CPU inference (`0.5378`), cited `[E1]` AI explanation, and RabbitMQ worker audit receipt (`transfer_audit_receipts = 1`).
-  5. **Student Portfolio Demonstration Guide (Task 5):**
-     - Created `docs/portfolio-demo-guide.md` with the 5-minute interviewer walkthrough, exact Low/Medium/High CardSim preset outputs, ledger inspection instructions, model/dataset limitations, and interview talking points.
-     - Updated `docs/learning-journal.md` (Challenge 20).
-- Status: **READY FOR DEPLOYMENT (Awaiting User Approval + `az login` to Execute Cloud Provisioning)**.
+- Task: Accuracy Correction for Missing-Assessment Fallbacks & Scenario Provenance.
+- Stage: Completed and verified end-to-end.
+- Subagent status: Direct execution only (no subagents used).
+- Deliverables & Verification Summary:
+  1. **Grounding & Provenance Correction for Missing Assessments (`src/Banking.Application/Risk/PaymentRiskContracts.cs`, `src/Banking.Infrastructure/Risk/PaymentRiskAssessmentService.cs`, `frontend/src/services/bankingApi.ts`, `frontend/src/components/PaymentRiskWorkspace.tsx`):**
+     - Eliminated fabricated fallback values (`new CardSimTransactionFeatures(transfer.Amount, 0, 0, 12, 0.0)`) in `PaymentRiskAssessmentService` (`BuildUnavailableFailOpenDto`, `ReconcileSimulatedCardTransactionAsync`, and `ExplainAssessmentEvidenceAsync`).
+     - Stored feature values (`CardSimTransactionFeatures? Features`) and evaluation timestamps (`DateTimeOffset? EvaluatedAt`) are now nullable. They are returned only when recoverable from an authoritative stored record (`record.FeaturesJson` or in-flight command).
+     - When no assessment record exists, `Features` is `null`, `EvaluatedAt` is `null`, `ModelName` is `"Unavailable"`, `ModelVersion` is `"Unavailable"`, `FeatureSchemaVersion` is `"Unavailable"`, and `FeatureContributions` is `[]`. No evaluation timestamp, model execution, or feature attribution is fabricated.
+     - Updated deserialization fallback (`DeserializeOrDefault`) in `PaymentRiskAssessmentService.cs` to return `null` if JSON is missing, corrupted, or lacks positive transaction amount (never defaulting to debit/POS/12:00/0.0km).
+     - Explanations (`ExplainAssessmentEvidenceAsync`) explicitly distinguish confirmed payment facts (completed ledger transfer) from unavailable assessment information ("Pre-authorization card scenario details are unavailable because no advisory risk assessment record exists for this operation."), never citing fabricated default feature values.
+     - Updated frontend consumers in `PaymentRiskWorkspace.tsx` (`TransactionDetailInspector`, `PaymentRiskView` receipt, and `selectedAssessment` view) to explicitly display `"Original scenario details unavailable."` and `Evaluated: Unavailable` whenever scenario features or evaluation dates are absent, while preserving the confirmed payment amount, operation reference, and `Completed` settlement status.
+  2. **Automated Verification & Focused Regression Tests:**
+     - Frontend production build (`npm --prefix frontend run build`): **Passed** (`0` errors, `0` warnings).
+     - .NET Unit Tests (`Banking.UnitTests`): **186 passed, 0 failed** (including unit assertions verifying `FeaturesJson` corruption/missing fallback to `null` and `BuildUnavailableFailOpenDto` non-invention).
+     - PostgreSQL Integration Tests (`Banking.IntegrationTests`): **236 passed, 0 failed** (including dedicated regression test `should_reconcile_non_default_scenario_with_missing_assessment_without_fabricating_defaults_in_response_or_explanation` which submits a non-default scenario `(Credit=1, Remote=1, Hour=3, Distance=48.7)`, removes the assessment record, reconciles by exact `Idempotency-Key`, and confirms the payment remains completed while response and AI explanations contain no fabricated defaults).
+     - Playwright End-to-End Browser Suite (`npm --prefix frontend test`): **37 passed, 0 failed** (including new browser regression test `reconciliation with missing advisory risk assessment preserves confirmed payment and displays original scenario details unavailable without fabricated defaults` asserting the UI shows `"Original scenario details unavailable."`, `Evaluated: Unavailable`, and no `12:00 UTC` or `0.0 km` defaults).
+- Status: **COMPLETE — Ready for user review before Azure deployment**.

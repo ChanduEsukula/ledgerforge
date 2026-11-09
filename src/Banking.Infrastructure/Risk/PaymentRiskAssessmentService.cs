@@ -192,15 +192,84 @@ public sealed class PaymentRiskAssessmentService(
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex)
         {
             db.ChangeTracker.Clear();
             var raced = await db.PaymentRiskAssessments.AsNoTracking()
-                .SingleAsync(r => r.OperationId == transfer.TransferId, cancellationToken);
-            return new SimulatedCardTransactionResponse(transfer, ToDto(raced));
+                .SingleOrDefaultAsync(r => r.OperationId == transfer.TransferId, cancellationToken);
+            if (raced is not null)
+            {
+                return new SimulatedCardTransactionResponse(transfer, ToDto(raced));
+            }
+
+            logger.LogWarning(
+                ex,
+                "Payment risk assessment persistence failed open after committed transfer {OperationId}. Returning fail-open advisory status.",
+                transfer.TransferId);
+
+            return new SimulatedCardTransactionResponse(
+                transfer,
+                BuildUnavailableFailOpenDto(
+                    command.RequesterUserId,
+                    transfer,
+                    features,
+                    nowUtc,
+                    "Advisory risk assessment record could not be persisted after the transfer committed; the underlying financial transfer and double-entry ledger postings completed normally.",
+                    modelName: "hist_gradient_boosting",
+                    modelVersion: "cardsim-hgb-baseline-sigmoid-v1",
+                    featureSchemaVersion: "cardsim-baseline-5f-v1"));
         }
 
         return new SimulatedCardTransactionResponse(transfer, ToDto(record));
+    }
+
+    public async Task<SimulatedCardTransactionResponse> ReconcileSimulatedCardTransactionAsync(
+        Guid customerUserId,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerUserId == Guid.Empty)
+        {
+            throw new ArgumentException("Authenticated customer ID is required.", nameof(customerUserId));
+        }
+
+        if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 256)
+        {
+            throw new ArgumentException("Idempotency-Key header must contain between 1 and 256 characters.", nameof(idempotencyKey));
+        }
+
+        var normalizedKey = idempotencyKey.Trim();
+        var idempotencyRecord = await db.IdempotencyRecords.AsNoTracking()
+            .SingleOrDefaultAsync(
+                r => r.UserId == customerUserId
+                    && r.OperationType == "Transfer"
+                    && r.IdempotencyKey == normalizedKey,
+                cancellationToken)
+            ?? throw new NotFoundException("No committed simulated card transaction was found for this Idempotency-Key.");
+
+        var transfer = JsonSerializer.Deserialize<TransferResponse>(idempotencyRecord.ResponsePayload, Json)
+            ?? throw new InvalidOperationException("Stored idempotency transfer response could not be deserialized.");
+
+        operationContext?.SetOperation(transfer.TransferId);
+
+        var assessmentRecord = await db.PaymentRiskAssessments.AsNoTracking()
+            .SingleOrDefaultAsync(
+                r => r.OperationId == transfer.TransferId && r.OwnerUserId == customerUserId,
+                cancellationToken);
+
+        var assessmentDto = assessmentRecord is not null
+            ? ToDto(assessmentRecord)
+            : BuildUnavailableFailOpenDto(
+                customerUserId,
+                transfer,
+                features: null,
+                evaluatedAt: null,
+                explanationSummary: "Advisory risk assessment record was not found for this committed transfer; payment completion is confirmed by the idempotency and ledger records (fail-open).",
+                modelName: "Unavailable",
+                modelVersion: "Unavailable",
+                featureSchemaVersion: "Unavailable");
+
+        return new SimulatedCardTransactionResponse(transfer, assessmentDto);
     }
 
     public async Task<PaymentRiskAssessmentDto> GetAssessmentByOperationIdAsync(
@@ -256,12 +325,39 @@ public sealed class PaymentRiskAssessmentService(
             throw new ArgumentException("Operation ID is required.", nameof(operationId));
         }
 
-        // Verify ownership and existence first
-        var assessment = await GetAssessmentByOperationIdAsync(
-            customerUserId,
-            UserRoles.Customer,
-            operationId,
-            cancellationToken);
+        // Verify ownership and existence first; if the risk assessment record is missing for a committed owned transfer, synthesize fail-open metadata.
+        PaymentRiskAssessmentDto assessment;
+        try
+        {
+            assessment = await GetAssessmentByOperationIdAsync(
+                customerUserId,
+                UserRoles.Customer,
+                operationId,
+                cancellationToken);
+        }
+        catch (NotFoundException)
+        {
+            var transferRow = await db.TransfersReadModel.AsNoTracking()
+                .SingleOrDefaultAsync(t => t.Id == operationId && t.OwnerUserId == customerUserId, cancellationToken)
+                ?? throw new NotFoundException("Payment risk assessment was not found for this operation.");
+
+            assessment = BuildUnavailableFailOpenDto(
+                customerUserId,
+                new TransferResponse(
+                    transferRow.Id,
+                    transferRow.SourceAccountId,
+                    transferRow.DestinationAccountId,
+                    transferRow.Amount,
+                    transferRow.Status,
+                    transferRow.Description,
+                    transferRow.OccurredOn),
+                features: null,
+                evaluatedAt: null,
+                explanationSummary: "Advisory risk assessment record was not found for this committed transfer; payment completion is confirmed by the double-entry ledger (fail-open).",
+                modelName: "Unavailable",
+                modelVersion: "Unavailable",
+                featureSchemaVersion: "Unavailable");
+        }
 
         var effectiveQuestion = string.IsNullOrWhiteSpace(question)
             ? $"Why did simulated card transaction {operationId:D} receive its advisory fraud-risk assessment?"
@@ -325,9 +421,11 @@ public sealed class PaymentRiskAssessmentService(
             new(
                 topDrivers.Length > 0
                     ? $"Counterfactual feature attribution shows the primary upward risk drivers were: {string.Join(", ", topDrivers)}."
-                    : string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"All 5 evaluated pre-authorization features (amount={assessment.Features.Amount:0.00} USD, creditCard={assessment.Features.CreditCard}, remote={assessment.Features.Remote}, hour={assessment.Features.Hour}, distance={assessment.Features.Distance:0.0}) remained near or below the non-fraud training baseline."),
+                    : assessment.Features is not null
+                        ? string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"All 5 evaluated pre-authorization features (amount={assessment.Features.Amount:0.00} USD, creditCard={assessment.Features.CreditCard}, remote={assessment.Features.Remote}, hour={assessment.Features.Hour}, distance={assessment.Features.Distance:0.0}) remained near or below the non-fraud training baseline.")
+                        : "Pre-authorization card scenario details are unavailable because no advisory risk assessment record exists for this operation.",
                 ["E1"])
         };
 
@@ -344,7 +442,7 @@ public sealed class PaymentRiskAssessmentService(
             findings,
             assessment.Limitations,
             observation.Cards,
-            1,
+            0,
             1);
     }
 
@@ -418,11 +516,50 @@ public sealed class PaymentRiskAssessmentService(
         return opened.AccountId;
     }
 
+    internal static PaymentRiskAssessmentDto BuildUnavailableFailOpenDto(
+        Guid ownerUserId,
+        TransferResponse transfer,
+        CardSimTransactionFeatures? features = null,
+        DateTimeOffset? evaluatedAt = null,
+        string explanationSummary = "Advisory risk assessment record was not found for this committed transfer; payment completion is confirmed by the double-entry ledger (fail-open).",
+        string modelName = "Unavailable",
+        string modelVersion = "Unavailable",
+        string featureSchemaVersion = "Unavailable")
+    {
+        return new PaymentRiskAssessmentDto(
+            Guid.Empty,
+            transfer.TransferId,
+            ownerUserId,
+            transfer.SourceAccountId,
+            transfer.DestinationAccountId,
+            transfer.Amount,
+            transfer.Description,
+            "failed_open",
+            modelName,
+            modelVersion,
+            featureSchemaVersion,
+            null,
+            null,
+            "Unavailable",
+            "UnavailableFailOpen",
+            0.15,
+            0.46,
+            features,
+            [],
+            explanationSummary,
+            DefaultFailOpenLimitations,
+            evaluatedAt);
+    }
+
     internal static PaymentRiskAssessmentDto ToDto(PaymentRiskAssessmentRecord record)
     {
-        var features = DeserializeOrDefault(
+        var features = DeserializeOrDefault<CardSimTransactionFeatures?>(
             record.FeaturesJson,
-            new CardSimTransactionFeatures(record.Amount, 0, 0, 12, 0.0));
+            null);
+        if (features is not null && features.Amount <= 0)
+        {
+            features = null;
+        }
         var contributions = DeserializeOrDefault<IReadOnlyList<RiskFeatureContributionDto>>(
             record.FeatureContributionsJson,
             []);

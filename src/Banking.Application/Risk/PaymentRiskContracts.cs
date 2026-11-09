@@ -50,11 +50,11 @@ public sealed record PaymentRiskAssessmentDto(
     string AdvisoryDecision,
     double ElevatedThreshold,
     double ReviewThreshold,
-    CardSimTransactionFeatures Features,
+    CardSimTransactionFeatures? Features,
     IReadOnlyList<RiskFeatureContributionDto> FeatureContributions,
     string ExplanationSummary,
     IReadOnlyList<string> Limitations,
-    DateTimeOffset EvaluatedAt);
+    DateTimeOffset? EvaluatedAt);
 
 public sealed record SimulateCardTransactionCommand(
     decimal Amount,
@@ -82,6 +82,11 @@ public interface IPaymentRiskAssessmentService
 
     Task<SimulatedCardTransactionResponse> SimulateCardTransactionAsync(
         SimulateCardTransactionCommand command,
+        CancellationToken cancellationToken = default);
+
+    Task<SimulatedCardTransactionResponse> ReconcileSimulatedCardTransactionAsync(
+        Guid customerUserId,
+        string idempotencyKey,
         CancellationToken cancellationToken = default);
 
     Task<PaymentRiskAssessmentDto> GetAssessmentByOperationIdAsync(

@@ -126,11 +126,11 @@ export interface PaymentRiskAssessment {
   advisoryDecision: string
   elevatedThreshold: number
   reviewThreshold: number
-  features: CardSimTransactionFeatures
+  features: CardSimTransactionFeatures | null
   featureContributions: RiskFeatureContribution[]
   explanationSummary: string
   limitations: string[]
-  evaluatedAt: string
+  evaluatedAt: string | null
 }
 export interface SimulatedCardTransactionResult {
   transfer: {
@@ -180,7 +180,7 @@ function problemMessage(status: number, path: string, problem: unknown): string 
       }
     }
   }
-  if (status === 409 && path === 'transfers') {
+  if (status === 409 && (path === 'transfers' || path === 'risk/simulated-card-transactions')) {
     if (title === 'Insufficient funds') return 'The source account has insufficient funds for this transfer.'
     if (title === 'Invalid transfer') return 'Choose different source and destination accounts.'
     if (title === 'Idempotency conflict') return 'This request key was already used for a different operation. Start a new operation.'
@@ -465,9 +465,55 @@ class BankingApi {
     }
   }
 
+  hasPendingRiskIntent(): boolean {
+    return this.riskIntent !== null
+  }
+
+  getPendingRiskIntentKey(): string | null {
+    return this.riskIntent?.key ?? null
+  }
+
   async getMyRiskAssessments(): Promise<PaymentRiskAssessment[]> {
     const session = this.activeSession()
     return this.request<PaymentRiskAssessment[]>('risk/assessments', session)
+  }
+
+  async getRiskAssessment(operationId: string): Promise<PaymentRiskAssessment> {
+    const session = this.activeSession()
+    return this.request<PaymentRiskAssessment>(
+      `risk/assessments/${encodeURIComponent(operationId)}`,
+      session,
+    )
+  }
+
+  async reconcilePendingSimulatedCardTransaction(): Promise<SimulatedCardTransactionResult | null> {
+    if (!this.riskIntent) return null
+    if (this.busy) throw new Error('An operation is already in progress.')
+    const session = this.activeSession()
+    const pendingKey = this.riskIntent.key
+    this.busy = true
+    try {
+      const reconciled = await this.request<SimulatedCardTransactionResult>(
+        'risk/simulated-card-transactions/reconcile',
+        session,
+        undefined,
+        pendingKey,
+        'GET',
+      )
+      if (this.riskIntent?.key === pendingKey) {
+        this.riskIntent = null
+      }
+      return reconciled
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        // The original request identity (Idempotency-Key) has not committed on the server yet.
+        // Preserve this.riskIntent so the user can retry safely with the exact same Idempotency-Key.
+        return null
+      }
+      throw error
+    } finally {
+      this.busy = false
+    }
   }
 
   async explainRiskAssessment(
