@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Banking.Api.Controllers;
 using Banking.Application.Abstractions.Clock;
+using Banking.Application.Auth;
 using Banking.Application.Demo;
 using Banking.Infrastructure.Demo;
 using Microsoft.AspNetCore.Mvc;
@@ -35,11 +36,17 @@ public sealed class DemoSessionFilter(
             return;
         }
 
+        var user = context.HttpContext.User;
+        var authenticated = user.Identity?.IsAuthenticated == true;
+        if (authenticated && (user.IsInRole(UserRoles.Admin) || user.HasClaim("role", UserRoles.Admin)))
+        {
+            await next();
+            return;
+        }
+
         var isDemoScenario = (action.ControllerName, action.ActionName) is
             ("Planning", "LoadDemoScenario")
             or ("Risk", "SimulateCardTransaction");
-        var user = context.HttpContext.User;
-        var authenticated = user.Identity?.IsAuthenticated == true;
         var subject = user.FindFirst(JwtRegisteredClaimNames.Sub)?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         var session = authenticated && Guid.TryParse(subject, out var userId)
             ? await sessions.GetAsync(userId, context.HttpContext.RequestAborted)

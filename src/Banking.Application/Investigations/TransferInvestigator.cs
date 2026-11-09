@@ -88,6 +88,186 @@ public sealed class TransferInvestigator(
         }
     }
 
+    public async Task<TransferEvidenceBundle> GetEvidenceBundleAsync(
+        Guid transferId, CancellationToken cancellationToken)
+    {
+        if (transferId == Guid.Empty)
+            throw new ArgumentException("Supply a valid transfer ID.", nameof(transferId));
+
+        await reader.EnsureExistsAsync(transferId, cancellationToken);
+
+        var generatedAt = DateTimeOffset.UtcNow;
+        var observations = new List<TransferEvidenceObservation>();
+
+        string[] tools =
+        [
+            InvestigationTools.Payment,
+            InvestigationTools.Delivery,
+            InvestigationTools.Journal,
+            InvestigationTools.Idempotency,
+            InvestigationTools.RiskAssessment
+        ];
+
+        foreach (var tool in tools)
+        {
+            var facts = await reader.ReadAsync(transferId, tool, cancellationToken);
+            observations.Add(new TransferEvidenceObservation(tool, DateTimeOffset.UtcNow, facts));
+        }
+
+        var (summary, checks, invariants) = SynthesizeDeterministicEvidence(transferId, observations);
+
+        return new TransferEvidenceBundle(
+            transferId,
+            generatedAt,
+            observations,
+            summary,
+            checks,
+            invariants,
+            IsReadOnly: true);
+    }
+
+    private static (string Summary, IReadOnlyList<string> Checks, IReadOnlyList<string> Invariants)
+        SynthesizeDeterministicEvidence(Guid transferId, IReadOnlyList<TransferEvidenceObservation> observations)
+    {
+        var factsByTool = observations.ToDictionary(o => o.Tool, o => o.Facts, StringComparer.Ordinal);
+
+        var summaryParts = new List<string>();
+        var checks = new HashSet<string>(StringComparer.Ordinal);
+        var invariants = new List<string>
+        {
+            "At-most-once financial settlement: duplicate requests with the same Idempotency-Key replay the saved outcome without re-posting.",
+            "Double-entry balance invariant: debits must equal credits in USD minor units.",
+            "Durable audit deduplication: background consumer records at most one transfer audit receipt via transactional inbox.",
+            "Model independence: financial and delivery facts are verified from authoritative database records with zero LLM dependency.",
+            "Authorization boundary: Admin privilege is required to inspect operator evidence; customer/demo tokens are denied."
+        };
+
+        // 1. Payment facts
+        string paymentStatus = "Unknown";
+        decimal amount = 0m;
+        if (factsByTool.TryGetValue(InvestigationTools.Payment, out var paymentFacts))
+        {
+            if (paymentFacts.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String)
+                paymentStatus = s.GetString() ?? "Unknown";
+            if (paymentFacts.TryGetProperty("amount", out var a) && a.ValueKind == JsonValueKind.Number)
+                amount = a.GetDecimal();
+
+            summaryParts.Add($"Transfer {transferId:D} is recorded {paymentStatus} for {amount:0.00} USD in the committed projection.");
+        }
+
+        // 2. Journal facts
+        if (factsByTool.TryGetValue(InvestigationTools.Journal, out var journalFacts))
+        {
+            bool? balanced = null;
+            if (journalFacts.TryGetProperty("balanced", out var b) && b.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                balanced = b.GetBoolean();
+
+            bool? amountMatches = null;
+            if (journalFacts.TryGetProperty("amountMatchesTransfer", out var am) && am.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                amountMatches = am.GetBoolean();
+
+            int entryCount = 0;
+            if (journalFacts.TryGetProperty("entryIds", out var entries) && entries.ValueKind == JsonValueKind.Array)
+                entryCount = entries.GetArrayLength();
+
+            if (balanced == true && amountMatches == true)
+            {
+                summaryParts.Add($"The operation-local journal check reports equal USD debit and credit totals ({amount:0.00} USD) and matching transfer amount.");
+            }
+            else if (entryCount > 0)
+            {
+                summaryParts.Add($"Journal entries recorded ({entryCount}), but operation-local balance verification was not completed.");
+                checks.Add("manual_review");
+            }
+            else
+            {
+                summaryParts.Add("No journal entries were observed for this operation.");
+                checks.Add("manual_review");
+            }
+        }
+
+        // 3. Delivery facts
+        if (factsByTool.TryGetValue(InvestigationTools.Delivery, out var deliveryFacts))
+        {
+            bool hasReceipt = deliveryFacts.TryGetProperty("receipt", out var r) && r.ValueKind == JsonValueKind.Object;
+            string? outboxStatus = null;
+            if (deliveryFacts.TryGetProperty("outbox", out var ob) && ob.ValueKind == JsonValueKind.Array && ob.GetArrayLength() > 0)
+            {
+                var firstOutbox = ob[0];
+                if (firstOutbox.TryGetProperty("status", out var os) && os.ValueKind == JsonValueKind.String)
+                    outboxStatus = os.GetString();
+            }
+
+            if (hasReceipt)
+            {
+                string? verifiedAt = null;
+                if (r.TryGetProperty("verifiedAt", out var va) && va.ValueKind == JsonValueKind.String)
+                    verifiedAt = va.GetString();
+
+                summaryParts.Add($"One durable audit receipt was observed (verified {verifiedAt ?? "completed"}).");
+            }
+            else if (outboxStatus is "Pending" or "Processing")
+            {
+                var stateDesc = outboxStatus == "Pending"
+                    ? "Pending (delivery work queued/recoverable)"
+                    : "Processing (in-flight worker claim active/recoverable on lease timeout)";
+                summaryParts.Add($"No audit receipt was observed. Outbox state is {stateDesc}. Inspect worker connectivity; this evidence does not show current broker state.");
+                checks.Add("inspect_worker");
+                checks.Add("inspect_broker");
+            }
+            else if (outboxStatus == "Processed")
+            {
+                summaryParts.Add("No audit receipt was observed. Outbox state is Processed (published to broker, awaiting consumer processing). Inspect worker connectivity; this evidence does not show current broker state.");
+                checks.Add("inspect_worker");
+                checks.Add("inspect_broker");
+            }
+            else
+            {
+                summaryParts.Add("No audit receipt was observed. Outbox delivery state is inactive or empty.");
+                checks.Add("inspect_worker");
+            }
+        }
+
+        // 4. Idempotency facts
+        if (factsByTool.TryGetValue(InvestigationTools.Idempotency, out var idemFacts))
+        {
+            int recordsCount = 0;
+            if (idemFacts.TryGetProperty("records", out var recs) && recs.ValueKind == JsonValueKind.Array)
+                recordsCount = recs.GetArrayLength();
+
+            summaryParts.Add($"Linked idempotency records observed: {recordsCount}. Reconcile or retry only using the retained original request identity (Idempotency-Key); never match by payload similarity.");
+        }
+
+        // 5. Risk assessment facts
+        if (factsByTool.TryGetValue(InvestigationTools.RiskAssessment, out var riskFacts))
+        {
+            bool riskFound = riskFacts.TryGetProperty("found", out var rf) && rf.ValueKind == JsonValueKind.True;
+            string? riskStatus = null;
+            if (riskFacts.TryGetProperty("status", out var rs) && rs.ValueKind == JsonValueKind.String)
+                riskStatus = rs.GetString();
+
+            if (riskFound && riskStatus == "evaluated")
+            {
+                string modelVersion = riskFacts.TryGetProperty("modelVersion", out var mv) ? mv.GetString() ?? "Unknown" : "Unknown";
+                string riskCategory = riskFacts.TryGetProperty("riskCategory", out var rc) ? rc.GetString() ?? "Unknown" : "Unknown";
+                double score = riskFacts.TryGetProperty("riskScore", out var sc) && sc.ValueKind == JsonValueKind.Number ? sc.GetDouble() : 0.0;
+                summaryParts.Add($"Advisory CardSim risk assessment evaluated by model {modelVersion} ({riskCategory} risk, calibrated score {score:0.0000}). Advisory only; never alters ledger postings.");
+            }
+            else
+            {
+                summaryParts.Add("Advisory risk assessment is unavailable (fail-open); financial settlement is independent of risk scoring.");
+            }
+        }
+
+        if (checks.Count == 0)
+        {
+            checks.Add("none");
+        }
+
+        var summary = string.Join(" ", summaryParts);
+        return (summary, checks.ToArray(), invariants);
+    }
+
     private static bool ValidCall(InvestigationToolCall call)
     {
         if (!InvestigationTools.IsAllowed(call.Name) || string.IsNullOrWhiteSpace(call.CallId)

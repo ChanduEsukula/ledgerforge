@@ -144,6 +144,20 @@ export interface SimulatedCardTransactionResult {
   }
   riskAssessment: PaymentRiskAssessment
 }
+export interface TransferEvidenceObservation {
+  tool: string
+  observedAt: string
+  facts: Record<string, unknown>
+}
+export interface TransferEvidenceBundle {
+  transferId: string
+  generatedAt: string
+  observations: TransferEvidenceObservation[]
+  deterministicSummary: string
+  recommendedOperatorChecks: string[]
+  invariantsEnforced: string[]
+  isReadOnly: boolean
+}
 interface ProvisionedAccount { accountId: string; name: string; balance: number }
 interface DemoSession { sessionId: string; accessToken: string; expiresAt: string; accounts: ProvisionedAccount[] }
 interface AccountDetails { accountId: string; balance: number }
@@ -528,6 +542,30 @@ class BankingApi {
       undefined,
       'POST',
     )
+  }
+
+  async getTransferEvidence(
+    transferId: string,
+    adminToken: string,
+  ): Promise<TransferEvidenceBundle> {
+    const res = await fetch(
+      `/api/v1/investigations/transfers/${encodeURIComponent(transferId.trim())}/evidence`,
+      {
+        headers: {
+          Authorization: `Bearer ${adminToken.trim()}`,
+        },
+      },
+    )
+    if (!res.ok) {
+      const problem = (await res.json().catch(() => null)) as {
+        title?: string
+        detail?: string
+      } | null
+      throw new Error(
+        `HTTP ${res.status}: ${problem?.detail || problem?.title || 'Could not fetch transfer evidence.'}`,
+      )
+    }
+    return (await res.json()) as TransferEvidenceBundle
   }
 }
 export const bankingApi = new BankingApi()

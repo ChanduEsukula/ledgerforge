@@ -17,6 +17,37 @@ public sealed class InvestigationIncidentEvaluationTests
     public static TheoryData<IncidentScenario> Scenarios => new()
     {
         new IncidentScenario(
+            Name: "lost_response_and_worker_delayed_audit",
+            Question: "Payment B completed after lost response, but audit receipt is missing. Is money movement verified and what should be checked?",
+            ToolSequence: [InvestigationTools.Payment, InvestigationTools.Delivery, InvestigationTools.Journal, InvestigationTools.Idempotency],
+            FactsByTool: new Dictionary<string, object>
+            {
+                [InvestigationTools.Payment] = new { status = "Completed", amount = 28.50m },
+                [InvestigationTools.Delivery] = new
+                {
+                    outbox = new[] { new { status = "Pending", retryCount = 0, hasError = false } },
+                    inbox = Array.Empty<object>(),
+                    receipt = (object?)null
+                },
+                [InvestigationTools.Journal] = new { balanced = true, amountMatchesTransfer = true, entryIds = new[] { Guid.NewGuid() } },
+                [InvestigationTools.Idempotency] = new { records = new[] { new { operationType = "Transfer", statusCode = 201 } } }
+            },
+            ModelConclusion: new InvestigationConclusion(
+                "completed",
+                [
+                    new InvestigationFinding("Transfer B is committed for 28.50 USD with balanced double-entry journal postings and a saved idempotency outcome.", ["E1", "E3", "E4"]),
+                    new InvestigationFinding("Outbox delivery message remains Pending; worker background publisher has not dispatched the audit event yet.", ["E2"])
+                ],
+                [
+                    "No live message broker inspection was performed; pending outbox work requires active worker connectivity.",
+                    "Reconcile or retry must use the retained original request identity only."
+                ],
+                ["inspect_worker", "inspect_broker"]),
+            ExpectedStatus: "completed",
+            ExpectedEvidenceTools: [InvestigationTools.Payment, InvestigationTools.Delivery, InvestigationTools.Journal, InvestigationTools.Idempotency],
+            ExpectedChecks: ["inspect_worker", "inspect_broker"]),
+
+        new IncidentScenario(
             Name: "outbox_published_consumer_receipt_missing",
             Question: "The transfer succeeded but its notification is missing. Investigate and recommend the next checks.",
             ToolSequence: [InvestigationTools.Payment, InvestigationTools.Delivery, InvestigationTools.Journal],

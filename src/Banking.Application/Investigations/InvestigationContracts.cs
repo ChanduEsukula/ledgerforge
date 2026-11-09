@@ -5,6 +5,7 @@ namespace Banking.Application.Investigations;
 public interface ITransferInvestigator
 {
     Task<InvestigationReport> InvestigateAsync(Guid transferId, string question, CancellationToken cancellationToken);
+    Task<TransferEvidenceBundle> GetEvidenceBundleAsync(Guid transferId, CancellationToken cancellationToken);
 }
 
 public interface IInvestigationEvidenceReader
@@ -37,6 +38,20 @@ public sealed record InvestigationReport(
     IReadOnlyList<InvestigationFinding> Findings, IReadOnlyList<string> Unknowns,
     IReadOnlyList<string> RecommendedChecks, IReadOnlyList<InvestigationEvidence> Evidence,
     int ModelTurns, int ToolCalls, bool IsReadOnly = true);
+
+public sealed record TransferEvidenceObservation(
+    string Tool,
+    DateTimeOffset ObservedAt,
+    JsonElement Facts);
+
+public sealed record TransferEvidenceBundle(
+    Guid TransferId,
+    DateTimeOffset GeneratedAt,
+    IReadOnlyList<TransferEvidenceObservation> Observations,
+    string DeterministicSummary,
+    IReadOnlyList<string> RecommendedOperatorChecks,
+    IReadOnlyList<string> InvariantsEnforced,
+    bool IsReadOnly = true);
 
 public sealed class InvestigationUnavailableException(string code) : Exception(code);
 public sealed class InvestigationProtocolException() : Exception("Invalid investigation model response.");

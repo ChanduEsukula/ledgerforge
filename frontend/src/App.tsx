@@ -16,6 +16,7 @@ import {
   type MonthlySpendingSummary,
   type PaymentRiskAssessment,
   type Transaction,
+  type TransferEvidenceBundle,
 } from "./services/bankingApi"
 import {
   PaymentRiskView,
@@ -2328,7 +2329,9 @@ function AdminInvestigationPanel() {
     "The transfer succeeded but its notification is missing. Investigate and recommend the next checks.",
   )
   const [busy, setBusy] = useState(false)
+  const [inspectingEvidence, setInspectingEvidence] = useState(false)
   const [panelError, setPanelError] = useState("")
+  const [evidenceBundle, setEvidenceBundle] = useState<TransferEvidenceBundle | null>(null)
   const [report, setReport] = useState<{
     investigationId: string
     transferId: string
@@ -2341,6 +2344,23 @@ function AdminInvestigationPanel() {
     recommendedChecks: string[]
     evidence: { id: string; tool: string; observedAt: string }[]
   } | null>(null)
+
+  async function inspectDeterministicEvidence() {
+    setPanelError("")
+    if (!adminToken.trim() || !transferId.trim()) {
+      setPanelError("Provide an Admin JWT bearer token and a transfer UUID.")
+      return
+    }
+    setInspectingEvidence(true)
+    try {
+      const bundle = await bankingApi.getTransferEvidence(transferId.trim(), adminToken.trim())
+      setEvidenceBundle(bundle)
+    } catch (caught) {
+      setPanelError(caught instanceof Error ? caught.message : "Could not fetch transfer evidence.")
+    } finally {
+      setInspectingEvidence(false)
+    }
+  }
 
   async function runInvestigation(event: FormEvent) {
     event.preventDefault()
@@ -2385,10 +2405,10 @@ function AdminInvestigationPanel() {
     <section className="section architecture-content" aria-label="Admin transfer reliability investigation">
       <div className="section-heading">
         <span className="kicker">ADMIN-ONLY RELIABILITY TOOLING</span>
-        <h2>Read-Only Transfer Investigation Agent</h2>
+        <h2>Read-Only Transfer Investigation &amp; Evidence Baseline</h2>
         <p>
-          Requires an authenticated <code>Admin</code> JWT and server-side{" "}
-          <code>Investigations:Enabled=true</code>. Demo session tokens are rejected.
+          Requires an authenticated <code>Admin</code> JWT. Demo session tokens are rejected.
+          Deterministic evidence retrieval operates with zero LLM dependency; optional agentic narrative requires server-side <code>Investigations:Enabled=true</code>.
         </p>
       </div>
       <form className="form-card" onSubmit={(e) => void runInvestigation(e)}>
@@ -2419,16 +2439,68 @@ function AdminInvestigationPanel() {
             onChange={(e) => setQuestion(e.target.value)}
           />
         </Field>
-        <Button disabled={busy} type="submit">
-          {busy ? "Investigating…" : "Run Read-Only Investigation"}
-        </Button>
+        <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
+          <Button disabled={busy || inspectingEvidence} type="submit">
+            {busy ? "Investigating…" : "Run Read-Only Investigation"}
+          </Button>
+          <button
+            className="button button--secondary"
+            disabled={busy || inspectingEvidence}
+            onClick={() => void inspectDeterministicEvidence()}
+            type="button"
+          >
+            {inspectingEvidence ? "Inspecting evidence…" : "Inspect Deterministic Evidence"}
+          </button>
+        </div>
         {panelError && (
           <p className="field-note" role="status">
             {panelError}
           </p>
         )}
+
+        {evidenceBundle && (
+          <div className="empty-state" style={{ textAlign: "left", marginTop: "1rem" }}>
+            <span className="kicker">DETERMINISTIC RELIABILITY EVIDENCE (ZERO-LLM BASELINE)</span>
+            <h3>Transfer: <code>{evidenceBundle.transferId}</code> · Generated: {new Date(evidenceBundle.generatedAt).toLocaleTimeString("en-US")}</h3>
+            <p style={{ marginTop: "0.5rem", marginBottom: "0.5rem" }}>{evidenceBundle.deterministicSummary}</p>
+            <div style={{ marginTop: "0.5rem", marginBottom: "0.5rem" }}>
+              <small><b>Recommended operator checks:</b></small>
+              <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", marginTop: "0.25rem" }}>
+                {evidenceBundle.recommendedOperatorChecks.map(check => (
+                  <code key={check} style={{ padding: "0.2rem 0.4rem", borderRadius: "4px", background: "var(--bg-subtle, #f0f0f0)" }}>
+                    {check}
+                  </code>
+                ))}
+              </div>
+            </div>
+            <div style={{ marginTop: "0.5rem", marginBottom: "0.75rem" }}>
+              <small><b>Enforced Invariants:</b></small>
+              <ul style={{ margin: "0.25rem 0 0 1.25rem", padding: 0 }}>
+                {evidenceBundle.invariantsEnforced.map((inv, idx) => (
+                  <li key={idx}><small>{inv}</small></li>
+                ))}
+              </ul>
+            </div>
+            <small><b>Authoritative Tool Observations ({evidenceBundle.observations.length}):</b></small>
+            <div style={{ display: "grid", gap: "0.5rem", marginTop: "0.35rem" }}>
+              {evidenceBundle.observations.map(obs => (
+                <div key={obs.tool} style={{ padding: "0.5rem", borderRadius: "4px", border: "1px solid var(--border-color, #e0e0e0)", fontSize: "0.85rem" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.25rem" }}>
+                    <strong><code>{obs.tool}</code></strong>
+                    <small>{new Date(obs.observedAt).toLocaleTimeString("en-US")}</small>
+                  </div>
+                  <pre style={{ margin: 0, padding: "0.35rem", overflowX: "auto", fontSize: "0.75rem", background: "var(--bg-card, #fafafa)" }}>
+                    {JSON.stringify(obs.facts, null, 2)}
+                  </pre>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {report && (
           <div className="empty-state" style={{ textAlign: "left", marginTop: "1rem" }}>
+            <span className="kicker">BOUNDED AGENTIC INVESTIGATION REPORT</span>
             <h3>
               Status: {report.status} · Read-only: {String(report.isReadOnly)} · Turns:{" "}
               {report.modelTurns} · Tool calls: {report.toolCalls}

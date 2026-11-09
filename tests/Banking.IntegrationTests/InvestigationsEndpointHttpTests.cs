@@ -79,6 +79,53 @@ public sealed class InvestigationsEndpointHttpTests
     }
 
     [Fact]
+    public async Task Evidence_endpoint_enforces_admin_only_authorization_and_succeeds_even_when_model_is_disabled()
+    {
+        var transferId = Guid.NewGuid();
+        var demoUserId = Guid.NewGuid();
+        await using var app = await CreateTestAppAsync(
+            validTransferId: transferId,
+            demoSessionUserId: demoUserId,
+            investigationOptions: new InvestigationOptions { Enabled = false });
+        using var client = app.GetTestClient();
+
+        // 1. Anonymous -> 401
+        using var anonymousResp = await client.GetAsync($"/api/v1/investigations/transfers/{transferId}/evidence");
+        anonymousResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // 2. Customer role -> 403
+        using var customerReq = CreateAuthorizedRequest(
+            HttpMethod.Get,
+            $"/api/v1/investigations/transfers/{transferId}/evidence",
+            CreateJwt(Guid.NewGuid(), "Customer"));
+        using var customerResp = await client.SendAsync(customerReq);
+        customerResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 3. Demo session -> 403
+        using var demoReq = CreateAuthorizedRequest(
+            HttpMethod.Get,
+            $"/api/v1/investigations/transfers/{transferId}/evidence",
+            CreateJwt(demoUserId, "Customer", isDemoSession: true));
+        using var demoResp = await client.SendAsync(demoReq);
+        demoResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 4. Admin role -> 200 OK with TransferEvidenceBundle even when model is disabled!
+        using var adminReq = CreateAuthorizedRequest(
+            HttpMethod.Get,
+            $"/api/v1/investigations/transfers/{transferId}/evidence",
+            CreateJwt(Guid.NewGuid(), "Admin"));
+        using var adminResp = await client.SendAsync(adminReq);
+        adminResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var bundle = await adminResp.Content.ReadFromJsonAsync<TransferEvidenceBundle>(Json);
+        bundle.Should().NotBeNull();
+        bundle!.TransferId.Should().Be(transferId);
+        bundle.Observations.Should().HaveCount(5);
+        bundle.DeterministicSummary.Should().NotBeEmpty();
+        bundle.InvariantsEnforced.Should().HaveCount(5);
+    }
+
+    [Fact]
     public async Task Endpoint_returns_503_when_disabled_by_default_or_unconfigured()
     {
         var transferId = Guid.NewGuid();
@@ -374,12 +421,13 @@ public sealed class InvestigationsEndpointHttpTests
         HttpMethod method,
         string path,
         string jwt,
-        object body)
+        object? body = null)
     {
-        var request = new HttpRequestMessage(method, path)
+        var request = new HttpRequestMessage(method, path);
+        if (body is not null)
         {
-            Content = JsonContent.Create(body, options: Json)
-        };
+            request.Content = JsonContent.Create(body, options: Json);
+        }
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
         return request;
     }
@@ -437,6 +485,11 @@ public sealed class InvestigationsEndpointHttpTests
                     records = new[] { new { id = Guid.NewGuid(), operationType = "Transfer", statusCode = 201 } },
                     truncated = false,
                     meaning = "Saved outcomes linked to this transfer. Keys, hashes and response payloads are withheld."
+                },
+                InvestigationTools.RiskAssessment => new
+                {
+                    found = false,
+                    meaning = "No advisory CardSim fraud-risk assessment record exists for this transfer."
                 },
                 _ => throw new InvestigationProtocolException()
             };

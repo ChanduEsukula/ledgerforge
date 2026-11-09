@@ -36,11 +36,26 @@ MONEY_ASSISTANT_ENABLED="${MONEY_ASSISTANT_ENABLED:-false}"
 MONEY_ASSISTANT_ENDPOINT="${MONEY_ASSISTANT_ENDPOINT:-https://api.openai.com/v1}"
 MONEY_ASSISTANT_MODEL="${MONEY_ASSISTANT_MODEL:-gpt-4o-mini}"
 
+sanitize_cmd() {
+  local cmd="$*"
+  # Mask passwords, connection strings, and secret values in output logs
+  cmd="$(printf '%s' "$cmd" | sed -E \
+    -e 's/(--admin-password)[= ][^ ]+/\1 [REDACTED]/g' \
+    -e 's/(pg-conn=)[^ "]+/\1[REDACTED]/g' \
+    -e 's/(jwt-key=)[^ "]+/\1[REDACTED]/g' \
+    -e 's/(rmq-pass=)[^ "]+/\1[REDACTED]/g' \
+    -e 's/(openai-key=)[^ "]+/\1[REDACTED]/g' \
+    -e 's/(Password=)[^;]+;/\1[REDACTED];/g')"
+  printf '%s' "$cmd"
+}
+
 run_cmd() {
+  local sanitized
+  sanitized="$(sanitize_cmd "$@")"
   if [[ "$MODE" == "--dry-run" ]]; then
-    printf '[DRY-RUN] %s\n' "$*"
+    printf '[DRY-RUN] %s\n' "$sanitized"
   else
-    printf '[EXEC] %s\n' "$*"
+    printf '[EXEC] %s\n' "$sanitized"
     "$@"
   fi
 }
@@ -115,6 +130,11 @@ case "$MODE" in
 
     if [[ "$USE_INTERNAL_RABBITMQ" == "true" ]]; then
       echo "--- Step 5: Deploy Internal RabbitMQ Container App (TCP 5672, No External Exposure) ---"
+      echo "NOTE on Broker Persistence:"
+      echo "  - Internal RabbitMQ runs as an ephemeral container (rabbitmq:3-alpine) to eliminate broker hosting costs."
+      echo "  - Unconsumed messages in RabbitMQ memory would not survive container restart without persistent volumes."
+      echo "  - LedgerForge's transactional outbox guarantees that payment events remain durably persisted in PostgreSQL"
+      echo "    until published and acknowledged. For high-availability production, swap with managed AMQPS (CloudAMQP)."
       run_cmd az containerapp create \
         --resource-group "$AZURE_RESOURCE_GROUP" \
         --name "$RABBITMQ_APP_NAME" \
@@ -152,6 +172,34 @@ case "$MODE" in
     run_cmd az containerapp job start \
       --resource-group "$AZURE_RESOURCE_GROUP" \
       --name "$MIGRATE_JOB_NAME"
+
+    echo "Awaiting migration job terminal status (Succeeded)..."
+    if [[ "$MODE" == "--dry-run" ]]; then
+      printf '[DRY-RUN] az containerapp job execution list --resource-group "%s" --name "%s" --query "[0].properties.status" (poll until "Succeeded")\n' "$AZURE_RESOURCE_GROUP" "$MIGRATE_JOB_NAME"
+    else
+      timeout_seconds=300
+      elapsed=0
+      status=""
+      while (( elapsed < timeout_seconds )); do
+        status="$(az containerapp job execution list \
+          --resource-group "$AZURE_RESOURCE_GROUP" \
+          --name "$MIGRATE_JOB_NAME" \
+          --query "[0].properties.status" -o tsv 2>/dev/null || echo "Running")"
+        if [[ "$status" == "Succeeded" ]]; then
+          echo "Database migration job succeeded."
+          break
+        elif [[ "$status" == "Failed" ]]; then
+          echo "ERROR: Migration job failed! Aborting rollout before deploying services." >&2
+          exit 1
+        fi
+        sleep 5
+        elapsed=$(( elapsed + 5 ))
+      done
+      if [[ "$status" != "Succeeded" ]]; then
+        echo "ERROR: Migration job timed out after ${timeout_seconds}s (last status: ${status}). Aborting rollout." >&2
+        exit 1
+      fi
+    fi
 
     echo "--- Step 7: Deploy Single-Origin React UI + .NET 10 API + In-Process CardSim Model ---"
     run_cmd az containerapp create \
@@ -205,26 +253,64 @@ case "$MODE" in
     ;;
 
   --stop)
+    check_prereqs
     echo "=== Stopping Compute Between Demonstrations to Minimize Azure Spend ==="
-    run_cmd az containerapp update --resource-group "$AZURE_RESOURCE_GROUP" --name "$WORKER_APP_NAME" --min-replicas 0 --max-replicas 0
-    if [[ "$USE_INTERNAL_RABBITMQ" == "true" ]]; then
-      run_cmd az containerapp update --resource-group "$AZURE_RESOURCE_GROUP" --name "$RABBITMQ_APP_NAME" --min-replicas 0 --max-replicas 0
-    fi
+    echo "NOTE ON RESIDUAL COSTS & LIFECYCLE:"
+    echo "  - Azure Database for PostgreSQL Flexible Server will automatically restart after 7 days if left stopped."
+    echo "  - Storage allocation (32 GiB managed disk) and container images continue to incur nominal storage charges."
+
+    # Scale API down to 0 replicas (HTTP consumption app scales cleanly to 0)
     run_cmd az containerapp update --resource-group "$AZURE_RESOURCE_GROUP" --name "$API_APP_NAME" --min-replicas 0
+
+    # For non-HTTP apps (worker & rabbitmq), deactivating the active revision stops all running replicas without schema errors
+    apps_to_deactivate=("$WORKER_APP_NAME")
+    if [[ "$USE_INTERNAL_RABBITMQ" == "true" ]]; then
+      apps_to_deactivate+=("$RABBITMQ_APP_NAME")
+    fi
+
+    for app in "${apps_to_deactivate[@]}"; do
+      if [[ "$MODE" == "--dry-run" ]]; then
+        printf '[DRY-RUN] az containerapp revision deactivate --resource-group "%s" --name "%s" --revision <active-revision>\n' "$AZURE_RESOURCE_GROUP" "$app"
+      else
+        active_revs="$(az containerapp revision list --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" --query "[?properties.active].name" -o tsv 2>/dev/null || true)"
+        if [[ -n "$active_revs" ]]; then
+          for rev in $active_revs; do
+            az containerapp revision deactivate --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" --revision "$rev"
+          done
+        fi
+      fi
+    done
+
     run_cmd az postgres flexible-server stop --resource-group "$AZURE_RESOURCE_GROUP" --name "$POSTGRES_SERVER_NAME"
     ;;
 
   --start)
+    check_prereqs
     echo "=== Starting Portfolio Environment Before Interview Demonstration ==="
     run_cmd az postgres flexible-server start --resource-group "$AZURE_RESOURCE_GROUP" --name "$POSTGRES_SERVER_NAME"
+
+    # Reactivate revisions for worker and rabbitmq
+    apps_to_activate=("$WORKER_APP_NAME")
     if [[ "$USE_INTERNAL_RABBITMQ" == "true" ]]; then
-      run_cmd az containerapp update --resource-group "$AZURE_RESOURCE_GROUP" --name "$RABBITMQ_APP_NAME" --min-replicas 1 --max-replicas 1
+      apps_to_activate+=("$RABBITMQ_APP_NAME")
     fi
+
+    for app in "${apps_to_activate[@]}"; do
+      if [[ "$MODE" == "--dry-run" ]]; then
+        printf '[DRY-RUN] az containerapp revision activate --resource-group "%s" --name "%s" --revision <latest-revision>\n' "$AZURE_RESOURCE_GROUP" "$app"
+      else
+        latest_rev="$(az containerapp revision list --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" --query "[-1].name" -o tsv 2>/dev/null || true)"
+        if [[ -n "$latest_rev" ]]; then
+          az containerapp revision activate --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" --revision "$latest_rev"
+        fi
+      fi
+    done
+
     run_cmd az containerapp update --resource-group "$AZURE_RESOURCE_GROUP" --name "$API_APP_NAME" --min-replicas 1 --max-replicas 2
-    run_cmd az containerapp update --resource-group "$AZURE_RESOURCE_GROUP" --name "$WORKER_APP_NAME" --min-replicas 1 --max-replicas 1
     ;;
 
   --rollback)
+    check_prereqs
     : "${ARG2:?Pass the target revision name: bash deploy/azure/deploy-azure-demo.sh --rollback <revision-name>}"
     run_cmd az containerapp ingress traffic set \
       --resource-group "$AZURE_RESOURCE_GROUP" \
@@ -233,6 +319,7 @@ case "$MODE" in
     ;;
 
   --teardown)
+    check_prereqs
     echo "=== Deleting Resource Group (${AZURE_RESOURCE_GROUP}) and All Paid Resources ==="
     run_cmd az group delete --name "$AZURE_RESOURCE_GROUP" --yes --no-wait
     ;;

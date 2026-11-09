@@ -409,7 +409,7 @@ public sealed class PaymentRiskAssessmentService(
             new(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Transaction {operationId:D} is a committed {assessment.Amount:0.00} USD debit from your checking account with verified double-entry journal status: {(hasJournal ? "balanced journal recorded" : "statement entry recorded")}."),
+                    $"Transaction {operationId:D} is a committed {assessment.Amount:0.00} USD debit from your checking account with verified double-entry journal status: {(hasJournal ? "journal recorded" : "statement entry recorded")}."),
                 ["E1"]),
             new(
                 assessment.Status == "evaluated" && assessment.RiskScore.HasValue

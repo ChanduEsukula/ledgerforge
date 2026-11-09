@@ -379,6 +379,69 @@ public sealed class TransferInvestigatorTests
         failEx.Which.Message.Should().Be("model_provider_failed");
     }
 
+    [Fact]
+    public async Task GetEvidenceBundleAsync_returns_all_observations_and_deterministic_summary_without_model()
+    {
+        var transferId = Guid.NewGuid();
+        var reader = new FakeEvidenceReader(transferId);
+        var model = new ScriptedInvestigationModel([]);
+        var investigator = new TransferInvestigator(reader, model);
+
+        var bundle = await investigator.GetEvidenceBundleAsync(transferId, CancellationToken.None);
+
+        bundle.TransferId.Should().Be(transferId);
+        bundle.IsReadOnly.Should().BeTrue();
+        bundle.Observations.Should().HaveCount(5);
+        bundle.Observations.Select(o => o.Tool).Should().Contain(
+        [
+            InvestigationTools.Payment,
+            InvestigationTools.Delivery,
+            InvestigationTools.Journal,
+            InvestigationTools.Idempotency,
+            InvestigationTools.RiskAssessment
+        ]);
+
+        bundle.DeterministicSummary.Should().Contain("125.50 USD");
+        bundle.DeterministicSummary.Should().Contain("Outbox state is Processed");
+        bundle.DeterministicSummary.Should().Contain("Advisory risk assessment is unavailable");
+        bundle.DeterministicSummary.Should().Contain("Reconcile or retry only using the retained original request identity");
+
+        bundle.RecommendedOperatorChecks.Should().Contain("inspect_worker");
+        bundle.RecommendedOperatorChecks.Should().Contain("inspect_broker");
+
+        bundle.InvariantsEnforced.Should().HaveCount(5);
+        bundle.InvariantsEnforced.Should().Contain(i => i.Contains("At-most-once financial settlement"));
+        bundle.InvariantsEnforced.Should().Contain(i => i.Contains("Double-entry balance invariant"));
+        bundle.InvariantsEnforced.Should().Contain(i => i.Contains("Durable audit deduplication"));
+
+        // Verifies zero model turns or calls were made
+        model.SessionsCreated.Should().Be(0);
+        model.TurnsRequested.Should().Be(0);
+
+        // Verifies reader read each tool once
+        reader.ReadCounts[InvestigationTools.Payment].Should().Be(1);
+        reader.ReadCounts[InvestigationTools.Delivery].Should().Be(1);
+        reader.ReadCounts[InvestigationTools.Journal].Should().Be(1);
+        reader.ReadCounts[InvestigationTools.Idempotency].Should().Be(1);
+        reader.ReadCounts[InvestigationTools.RiskAssessment].Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetEvidenceBundleAsync_rejects_unknown_or_empty_transfer_id()
+    {
+        var existingId = Guid.NewGuid();
+        var unknownId = Guid.NewGuid();
+        var reader = new FakeEvidenceReader(existingId);
+        var model = new ScriptedInvestigationModel([]);
+        var investigator = new TransferInvestigator(reader, model);
+
+        var actEmpty = () => investigator.GetEvidenceBundleAsync(Guid.Empty, CancellationToken.None);
+        await actEmpty.Should().ThrowAsync<ArgumentException>();
+
+        var actUnknown = () => investigator.GetEvidenceBundleAsync(unknownId, CancellationToken.None);
+        await actUnknown.Should().ThrowAsync<NotFoundException>();
+    }
+
     internal sealed class FakeEvidenceReader(Guid validTransferId) : IInvestigationEvidenceReader
     {
         public Dictionary<string, int> ReadCounts { get; } = new(StringComparer.Ordinal)
@@ -386,7 +449,8 @@ public sealed class TransferInvestigatorTests
             [InvestigationTools.Payment] = 0,
             [InvestigationTools.Delivery] = 0,
             [InvestigationTools.Journal] = 0,
-            [InvestigationTools.Idempotency] = 0
+            [InvestigationTools.Idempotency] = 0,
+            [InvestigationTools.RiskAssessment] = 0
         };
 
         public int EnsureExistsCalls { get; private set; }
@@ -435,6 +499,11 @@ public sealed class TransferInvestigatorTests
                 InvestigationTools.Idempotency => JsonSerializer.SerializeToElement(new
                 {
                     records = new[] { new { operationType = "Transfer", statusCode = 201 } }
+                }, Json),
+                InvestigationTools.RiskAssessment => JsonSerializer.SerializeToElement(new
+                {
+                    found = false,
+                    meaning = "No advisory CardSim fraud-risk assessment record exists for this transfer."
                 }, Json),
                 _ => throw new InvestigationProtocolException()
             };
