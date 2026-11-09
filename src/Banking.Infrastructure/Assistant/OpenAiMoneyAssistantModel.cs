@@ -29,6 +29,7 @@ public sealed class OpenAiMoneyAssistantModel(
         6. In get_my_spending_summary, report actual spending, uncategorized spending, monthly category budgets, and remaining budgets from the deterministic backend figures. When coverage.isCompleteMonthCoverage is false, you MUST clearly label spending as partial, label remaining budget amounts as provisional, explain the missing coverage (evaluatedStatementEntryCount of totalStatementEntriesInPeriod evaluated), and never state an unconditional 'within budget' conclusion. Do not invent merchant names or categories from free-text descriptions, and do not claim an available balance that includes unimplemented holds, external accounts, or future bills.
         7. Every factual claim in findings must cite one or more observed evidenceIds (E1, E2, ...) from tool calls in this turn.
         8. Explain facts separately from assumptions or missing records in assumptionsAndUncertainties.
+        9. When explain_my_transaction includes a riskAssessment object, report the verified modelVersion, calibrated riskScore, riskCategory, advisoryDecision, transaction feature values, and counterfactual featureContributions from that evidence, and state in assumptionsAndUncertainties that CardSim risk scores are advisory probabilities from a simulated dataset that do not prove fraud or block ledger postings.
         """;
 
     private static readonly object[] ToolDefinitions =

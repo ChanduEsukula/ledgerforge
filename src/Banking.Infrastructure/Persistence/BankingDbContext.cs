@@ -9,6 +9,7 @@ using Banking.Infrastructure.PaySim;
 using Banking.Infrastructure.Persistence.EventStore;
 using Banking.Infrastructure.Pix;
 using Banking.Infrastructure.Planning;
+using Banking.Infrastructure.Risk;
 using Banking.Infrastructure.Statements;
 using Banking.Infrastructure.Transfers;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +57,8 @@ public sealed class BankingDbContext(DbContextOptions<BankingDbContext> options)
     public DbSet<TransactionCategoryAssignmentRecord> TransactionCategoryAssignments => Set<TransactionCategoryAssignmentRecord>();
 
     public DbSet<MonthlyCategoryBudgetRecord> MonthlyCategoryBudgets => Set<MonthlyCategoryBudgetRecord>();
+
+    public DbSet<PaymentRiskAssessmentRecord> PaymentRiskAssessments => Set<PaymentRiskAssessmentRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

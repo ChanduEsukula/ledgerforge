@@ -12,6 +12,7 @@ using Banking.Application.Observability;
 using Banking.Application.PaySim;
 using Banking.Application.Pix;
 using Banking.Application.Planning;
+using Banking.Application.Risk;
 using Banking.Application.Statements;
 using Banking.Application.Transfers;
 using Banking.Infrastructure.Accounts;
@@ -29,6 +30,7 @@ using Banking.Infrastructure.Persistence;
 using Banking.Infrastructure.Persistence.EventStore;
 using Banking.Infrastructure.Pix;
 using Banking.Infrastructure.Planning;
+using Banking.Infrastructure.Risk;
 using Banking.Infrastructure.Statements;
 using Banking.Infrastructure.Transfers;
 using Microsoft.EntityFrameworkCore;
@@ -171,6 +173,8 @@ public static class DependencyInjection
         services.AddScoped<ICustomerMoneyEvidenceReader, CustomerMoneyEvidenceReader>();
         services.AddScoped<IMoneyAssistantModel, OpenAiMoneyAssistantModel>();
         services.AddScoped<ICustomerMoneyAssistant, CustomerMoneyAssistant>();
+        services.AddSingleton<ICardSimModelEvaluator, CardSimJsonModelEvaluator>();
+        services.AddScoped<IPaymentRiskAssessmentService, PaymentRiskAssessmentService>();
 
         services.AddScoped<IOutboxWriter, OutboxWriter>();
 

@@ -35,7 +35,9 @@ public sealed class DemoSessionFilter(
             return;
         }
 
-        var isDemoScenario = (action.ControllerName, action.ActionName) is ("Planning", "LoadDemoScenario");
+        var isDemoScenario = (action.ControllerName, action.ActionName) is
+            ("Planning", "LoadDemoScenario")
+            or ("Risk", "SimulateCardTransaction");
         var user = context.HttpContext.User;
         var authenticated = user.Identity?.IsAuthenticated == true;
         var subject = user.FindFirst(JwtRegisteredClaimNames.Sub)?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -77,7 +79,11 @@ public sealed class DemoSessionFilter(
             or ("Assistant", "SendMessage")
             or ("Planning", "GetSpendingSummary")
             or ("Planning", "UpsertBudget")
-            or ("Planning", "AssignTransactionCategory");
+            or ("Planning", "AssignTransactionCategory")
+            or ("Risk", "EvaluateFeatures")
+            or ("Risk", "GetMyAssessments")
+            or ("Risk", "GetAssessmentByOperationId")
+            or ("Risk", "ExplainAssessment");
         if (!consumesWriteBudget && !allowedRead)
         {
             Reject(context, 403, "Endpoint unavailable to demo sessions");

@@ -28,6 +28,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Banking.IntegrationTests" />
     <InternalsVisibleTo Include="Banking.UnitTests" />
+    <EmbeddedResource Include="Risk\Models\cardsim_hgb_baseline_sigmoid_v1.json" />
   </ItemGroup>
 
 </Project>

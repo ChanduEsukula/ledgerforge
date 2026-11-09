@@ -390,4 +390,103 @@ test('spending & budgets view: incomplete monthly coverage labels spending as pa
   await expect(page.getByLabel('Category budgets and actual spending')).not.toContainText('Within budget')
 })
 
+test('payment risk AI view: evaluates low, medium, and high CardSim transactions, matches API scores, and generates cited evidence explanations', async ({ page }, testInfo) => {
+  await launch(page)
+  await page.getByRole('button', { name: 'Payment Risk AI', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Simulated Card Transaction & Advisory Fraud-Risk AI' })).toBeVisible()
+
+  const submitBtn = page.getByRole('button', { name: 'Submit simulated card transaction', exact: true })
+  const assessmentCard = page.getByLabel('Selected payment risk assessment')
+
+  // 1. Low Risk preset (28.50 USD)
+  await page.getByRole('button', { name: 'Routine Local POS (Low Risk)', exact: true }).click()
+  const lowRespPromise = page.waitForResponse(resp =>
+    resp.url().endsWith('/api/v1/risk/simulated-card-transactions') && resp.request().method() === 'POST')
+  await submitBtn.click()
+  const lowBody = await (await lowRespPromise).json() as {
+    transfer: { transferId: string; amount: number }
+    riskAssessment: { operationId: string; modelVersion: string; riskScore: number; riskCategory: string; advisoryDecision: string }
+  }
+  expect(lowBody.riskAssessment.riskCategory).toBe('Low')
+  expect(lowBody.riskAssessment.advisoryDecision).toBe('StandardMonitoring')
+  expect(lowBody.riskAssessment.modelVersion).toBe('cardsim-hgb-baseline-sigmoid-v1')
+  await expect(assessmentCard).toContainText('Low Risk · StandardMonitoring')
+  await expect(assessmentCard).toContainText(lowBody.riskAssessment.operationId)
+  await expect(assessmentCard).toContainText(`${(lowBody.riskAssessment.riskScore * 100).toFixed(2)}% (${lowBody.riskAssessment.riskScore.toFixed(4)})`)
+
+  // 2. Medium Risk preset (31.95 USD)
+  await page.getByRole('button', { name: 'Late-Night Remote Debit (Medium Risk)', exact: true }).click()
+  const medRespPromise = page.waitForResponse(resp =>
+    resp.url().endsWith('/api/v1/risk/simulated-card-transactions') && resp.request().method() === 'POST')
+  await submitBtn.click()
+  const medBody = await (await medRespPromise).json() as typeof lowBody
+  expect(medBody.riskAssessment.riskCategory).toBe('Medium')
+  expect(medBody.riskAssessment.advisoryDecision).toBe('ElevatedMonitoring')
+  await expect(assessmentCard).toContainText('Medium Risk · ElevatedMonitoring')
+  await expect(assessmentCard).toContainText(medBody.riskAssessment.operationId)
+  await expect(assessmentCard).toContainText(`${(medBody.riskAssessment.riskScore * 100).toFixed(2)}% (${medBody.riskAssessment.riskScore.toFixed(4)})`)
+
+  // 3. High Risk preset (240.00 USD)
+  await page.getByRole('button', { name: 'High-Amount Nocturnal CNP (High Risk)', exact: true }).click()
+  const highRespPromise = page.waitForResponse(resp =>
+    resp.url().endsWith('/api/v1/risk/simulated-card-transactions') && resp.request().method() === 'POST')
+  await submitBtn.click()
+  const highBody = await (await highRespPromise).json() as typeof lowBody
+  expect(highBody.riskAssessment.riskCategory).toBe('High')
+  expect(highBody.riskAssessment.advisoryDecision).toBe('ReviewRecommended')
+  await expect(assessmentCard).toContainText('High Risk · ReviewRecommended')
+  await expect(assessmentCard).toContainText(highBody.riskAssessment.operationId)
+  await expect(assessmentCard).toContainText(`${(highBody.riskAssessment.riskScore * 100).toFixed(2)}% (${highBody.riskAssessment.riskScore.toFixed(4)})`)
+  await expect(page.getByLabel('Counterfactual feature contributions').locator('tbody tr')).toHaveCount(5)
+  await expect(page.getByLabel('Session payment risk assessments').locator('tbody tr')).toHaveCount(3)
+
+  // 4. Ask AI why this transaction was assessed and verify grounded evidence cards & no invented claims
+  await page.getByRole('button', { name: 'Ask AI why this transaction was assessed', exact: true }).click()
+  const explanationCard = page.getByLabel('AI risk explanation')
+  await expect(explanationCard).toBeVisible()
+  await expect(explanationCard).toContainText(highBody.riskAssessment.operationId)
+  await expect(explanationCard).toContainText('cardsim-hgb-baseline-sigmoid-v1')
+  await expect(explanationCard).toContainText('High')
+  await expect(explanationCard).toContainText('ReviewRecommended')
+  await expect(explanationCard).toContainText('explain_my_transaction')
+  await expect(explanationCard).toContainText('do not prove fraud')
+
+  await page.screenshot({ path: testInfo.outputPath('payment-risk-ai-demo.png'), fullPage: true })
+})
+
+test('payment risk AI view: lost-response retry reuses the same Idempotency-Key and debits checking only once', async ({ page }) => {
+  await launch(page)
+  const keys: (string | undefined)[] = []
+  let attempts = 0
+  await page.route('**/api/v1/risk/simulated-card-transactions', async route => {
+    attempts++
+    keys.push(route.request().headers()['idempotency-key'])
+    if (attempts === 1) {
+      await route.fetch()
+      await route.abort('failed')
+      return
+    }
+    await route.continue()
+  })
+
+  await page.getByRole('button', { name: 'Payment Risk AI', exact: true }).click()
+  const submitBtn = page.getByRole('button', { name: 'Submit simulated card transaction', exact: true })
+
+  // Attempt 1 commits on the server, but the response is lost in transit.
+  await submitBtn.click()
+  await expect(page.getByRole('alert')).toContainText('retry the same action to reuse its idempotency key')
+
+  // Attempt 2 retries with the exact same Idempotency-Key and returns the cached assessment + transfer.
+  await submitBtn.click()
+  await expect(page.getByLabel('Selected payment risk assessment')).toContainText('High Risk · ReviewRecommended')
+  expect(keys).toHaveLength(2)
+  expect(keys[0]).toBeTruthy()
+  expect(keys[1]).toBe(keys[0])
+
+  // Verify Demo Checking was debited only once (1,000 - 240 = 760)
+  await page.getByRole('button', { name: 'Overview', exact: true }).click()
+  await expect(checking(page)).toContainText('760')
+})
+
+
 

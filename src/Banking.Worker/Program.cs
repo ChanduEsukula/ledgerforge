@@ -33,13 +33,23 @@ builder.Services.AddMassTransit(bus =>
                 ? configuredPort
                 : (ushort)5672;
 
+        var virtualHost = !string.IsNullOrWhiteSpace(rabbitMq["VirtualHost"])
+            ? rabbitMq["VirtualHost"]!
+            : "/";
+
+        var useSsl = bool.TryParse(rabbitMq["UseSsl"], out var configuredSsl) && configuredSsl;
+
         configurator.ReceiveEndpoint(TransferAuditConsumer.QueueName, endpoint =>
             TransferAuditConsumer.Configure(endpoint, context));
 
-        configurator.Host(host, port, "/", credentials =>
+        configurator.Host(host, port, virtualHost, credentials =>
         {
             credentials.Username(rabbitMq["Username"] ?? "guest");
             credentials.Password(rabbitMq["Password"] ?? "guest");
+            if (useSsl)
+            {
+                credentials.UseSsl(ssl => ssl.Protocol = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13);
+            }
         });
     });
 });

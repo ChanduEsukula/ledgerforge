@@ -45,15 +45,64 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Docker compose build
+      - name: Docker compose build and single-origin smoke verification
         env:
           JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
+          POSTGRES_PASSWORD: ci-postgres-password
+          RABBITMQ_PASSWORD: ci-rabbitmq-password
         run: |
+          set -Eeuo pipefail
           if [ -z "$JWT_SIGNING_KEY" ]; then
             JWT_SIGNING_KEY="$(openssl rand -base64 32)"
             export JWT_SIGNING_KEY
           fi
-          docker compose build
+          cleanup() {
+            docker compose -f docker-compose.yml -f frontend/compose.demo.yml down -v || true
+          }
+          trap cleanup EXIT
+
+          docker compose -f docker-compose.yml -f frontend/compose.demo.yml build
+          docker compose -f docker-compose.yml -f frontend/compose.demo.yml up -d postgres rabbitmq
+          docker compose -f docker-compose.yml -f frontend/compose.demo.yml run --rm -e Database__ApplyMigrationsOnStartup=false api --migrate-only
+          APPLY_MIGRATIONS_ON_STARTUP=false docker compose -f docker-compose.yml -f frontend/compose.demo.yml up -d api worker
+
+          python3 - <<'PY'
+          import json, urllib.request, uuid
+
+          base = "http://127.0.0.1:5000"
+          root_html = urllib.request.urlopen(f"{base}/").read().decode("utf-8")
+          assert 'id="root"' in root_html
+          assert urllib.request.urlopen(f"{base}/health/live").status == 200
+          assert urllib.request.urlopen(f"{base}/health/ready").status == 200
+
+          req = urllib.request.Request(f"{base}/api/v1/demo/sessions", data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+          session = json.loads(urllib.request.urlopen(req).read().decode("utf-8"))
+          headers = {"Authorization": f"Bearer {session['accessToken']}", "Content-Type": "application/json"}
+
+          payload = {"amount": 240.00, "creditCard": 1, "remote": 1, "hour": 2, "distance": 45.0, "merchantDescriptor": "CI Smoke Test"}
+          sim_req = urllib.request.Request(
+              f"{base}/api/v1/risk/simulated-card-transactions",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={**headers, "Idempotency-Key": str(uuid.uuid4())},
+              method="POST",
+          )
+          sim = json.loads(urllib.request.urlopen(sim_req).read().decode("utf-8"))
+          assert sim["riskAssessment"]["operationId"] == sim["transfer"]["transferId"]
+          assert sim["riskAssessment"]["modelVersion"] == "cardsim-hgb-baseline-sigmoid-v1"
+          assert sim["riskAssessment"]["riskCategory"] == "High"
+
+          op_id = sim["riskAssessment"]["operationId"]
+          exp_req = urllib.request.Request(
+              f"{base}/api/v1/risk/assessments/{op_id}/explain",
+              data=json.dumps({"question": "Explain risk score"}).encode("utf-8"),
+              headers=headers,
+              method="POST",
+          )
+          exp = json.loads(urllib.request.urlopen(exp_req).read().decode("utf-8"))
+          assert exp["status"] == "completed"
+          assert any(c["kind"] == "risk_assessment" for c in exp["evidenceCards"])
+          print("PASS: Single-origin Docker container, --migrate-only, CardSim inference, and AI explanation verified.")
+          PY
 
   ml-verify:
     runs-on: ubuntu-24.04

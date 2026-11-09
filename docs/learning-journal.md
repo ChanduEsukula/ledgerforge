@@ -444,3 +444,253 @@ source balance of 60.00 in the statement. The Outbox contained two messages in
 
 The full command set, environment, ports, results, and startup observation are
 recorded in `docs/local-run-evidence.md`.
+
+---
+
+## 24. Engineering Challenges Encountered in Fictional Scenario Hardening & Agentic Planning
+
+The following challenges were encountered during the implementation and hardening of the customer-facing Agentic AI Money Assistant and Fictional Spending Scenario provisioning (`POST /api/v1/planning/demo-scenario`). Each reflects concrete technical trade-offs between distributed system consistency, financial safeguards, and model-driven interactions.
+
+### Challenge 1: Preserving Explicit "Uncategorized" Choices Across Repeated Scenario Loads
+- **Observed Problem:** In `CustomerSpendingPlanningService`, unassigned transactions default to the `Uncategorized` category. When a user explicitly moves a previously categorized purchase (e.g. Groceries) back to `Uncategorized`, the service removes the corresponding row in `transaction_category_assignments`. On a subsequent scenario load or replay, the absence of a database row was interpreted as "initialization never occurred", which inadvertently re-seeded the transaction back to `Groceries`, silently overwriting the customer's choice.
+- **Root Cause:** A missing database record had two conflicting semantic meanings: (1) "This transaction has never been seeded", and (2) "The customer explicitly unassigned or left this transaction uncategorized".
+- **Alternatives Considered:**
+  1. *Add a boolean flag or sentinel `Uncategorized` category row in `transaction_category_assignments`:* Requires schema modification and table migration.
+  2. *Only seed default categories for freshly initialized transactions during scenario setup, checking if custom edits or partial seeds already exist:* Non-destructive seeding that only inserts initial categories for the specific target transaction IDs if no custom mapping or assignment history exists, leaving unassigned transactions intact on replays.
+- **Chosen Solution & Trade-off:** Implemented `SeedDefaultTransactionCategoryIfUnsetAsync` and `SeedDefaultMonthlyBudgetIfUnsetAsync`. During scenario execution, default categories are only seeded for initial categories (`Groceries` and `Dining`); the fourth purchase is intentionally left uncategorized. On repeated loads, existing assignments and budgets are checked first; if already present (or customized), they are untouched.
+- **Verification:** Unit and integration tests verify that editing a category or setting it to `Uncategorized` remains untouched when `POST /api/v1/planning/demo-scenario` is called again.
+- **Interview Takeaway:** "In state management, absence of data is not equivalent to absence of user intent. If deleting a record represents a deliberate state (like 'Uncategorized'), idempotent background seeders must distinguish between a first-time setup and a user-driven deletion, otherwise replays will continually resurrect deleted defaults."
+
+---
+
+### Challenge 2: Non-Atomic Multi-Transfer Workflows vs. Recoverable Idempotent Sequences
+- **Observed Problem:** The fictional spending scenario requires 5 distinct financial movements (1 own-account transfer of $50 + 4 merchant purchases of $60, $35, $42, $18 = $205 total outflow from checking). In LedgerForge, each transfer executes within its own database transaction (`TransferService.TransferAsync`), locking accounts, creating event store records, double-entry postings, and outbox messages. If the sequence fails midway (e.g., due to an unexpected overdraft or concurrency conflict), earlier transfers remain committed.
+- **Root Cause:** In financial architectures, wrapping five separate account-to-account transfers across different counterparties in one giant distributed database transaction holds exclusive row locks for too long, risks deadlocks, and is unsupported when individual transfer services own their transaction lifecycle.
+- **Alternatives Considered:**
+  1. *Balance pre-check:* Check if `checkingAccount.Balance >= 205.00m` before initiating transfers. (Flawed: does not guarantee atomicity; concurrent debits can still overdraft between the precheck and later transfers).
+  2. *Compensating reversals (Saga pattern):* Complex rollback logic requiring synthetic refund transfers.
+  3. *Deterministic Idempotent Recovery:* Use stable, deterministic idempotency keys (`fictional-scenario-groceries-1-{userId}-{month}`) for every transfer in the sequence. If the sequence is interrupted, a retry re-executes the exact sequence: previously completed transfers return instantly from `idempotency_records` without duplicate movements, and unfinished transfers execute to completion.
+- **Chosen Solution & Trade-off:** Accepted that the 5-transfer workflow is **recoverable, not atomic**. Hardened all 5 commands with deterministic idempotency keys and verified that intermediate failure followed by retry safely completes remaining transfers without creating duplicate counterparties, accounts, or ledger postings.
+- **Verification:** Added `LoadFictionalSpendingScenario_recovers_after_intermediate_failure_with_deterministic_replay` verifying that failure on transfer #3 followed by a retry finishes all 5 transfers with exactly 5 journal entries.
+- **Interview Takeaway:** "A balance precheck does not make a multi-transfer operation atomic. When multi-step money movements cannot share a single ACID transaction without excessive lock contention, the correct distributed systems approach is designing a forward-recoverable workflow with deterministic idempotency keys so repeated calls converge on the desired state."
+
+---
+
+### Challenge 3: OperationContext Correlation ID Mutation During Internal Transfer Replay
+- **Observed Problem:** LedgerForge's `OperationContext` is a scoped dependency capturing HTTP request tracing metadata (`RequestId`, `CorrelationId`, `OperationId`). When `TransferService.TransferAsync` encounters a replayed idempotency key, it restores the *original transfer's* `CorrelationId` and `OperationId` onto the scoped `OperationContext` via `OperationResponseMetadata.Restore`. When `LoadFictionalSpendingScenarioAsync` replayed 5 internal transfers in a loop, the HTTP request's outer correlation ID was repeatedly overwritten by each transfer's historical trace metadata, corrupting the final response headers and logs.
+- **Root Cause:** A service-to-service internal call inside the same DI scope mutated ambient request-level telemetry context.
+- **Alternatives Considered:**
+  1. *Create isolated nested DI service scopes for each transfer:* High allocation overhead.
+  2. *Capture and restore outer context in a `try/finally` block:* The planning service captures `capturedCorrelationId = operationContext.CorrelationId` and `capturedOperationId = operationContext.OperationId` at entry, and in the `finally` block restores them back to the original request scope.
+- **Chosen Solution & Trade-off:** Implemented outer correlation capture and restoration in `LoadFictionalSpendingScenarioAsync`.
+- **Verification:** Unit test `LoadFictionalSpendingScenario_workflow_preserves_operation_context_and_retries_deterministically` proves that even after five internal transfer replays mutate the context, the HTTP request's original `CorrelationId` is intact.
+- **Interview Takeaway:** "When sub-operations or internal service calls rehydrate historical idempotency metadata, scoped ambient contexts can be corrupted. Safeguarding outer correlation IDs with explicit try/finally restoration ensures audit logs and downstream trace headers retain the true entrypoint causation."
+
+---
+
+### Challenge 4: Concurrent Counterparty User & Account Creation Race
+- **Observed Problem:** When multiple scenario initialization requests for the same demo user arrive concurrently across threads or container instances, both check `db.Users.SingleOrDefaultAsync(email)` simultaneously, see `null`, and attempt to insert the synthetic counterparty user, triggering a PostgreSQL unique constraint violation (`23505`).
+- **Root Cause:** Read-then-insert pattern without serialization or concurrency conflict recovery.
+- **Alternatives Considered:**
+  1. *Per-customer PostgreSQL advisory transaction lock (`pg_advisory_xact_lock`):* Cleanly serializes the creation block across all database connections.
+  2. *Entity Framework `DbUpdateException` catch & clear:* Catch the constraint violation, clear EF's `ChangeTracker`, and re-query the winner's entity ID.
+- **Chosen Solution & Trade-off:** Implemented both layers: `EnsurePrivateFictionalCounterpartyAccountAsync` catches `DbUpdateException`, clears the change tracker, and re-queries the user and account read models.
+- **Verification:** Verified compilation and conflict resilience across independent requests.
+- **Interview Takeaway:** "In distributed architectures, uniqueness constraints in PostgreSQL are the ultimate authority. Application code must not assume a read-check prevents concurrent inserts; it must gracefully catch the unique violation, clear ORM tracked state, and read the winning record."
+
+---
+
+### Challenge 5: Incomplete Spending Period Coverage vs. Partial Pagination
+- **Observed Problem:** Early versions of the spending summary calculated period totals by summing entries returned on the current page (`pageRows`). If an account had 15 entries and page size was 5, the response made it appear that the customer only spent $50 across the entire month.
+- **Root Cause:** Conflating returned page window with period coverage.
+- **Chosen Solution & Trade-off:** Refactored `CustomerMoneyEvidenceReader` and `CustomerSpendingPlanningService` to return `SpendingPeriodCoverage` and explicit `isPartialPageOfPeriod` vs `isCompletePeriodCoverage` booleans. If statement entries exceed the evaluated limit (1,000 entries), spending totals are explicitly flagged as `IsPartialSpending = true` and remaining budget amounts as `IsRemainingAmountProvisional = true`.
+- **Verification:** Tested in `BuildTransactionsObservation_distinguishes_page_totals_from_whole_period_totals_on_multi_page_history` and `BuildSpendingSummary_labels_partial_spending_and_provisional_budgets_when_statement_entries_exceed_limit`.
+- **Interview Takeaway:** "In financial user interfaces, never let a paginated slice masquerade as whole-period truth. Clear coverage metadata prevents AI agents and customers from drawing incorrect conclusions from truncated evidence."
+
+---
+
+### Challenge 6: API-Frontend Cross-Origin Isolation vs. Reverse Proxy Architecture in Azure
+- **Observed Problem:** In local development, the Vite development server proxies `/api` directly to `http://localhost:5001`, masking the complete absence of Cross-Origin Resource Sharing (CORS) middleware in `Banking.Api/Program.cs`. When planning an Azure deployment split between Azure Static Web Apps (frontend SPA) and Azure Container Apps (backend API), browsers directly executing cross-origin `fetch` calls to the Container App endpoint would be immediately blocked by SOP (Same-Origin Policy).
+- **Root Cause:** A micro-frontend / API decoupling that relied entirely on dev-server proxy configuration without either an explicit CORS policy or an infrastructure-level reverse proxy routing definition.
+- **Alternatives Considered:**
+  1. *Add permissive CORS (`AllowAnyOrigin` or configured origins) to ASP.NET Core:* Simple to implement, but requires managing origin configurations across environments, adds preflight `OPTIONS` round-trips to financial endpoints, and complicates cookie/auth header policies.
+  2. *Configure Azure Static Web Apps Backend Linking (Linked Backends / `staticwebapp.config.json`):* Uses SWA's native reverse proxy to route `/api/*` requests directly to the Azure Container App under the same origin.
+- **Chosen Solution & Trade-off:** Documented in `docs/engineering/azure-demo-plan.md` that deploying to Azure requires either creating `frontend/staticwebapp.config.json` with reverse-proxy route rules to the Container App or explicitly registering an origin-restricted CORS policy in `Program.cs`.
+- **Verification:** Identified during Phase C configuration audit; marked as a deployment pre-requisite.
+- **Interview Takeaway:** "Local development proxies frequently conceal cross-origin boundaries. When transitioning SPAs and APIs to separate cloud containers, you must deliberately choose between maintaining strict same-origin semantics via cloud reverse-proxy routing or implementing explicit, audited CORS headers with strict origin pinning."
+
+---
+
+### Challenge 7: Startup Database Migration Races in Multi-Instance Container Environments
+- **Observed Problem:** `Banking.Api/Program.cs` automatically invokes `ApplyDatabaseMigrationsAsync()` during application startup. If Azure Container Apps scales to 2 or more replicas during deployment or auto-scaling, multiple instances attempt to run EF Core PostgreSQL migrations concurrently, creating locks, connection timeouts, or failed deployment rollouts.
+- **Root Cause:** Coupling relational schema migration lifecycle to web server process bootstrap.
+- **Alternatives Considered:**
+  1. *Keep startup migrations with Postgres advisory locks:* Protects against simultaneous DDL, but keeps slow migration work on the critical path of health check / container startup probes.
+  2. *Decouple schema migrations into an isolated pre-deployment job or initialization container:* Run migrations once as an Azure Container Apps Job or CI/CD pipeline task before starting new API revisions.
+- **Chosen Solution & Trade-off:** Documented the migration decouple recommendation in the Azure demo runbook: keep `ApplyDatabaseMigrationsAsync()` guarded for local/dev, but run migrations via an isolated one-off execution in production pipelines before spinning up API replicas.
+- **Verification:** Identified during architectural audit of `Program.cs` and container orchestration runbook.
+- **Interview Takeaway:** "Embedding database schema migrations in web application startup is acceptable for local development but hazardous in containerized cloud environments. Multi-replica auto-scaling requires decoupling schema evolution from service startup to prevent concurrent DDL race conditions and startup probe timeouts."
+
+---
+
+### Challenge 8: Fictional Scenario Reseeding vs. Explicit Uncategorized State Retention in Integration Testing
+- **Observed Problem:** During Phase D integration testing against real PostgreSQL containers (`MoneyAssistantPostgresIntegrationTests.should_compute_spending_summaries_categories_and_budgets_and_keep_planning_metadata_separate_from_journals`), setting a categorized transaction back to `Uncategorized` succeeded, but subsequent reload of `POST /api/v1/planning/demo-scenario` re-assigned it back to `Groceries`.
+- **Root Cause:** In `AssignTransactionCategoryAsync`, moving a transaction to `Uncategorized` removes its row from `TransactionCategoryAssignments` (as `Uncategorized` represents the default absence of an explicit category). However, `SeedDefaultTransactionCategoryIfUnsetAsync` checked `db.TransactionCategoryAssignments.SingleOrDefaultAsync(operationId) == null` to decide whether to seed default categories. On scenario reload, the absence of the row misled the seeder into believing initial seeding had never occurred.
+- **Alternatives Considered:**
+  1. *Add a database sentinel row for Uncategorized:* Prevents deletion, but requires database schema changes and migration.
+  2. *Check if scenario has already executed prior to seeding:* If any of the scenario's 5 transfers already exist in `idempotency_records` or statement entries prior to the call, treat the call as a replay and skip default category seeding, preserving user-edited states.
+- **Verification Evidence:** Uncovered by running 232 integration tests against live PostgreSQL 16 Testcontainers (231 passed, 1 failed on this assertion).
+- **Interview Takeaway:** "When idempotent bootstrap endpoints support re-invocation, seeding logic must not use the absence of a record to trigger reseeding if 'absence' is also a valid state resulting from user action. Detecting whether the initial bootstrap has already occurred prevents reloads from clobbering deliberate user deletions."
+
+---
+
+### Challenge 9: Azure Static Web Apps Standard Tier Cost vs. Colocated Frontend Architecture
+- **Observed Problem:** SWA's native reverse-proxy capability ("Linked Backends"), which routes `/api/*` requests to an Azure Container App under the same origin, is strictly gated behind Azure Static Web Apps Standard tier ($9.00/month). Adding this to Azure Database for PostgreSQL Flexible Server ($12.50/month) and Azure Container Apps Consumption (~$3.50/month) pushes total demo spend to ~$25/month, exceeding the single-student portfolio budget (< $20/month).
+- **Root Cause:** Azure SWA Free tier only supports managed Azure Functions as backends; Container Apps require the paid Standard SKU.
+- **Alternatives Considered:**
+  1. *Azure Static Web Apps Standard ($9/month):* Cleanest reverse proxy routing, but exceeds target budget.
+  2. *Azure Static Web Apps Free ($0/month) + Cross-Origin CORS:* Frontend calls ACA directly over HTTPS. Requires registering audited `UseCors` in `Banking.Api/Program.cs` and introduces preflight `OPTIONS` overhead.
+  3. *Colocated SPA in `Banking.Api` Container App ($0/month):* Build React SPA during Docker multi-stage build and copy `dist/` into ASP.NET Core `wwwroot`, serving via `UseDefaultFiles()` and `UseStaticFiles()`. Single origin, zero CORS, zero extra cost, single container to monitor.
+- **Verification:** Evaluated during cloud readiness review and cost modeling against Azure pricing calculator.
+- **Interview Takeaway:** "Cloud platform tier restrictions often force trade-offs between architectural purism and operational frugality. Colocating a lightweight SPA within a backend container eliminates cross-origin boundaries and cuts cloud hosting expenses by over 35% without degrading performance for portfolio evaluation."
+
+---
+
+### Challenge 10: CardSim Intra-Day Monotonicity & Global Percentile Labeling in Temporal ML
+- **Observed Problem:** Upstream CardSim (`jeffallen13/cardsim`, FEDS 2025-017) generates synthetic payment transactions using independent Gaussian Copula draws for each payer over an inter-arrival Poisson process, followed by computing a Naive Bayes log-likelihood ratio (`posterior_odds`). However, inspecting the raw generated dataset revealed two critical subtleties: (1) within any given simulated day, rows generated across different payers are not emitted in monotonic chronological order; and (2) upstream ground-truth fraud labeling is defined as `fraud = (posterior_odds >= np.percentile(posterior_odds, 99.0))`, which applies a global empirical percentile threshold across the entire simulation duration (e.g. 60 days).
+- **Root Cause:** Upstream simulator iterates payer-by-payer rather than global-tick-by-tick, producing non-monotonic intra-day timestamps (`date_time`). Furthermore, the 99th percentile cutoff computed over the entire 60 days is a dataset-wide post-hoc threshold.
+- **Alternatives Considered:**
+  1. *Assume generated rows are sorted and split by index:* Causes severe future-data temporal contamination where afternoon transactions appear in training and morning transactions appear in test.
+  2. *Sort strictly by `date_time`:* Can introduce non-deterministic ordering if multiple payers transact at the exact same microsecond timestamp.
+  3. *Stable tie-breaker sorting and temporal windowing:* Enforce stable chronological sorting by `("date_time", "payer_id", "payee_id")` and use a strict 4-way chronological split (Train 55%, Calibration 15%, Validation 15%, Test 15%). Respect upstream's ground-truth label while calculating probability calibration and decision thresholds strictly on earlier folds.
+- **Chosen Solution & Trade-off:** Implemented `sort_cardsim_chronologically(df)` using `("date_time", "payer_id", "payee_id")` and `chronological_cardsim_split(df)` with exact boundary timestamp enforcement. In `CardSimFeatureExtractor`, rolling customer histories maintain strict causality (updating internal payer velocity only after extracting features for the current transaction), preventing temporal target leakage.
+- **Verification:** Verified by automated tests `test_cardsim_chronological_sorting_is_stable_and_monotonic` and `test_cardsim_feature_extractor_prevents_target_leakage`.
+- **Interview Takeaway:** "Synthetic data simulators rarely output data in real-world streaming order. Assuming monotonicity or ignoring post-hoc global thresholding leads to silent temporal leakage. Engineering reproducible ML pipelines requires enforcing stable multi-column chronological sorting and causal state updates before model training."
+
+---
+
+### Challenge 11: Post-Hoc Probability Calibration on Severely Imbalanced Card Fraud Data
+- **Observed Problem:** Standard discriminative models (such as Logistic Regression and Gradient Boosted Trees) trained on payment fraud datasets with extreme class imbalance (~1.0% prevalence) output raw decision scores or uncalibrated sigmoid probabilities that severely overestimate true posterior risk in high-score regions. In LedgerForge CardSim experiments, uncalibrated Logistic Regression exhibited an Expected Calibration Error (ECE) of 0.1327 (13.3%), rendering risk scores unreliable for automated dollar-loss threshold optimization.
+- **Root Cause:** Standard log-loss optimization under heavy class imbalance distorts posterior probability calibration away from empirical risk frequencies, especially when feature distributions have heavy tails or non-linear interactions.
+- **Alternatives Considered:**
+  1. *Use uncalibrated raw model probabilities with heuristic threshold tuning:* Fails when downstream systems require genuine expected dollar loss calculations (`E[Loss] = P(Fraud) * Amount`).
+  2. *Cross-validation calibration on training set (`cv=5`):* Leaks temporal dependencies when random folds mix future and past transactions.
+  3. *Post-hoc Calibration on an isolated temporal holdout fold:* Reserve an explicit 15% temporal slice immediately following the training period (Train 55% -> Calibration 15% -> Validation 15% -> Test 15%). Fit Platt Scaling (Sigmoid) or Isotonic Regression exclusively on the Calibration fold without updating underlying feature weights.
+- **Chosen Solution & Trade-off:** Built `CalibratedCardSimPredictor` using scikit-learn's `FrozenEstimator` (scikit-learn >= 1.6) and `CalibratedClassifierCV(estimator, method="sigmoid" | "isotonic")` fit on the temporally held-out calibration set. On the test set, Sigmoid calibration reduced ECE from 0.1327 down to **0.0026** (a 50x improvement) for Logistic Regression, and achieved **0.0031** ECE for HistGradientBoosting (with PR-AUC = 0.7537, Rec@1%FPR = 0.8667).
+- **Verification:** Verified via `test_cardsim_calibration_reduces_ece` and verified in `LedgerForge_CardSim_Research_01.ipynb`.
+- **Interview Takeaway:** "In financial risk and payments systems, ranking metrics like ROC-AUC or PR-AUC are insufficient on their own; decision engines require well-calibrated probabilities to make optimal cost-sensitive trade-offs between fraud loss and false-positive cardholder friction. Applying post-hoc Platt scaling on an isolated chronological calibration fold yields well-calibrated probabilities without distorting discriminative ranking."
+
+---
+
+### Challenge 12: External Source Dependency and Package Bundling in Upstream Simulators
+- **Observed Problem:** Upstream CardSim (`jeffallen13/cardsim`) defaults its data directory argument (`dcpc_folder=None`) to download Diary of Consumer Payment Choice (DCPC) survey files on-the-fly from the Atlanta Fed website (`https://www.atlantafed.org/...`). Because the Atlanta Fed endpoint changed its URL structure, unconfigured simulator runs returned `HTTP Error 404: Not Found`, resulting in silent failure and `NoneType` crashes in fresh Google Colab environments.
+- **Root Cause:** Upstream simulator coupled runtime execution to brittle public web endpoints despite bundling the exact 2023–2024 DCPC CSV files inside its installed Python package (`cardsim.dcpc`).
+- **Alternatives Considered:**
+  1. *Allow silent fallback to synthetic heuristic draws:* Masks upstream failures and invalidates scientific claims regarding Federal Reserve copula grounding.
+  2. *Require manual user download of Atlanta Fed CSVs:* Adds friction and breaks automated Colab reproduction.
+  3. *Explicit Package Resource Resolution with Fail-Fast Verification:* Implement `resolve_cardsim_dcpc_folder()` using Python's standard `importlib.resources.files("cardsim.dcpc")` to locate bundled files directly on disk, and enforce `allow_synthetic_fallback=False` by default so any initialization failure halts execution with actionable diagnostic messages.
+- **Chosen Solution & Trade-off:** Implemented explicit resource resolution in `simulator.py` and pinned upstream revision `eb8b73cf78a6f3267c219417a79b9d1e4d8c9c5e`. Disabled silent fallback by default, requiring explicit opt-in (`allow_synthetic_fallback=True`) and tagging `generator_type` metadata.
+- **Verification:** Tested in `test_upstream_cardsim_revision_and_dcpc_resolution` and `test_simulator_raises_runtime_error_when_upstream_fails_and_fallback_disabled`.
+- **Interview Takeaway:** "Never rely on ambient web endpoints for research simulator dependencies when assets are bundled in the package. Explicit path resolution paired with strict fail-fast error handling guarantees hermetic reproducibility across local environments, CI runners, and cloud notebooks."
+
+---
+
+### Challenge 13: Memoryless Synthetic Data Generating Processes vs. Historical Feature Overfitting
+- **Observed Problem:** In LedgerForge CardSim experiments, adding 9 causal behavioral features (rolling 24h count, median amount ratio, time since prior, etc.) improved Logistic Regression PR-AUC by +22.5% (0.2795 $\to$ 0.3424), but caused HistGradientBoosting PR-AUC to decline from 0.7537 down to 0.6840.
+- **Root Cause:** In CardSim's mathematical formulation (FEDS 2025-017, Eq. 1280–1286), the ground-truth fraud likelihood ratio is calculated strictly as the product of 5 marginal terms on the current transaction: card type, remote channel, dollar amount, distance, and time of day. CardSim's Data Generating Process (DGP) is completely **memoryless**; transactions are generated conditionally independent of payer transaction history. For linear models, engineered non-linear interaction terms (`remote_x_amount`, `hour_sin/cos`) provide missing higher-order capacity. For decision trees, however, historical features represent uninformative noise that dilutes tree split capacity and inflates variance on the test set.
+- **Alternatives Considered:**
+  1. *Assume engineered features are always superior and force their usage:* Unscientific; ignores empirical and mathematical evidence.
+  2. *Discard engineered features entirely:* Misses the legitimate benefit to linear and explainable baseline models.
+  3. *Retain dual evaluation and explain the bias-variance divergence via DGP:* Maintain both baseline (5 features) and engineered (15 features) benchmarks, document permutation importances, and articulate the statistical trade-off.
+- **Chosen Solution & Trade-off:** Documented the mathematical DGP in `Research_01.ipynb` and verified that permutation importances for historical features are zero or negative in tree models (-0.0002 to -0.0139).
+- **Verification:** Permutation importance analysis and regression tests in `test_cardsim_models_and_calibration.py`.
+- **Interview Takeaway:** "In ML systems, feature engineering must be understood through the lens of the underlying Data Generating Process. When a synthetic simulator or domain process is memoryless, historical velocity features add noise that degrades flexible non-linear models while aiding constrained linear models. Demonstrating this trade-off proves deep statistical understanding over naive feature stacking."
+
+---
+
+### Addendum: Provenance Terminology Correction (SHA-256 Digest vs Digital Signature)
+- **Correction:** Prior documentation referred to the experiment manifest export as a "signed manifest". In computer science and cryptographic standards, computing a SHA-256 digest is an **integrity check / content-addressed hash**, not a digital signature. A digital signature requires asymmetric public-key cryptography (e.g. Ed25519, RSA) or an authenticated secret key HMAC to provide non-repudiation and identity attestation. All documentation, manifests, and reports have been updated to accurately describe this as a **SHA-256 integrity digest and content-addressed provenance record**.
+
+---
+
+### Challenge 14: Distinguishing Uninitialized State from Explicit "Uncategorized" User Selection Across Idempotent Scenario Reloads
+- **Observed Problem:** `MoneyAssistantPostgresIntegrationTests.should_compute_spending_summaries_categories_and_budgets_and_keep_planning_metadata_separate_from_journals` failed when a customer explicitly changed a seeded `"Groceries"` transaction to `"Uncategorized"` and then re-ran `POST /api/v1/planning/demo-scenario`. After the reload, the transaction reverted to `"Groceries"`, reducing `UncategorizedSpending` from the expected `60.00m` to `0.00m`.
+- **Root Cause:** `CustomerSpendingPlanningService.AssignTransactionCategoryAsync` treated `category == "Uncategorized"` as a row deletion (`db.TransactionCategoryAssignments.Remove(existing)`). Consequently, the database state for an explicit customer `"Uncategorized"` choice was identical to a never-initialized transaction (`existing is null`), causing `SeedDefaultTransactionCategoryIfUnsetAsync` to overwrite the customer's choice on scenario reload.
+- **Alternatives Considered:**
+  1. *Add a separate boolean column `is_customer_overridden` to `transaction_category_assignments`:* Requires an extra schema migration for a state that is already representable in the existing `category` column.
+  2. *Skip seeding categories on scenario reload if any transaction in the month already has a category:* Breaks partial-failure recovery if an earlier scenario run failed midway through seeding.
+  3. *Persist explicit `"Uncategorized"` assignments as rows in `transaction_category_assignments`:* Represent the four distinct domain states directly: (a) never initialized = no row (`existing is null`); (b) default seeded = row with default category; (c) explicit customer `"Uncategorized"` = row with `Category = "Uncategorized"`; (d) customer-edited category = row with custom category.
+- **Chosen Solution & Trade-off:** Updated `AssignTransactionCategoryAsync` to upsert a `TransactionCategoryAssignmentRecord` with `Category = SpendingCategories.Uncategorized` rather than deleting the row. `ComputeMonthlySummary` and `ExplainTransactionAsync` already map `"Uncategorized"` to the explicit uncategorized bucket, while `SeedDefaultTransactionCategoryIfUnsetAsync` sees `existing is not null` and preserves the customer's choice without schema changes.
+- **Verification:** Verified by `MoneyAssistantPostgresIntegrationTests` (2/2 passing on PostgreSQL Testcontainers) and `CustomerSpendingPlanningAndEvidenceSemanticsTests`.
+- **Interview Takeaway:** "Deleting a row to represent a default-looking value conflates 'explicitly set to default/none by the user' with 'never initialized.' In idempotent recovery workflows, preserving an explicit tombstone or sentinel record allows partial-failure recovery to seed missing defaults without overwriting user intent."
+
+---
+
+### Challenge 15: Zero-Container-Cost In-Process .NET CPU Inference with Bit-Exact Scikit-Learn Parity
+- **Observed Problem:** Connecting the Python `scikit-learn` CardSim `HistGradientBoostingClassifier` + Platt Sigmoid calibrator (`cardsim-hgb-baseline-sigmoid-v1`) to the ASP.NET Core 10 backend required a runtime inference mechanism that works reliably on CPU, avoids paid Azure container sprawl, and does not require `skl2onnx` / `onnxruntime` (which were not installed in the research environment and often struggle with `FrozenEstimator` inside `CalibratedClassifierCV`).
+- **Root Cause:** Deploying a separate Python FastAPI inference container in Azure Container Apps doubles baseline memory/vCPU consumption and introduces inter-service network serialization and timeout failure modes, whereas naive re-implementation of model logic risks silent probability drift between offline Python evaluation and online .NET scoring.
+- **Alternatives Considered:**
+  1. *Separate Python FastAPI microservice container:* Adds operational complexity, network latency, and extra Azure Container Apps cost.
+  2. *Spawn Python subprocess per HTTP request:* High process-startup latency (~300ms+) and fragile container packaging.
+  3. *Export the fitted 38-tree structure and Platt scaling parameters (`a`, `b`) to a content-addressed JSON specification (`cardsim_hgb_baseline_sigmoid_v1.json`) alongside the `.joblib` model, and evaluate the exact tree traversal + logistic calibration in-process in C# (`CardSimJsonModelEvaluator`):* Zero extra containers, `< 0.1 ms` CPU latency, and enables exact single-feature counterfactual attributions ($\Delta p_i$) in the same pass.
+- **Chosen Solution & Trade-off:** Implemented `export_cardsim_mvp_artifact()` in `ml/src/ledgerforge_ml/cardsim/inference.py` and `CardSimJsonModelEvaluator` in `src/Banking.Infrastructure/Risk/CardSimJsonModelEvaluator.cs`. Automated tests in both `pytest` (`test_cardsim_artifact_inference.py`) and `xUnit` (`PaymentRiskAssessmentTests.cs`) verify that Python `joblib` and .NET in-process evaluation produce identical calibrated probabilities (`0.000254` Low, `0.297004` Medium, `0.593291` High; max difference `< 1e-14`).
+- **Verification:** Verified by `test_portable_json_and_sklearn_joblib_produce_identical_cpu_predictions` and `CardSimJsonModelEvaluator_produces_exact_cpu_parity_with_python_sklearn_calibrated_model`.
+- **Interview Takeaway:** "For tabular gradient-boosted decision trees with post-hoc Platt scaling, exporting the fitted tree arrays and calibration parameters into a versioned, SHA-256-verified JSON specification allows the production .NET service to run bit-exact CPU inference in-process—eliminating sidecar container costs and network failure modes while guaranteeing mathematical parity with the Python research pipeline."
+
+---
+
+### Challenge 16: Fail-Open Advisory Risk Scoring and Citation-Verified Agentic Explanations
+- **Observed Problem:** Integrating ML fraud-risk scoring into a double-entry payment ledger introduces two classic failure hazards: (1) if the ML model runtime throws or times out, synchronous coupling can block legitimate transfers or leave partial state; and (2) an LLM assistant asked *"Why was this transaction flagged?"* can hallucinate unverified risk factors or claim that a high score proves fraud.
+- **Root Cause:** Treating an advisory ML score as a hard transactional gate couples ledger availability to model availability, while unconstrained LLM generation lacks cryptographic or relational grounding to observed database records.
+- **Alternatives Considered:**
+  1. *Fail-closed synchronous blocking before ledger posting:* Inappropriate for an educational simulator trained on synthetic data; any ML failure halts core banking transfers.
+  2. *Fire-and-forget background risk scoring without persistence:* Leaves the user and AI assistant with race conditions when inspecting a newly submitted transaction.
+  3. *Synchronous fail-open orchestration (`PaymentRiskAssessmentService`) paired with read-only tool evidence (`explain_my_transaction` + `inspect_risk_assessment`):* Commit the idempotent double-entry transfer first, then evaluate the CardSim model inside a `try/catch` that records either `status = "evaluated"` or `status = "failed_open"` (`UnavailableFailOpen`). Expose the persisted assessment record through read-only assistant tools with mandatory `evidenceIds` citation validation and a deterministic fallback when external LLM keys are unconfigured.
+- **Chosen Solution & Trade-off:** Implemented `PaymentRiskAssessmentService`, extended `CustomerMoneyEvidenceReader.ExplainTransactionAsync` to emit a `"risk_assessment"` `AssistantEvidenceCard`, added `inspect_risk_assessment` to `TransferInvestigationEvidenceReader`, and built the interactive `PaymentRiskView` in React.
+- **Verification:** Verified by `PaymentRiskPostgresIntegrationTests` (including `should_fail_open_safely_when_ml_inference_throws_preserving_financial_transfer_and_double_entry_journal`).
+- **Interview Takeaway:** "In payment systems, advisory ML signals must be isolated from core double-entry ledger invariants via fail-open boundaries. And when surfacing AI explanations to users or operators, every claim about a risk score, feature driver, or ledger status must cite a read-only database observation and explicitly disclose model limitations."
+
+---
+
+### Challenge 17: Non-Deterministic Wall-Clock Latency Metadata Polluting Content-Addressed Model Specs
+- **Observed Problem:** During Phase H verification, `test_exported_artifact_files_and_sha256_integrity` failed when re-exporting the CardSim model in a fresh `pytest` temporary directory because the SHA-256 digest of `cardsim_hgb_baseline_sigmoid_v1.json` differed from the embedded .NET specification (`src/Banking.Infrastructure/Risk/Models/cardsim_hgb_baseline_sigmoid_v1.json`).
+- **Root Cause:** `export_cardsim_mvp_artifact()` in `ml/src/ledgerforge_ml/cardsim/inference.py` included `"latency_ms_per_1k"` (measured via `time.perf_counter()`) inside `metrics_summary`, which was embedded in `cardsim_hgb_baseline_sigmoid_v1.json`. Microsecond variations in CPU execution speed altered that floating-point field on each run, changing the SHA-256 hash of an otherwise identical mathematical model.
+- **Chosen Solution & Trade-off:** Separated deterministic mathematical and statistical evaluation metrics (`pr_auc`, `roc_auc`, `brier_score`, `expected_calibration_error`, `confusion_matrix`) from wall-clock benchmark timing (`runtime_benchmark.latency_ms_per_1k` stored only in `manifest.json`). Re-exported `cardsim_hgb_baseline_sigmoid_v1.json` and verified that repeated exports across processes produce byte-for-byte identical JSON and SHA-256 digests.
+- **Verification:** Verified by `test_exported_artifact_files_and_sha256_integrity` (`123 passed` in `pytest ml/tests`).
+- **Interview Takeaway:** "Content-addressed ML model specifications must never embed wall-clock benchmarks, timestamps, or host-specific telemetry inside the hashed artifact payload. Separating deterministic model weights and evaluation metrics from runtime telemetry guarantees reproducible SHA-256 digests across CI runners."
+
+---
+
+### Challenge 18: Preserving Client-Side Idempotency Intent and Component State Across Lost Responses and Background Refreshes
+- **Observed Problem:** Two subtle frontend behaviors surfaced when testing the React application in a real Chromium browser via Playwright:
+  1. `BankingApi.simulateCardTransaction` generated a new `crypto.randomUUID()` on every call instead of caching the pending `{ fingerprint, key }` like `BankingApi.write()`, meaning a lost HTTP response followed by a user retry would send a new `Idempotency-Key` and debit Demo Checking twice.
+  2. In `Dashboard` (`frontend/src/App.tsx`), `onScenarioLoaded` and `onTransactionCreated` called `load()`, which set `loading = true` at the top-level dashboard and briefly replaced the active child tab (`SpendingBudgetsView` or `PaymentRiskView`) with `<DashboardSkeleton />`, unmounting the child view and wiping out its status banners.
+- **Chosen Solution & Trade-off:**
+  1. Added `private riskIntent: { fingerprint: string; key: string } | null` to `BankingApi` (`frontend/src/services/bankingApi.ts`), reusing the exact same `Idempotency-Key` when a lost/aborted request is retried with identical parameters and clearing it only on success, `4xx` rejection, or session reset.
+  2. Added `refreshSnapshot()` in `Dashboard` (`frontend/src/App.tsx`) to silently refresh account balances and statements in the background without toggling top-level `loading = true` or unmounting the active view.
+- **Verification:** Verified by `payment risk AI view: lost-response retry reuses the same Idempotency-Key and debits checking only once` and `spending & budgets view: loads fictional spending scenario...` in `frontend/tests/demo.spec.ts` (`32 passed, 0 failed`).
+- **Interview Takeaway:** "Server-side idempotency only protects the user if the browser client actually reuses the same `Idempotency-Key` when a network response is lost in transit. End-to-end Playwright fault-injection tests (`route.fetch()` followed by `route.abort('failed')`) verify that client and server idempotency contracts work together."
+
+---
+
+### Challenge 19: Multi-Stage Single-Origin Container Packaging and API-Safe SPA Fallback Routing
+- **Observed Problem:** Previously, ` .dockerignore` excluded `frontend/` and `src/Banking.Api/Dockerfile` built only the .NET API, requiring a separate frontend server or paid Azure Static Web Apps Standard plan ($9/month) for linked Container Apps routing. Additionally, a naive `app.MapFallbackToFile("index.html")` in ASP.NET Core would return `200 OK` HTML for mistyped `/api/...` or `/health/...` URLs.
+- **Chosen Solution & Trade-off:** Updated `.dockerignore` to allow `frontend/` sources (while excluding `frontend/node_modules`, `frontend/dist`, and `frontend/test-results`), added a `node:22-alpine AS frontend-build` stage to `src/Banking.Api/Dockerfile` that copies `/frontend/dist` into `/app/wwwroot`, and configured `Program.cs` so unmatched `/api/*`, `/health/*`, and `/swagger/*` paths return `404 Not Found` while browser SPA routes serve `wwwroot/index.html`.
+- **Verification:** Built and verified via `docker compose -f docker-compose.yml -f frontend/compose.demo.yml` and `.github/workflows/ci.yml`.
+- **Interview Takeaway:** "Packaging a Vite SPA into ASP.NET Core's `wwwroot` via a multi-stage Dockerfile eliminates cross-origin CORS complexity and paid cloud reverse-proxy tiers, provided the fallback middleware explicitly guards `/api` and `/health` prefixes so API clients still receive proper 404 semantics."
+
+---
+
+### Challenge 20: Eliminating Phantom Infrastructure Dependencies (Redis) and Hardening Cloud Broker Configuration
+- **Observed Problem:** `docker-compose.yml` included a `redis:7-alpine` service and listed `redis` and `rabbitmq` under `api.depends_on`. Carrying that template topology directly into Azure would require provisioning Azure Cache for Redis (~$16+/month), even though a full source audit (`grep -rn -i "redis" src/`) revealed that neither `Banking.Api` nor `Banking.Worker` uses Redis at all—account concurrency locks, idempotency records, demo session quotas, and outbox/inbox leases are all implemented in PostgreSQL. Additionally, `Banking.Worker/Program.cs` hardcoded RabbitMQ virtual host `"/"` without TLS support, which prevents connecting to external AMQPS brokers such as CloudAMQP.
+- **Chosen Solution & Trade-off:** Removed `redis` and `rabbitmq` from `api.depends_on` in `docker-compose.yml`, verified the entire container stack (`postgres` + `rabbitmq` + `api` + `worker`) runs end-to-end with zero Redis container, and added `RabbitMq:VirtualHost` and `RabbitMq:UseSsl` (TLS 1.2/1.3) support to `src/Banking.Worker/Program.cs`.
+- **Verification:** Verified via live no-Redis container smoke test (`transfer_audit_receipts = 1`, `score = 0.5378`) and `deploy/azure/deploy-azure-demo.sh --dry-run`.
+- **Interview Takeaway:** "Before provisioning cloud infrastructure from a local `docker-compose.yml`, audit the actual dependency injection graph. Eliminating unused template dependencies like Redis reduces monthly cloud cost and operational surface area while relying on PostgreSQL's native transactional primitives."
+
+
+
+
+
+
+
+

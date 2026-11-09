@@ -4,6 +4,7 @@ using Banking.Application.Abstractions.Clock;
 using Banking.Application.Accounts;
 using Banking.Application.Auth;
 using Banking.Application.Exceptions;
+using Banking.Application.Observability;
 using Banking.Application.Planning;
 using Banking.Application.Transfers;
 using Banking.Domain.Ledger;
@@ -19,7 +20,8 @@ public sealed class CustomerSpendingPlanningService(
     BankingDbContext db,
     IClock clock,
     IAccountService? accounts = null,
-    ITransferService? transfers = null) : ICustomerSpendingPlanningService
+    ITransferService? transfers = null,
+    OperationContext? operationContext = null) : ICustomerSpendingPlanningService
 {
     public const int MaxEvaluatedEntriesPerMonth = 1000;
     private const decimal MaxBudgetAmountUsd = 1_000_000.00m;
@@ -419,15 +421,10 @@ public sealed class CustomerSpendingPlanningService(
                 a => a.OwnerUserId == customerUserId && a.OperationId == operationId,
                 cancellationToken);
 
-        if (category == SpendingCategories.Uncategorized)
-        {
-            if (existing is not null)
-            {
-                db.TransactionCategoryAssignments.Remove(existing);
-                await db.SaveChangesAsync(cancellationToken);
-            }
-        }
-        else if (existing is null)
+        // Persist explicit customer choices—including "Uncategorized"—as a record so that
+        // scenario reloads (SeedDefaultTransactionCategoryIfUnsetAsync) distinguish
+        // never-initialized transactions from an explicit customer Uncategorized selection.
+        if (existing is null)
         {
             db.TransactionCategoryAssignments.Add(new TransactionCategoryAssignmentRecord
             {
@@ -492,74 +489,88 @@ public sealed class CustomerSpendingPlanningService(
             checkingAccount,
             savingsAccount);
 
-        var counterpartyAccountId = await EnsurePrivateFictionalCounterpartyAccountAsync(customerUserId, cancellationToken);
+        var capturedCorrelationId = operationContext?.CorrelationId;
+        var capturedOperationId = operationContext?.OperationId;
 
-        // 1. Own-account transfer (Checking -> Savings): 50.00 USD (excluded from spending)
-        await transfers.TransferAsync(
-            new TransferMoneyCommand(
-                checkingAccount!.Id,
-                savingsAccount!.Id,
-                50.00m,
-                "Fictional demo own-account transfer to savings",
-                $"fictional-scenario-own-transfer-{customerUserId:N}-{normalizedMonth}",
-                customerUserId,
-                UserRoles.Customer),
-            cancellationToken);
+        try
+        {
+            var counterpartyAccountId = await EnsurePrivateFictionalCounterpartyAccountAsync(customerUserId, cancellationToken);
 
-        // 2. Outgoing fictional Groceries purchases: 60.00 USD + 35.00 USD = 95.00 USD
-        var groc1 = await transfers.TransferAsync(
-            new TransferMoneyCommand(
-                checkingAccount.Id,
-                counterpartyAccountId,
-                60.00m,
-                "Fictional demo market purchase #1 (unverified memo)",
-                $"fictional-scenario-groceries-1-{customerUserId:N}-{normalizedMonth}",
-                customerUserId,
-                UserRoles.Customer),
-            cancellationToken);
+            // 1. Own-account transfer (Checking -> Savings): 50.00 USD (excluded from spending)
+            await transfers.TransferAsync(
+                new TransferMoneyCommand(
+                    checkingAccount!.Id,
+                    savingsAccount!.Id,
+                    50.00m,
+                    "Fictional demo own-account transfer to savings",
+                    $"fictional-scenario-own-transfer-{customerUserId:N}-{normalizedMonth}",
+                    customerUserId,
+                    UserRoles.Customer),
+                cancellationToken);
 
-        var groc2 = await transfers.TransferAsync(
-            new TransferMoneyCommand(
-                checkingAccount.Id,
-                counterpartyAccountId,
-                35.00m,
-                "Fictional demo market purchase #2 (unverified memo)",
-                $"fictional-scenario-groceries-2-{customerUserId:N}-{normalizedMonth}",
-                customerUserId,
-                UserRoles.Customer),
-            cancellationToken);
+            // 2. Outgoing fictional Groceries purchases: 60.00 USD + 35.00 USD = 95.00 USD
+            var groc1 = await transfers.TransferAsync(
+                new TransferMoneyCommand(
+                    checkingAccount.Id,
+                    counterpartyAccountId,
+                    60.00m,
+                    "Fictional demo market purchase #1 (unverified memo)",
+                    $"fictional-scenario-groceries-1-{customerUserId:N}-{normalizedMonth}",
+                    customerUserId,
+                    UserRoles.Customer),
+                cancellationToken);
 
-        // 3. Outgoing fictional Dining purchase: 42.00 USD
-        var dining1 = await transfers.TransferAsync(
-            new TransferMoneyCommand(
-                checkingAccount.Id,
-                counterpartyAccountId,
-                42.00m,
-                "Fictional demo bistro dinner (unverified memo)",
-                $"fictional-scenario-dining-1-{customerUserId:N}-{normalizedMonth}",
-                customerUserId,
-                UserRoles.Customer),
-            cancellationToken);
+            var groc2 = await transfers.TransferAsync(
+                new TransferMoneyCommand(
+                    checkingAccount.Id,
+                    counterpartyAccountId,
+                    35.00m,
+                    "Fictional demo market purchase #2 (unverified memo)",
+                    $"fictional-scenario-groceries-2-{customerUserId:N}-{normalizedMonth}",
+                    customerUserId,
+                    UserRoles.Customer),
+                cancellationToken);
 
-        // 4. Outgoing fictional Uncategorized purchase: 18.00 USD
-        var uncat1 = await transfers.TransferAsync(
-            new TransferMoneyCommand(
-                checkingAccount.Id,
-                counterpartyAccountId,
-                18.00m,
-                "Fictional demo corner cafe memo (left uncategorized)",
-                $"fictional-scenario-uncat-1-{customerUserId:N}-{normalizedMonth}",
-                customerUserId,
-                UserRoles.Customer),
-            cancellationToken);
+            // 3. Outgoing fictional Dining purchase: 42.00 USD
+            var dining1 = await transfers.TransferAsync(
+                new TransferMoneyCommand(
+                    checkingAccount.Id,
+                    counterpartyAccountId,
+                    42.00m,
+                    "Fictional demo bistro dinner (unverified memo)",
+                    $"fictional-scenario-dining-1-{customerUserId:N}-{normalizedMonth}",
+                    customerUserId,
+                    UserRoles.Customer),
+                cancellationToken);
 
-        await AssignTransactionCategoryAsync(customerUserId, groc1.TransferId, SpendingCategories.Groceries, normalizedMonth, cancellationToken);
-        await AssignTransactionCategoryAsync(customerUserId, groc2.TransferId, SpendingCategories.Groceries, normalizedMonth, cancellationToken);
-        await AssignTransactionCategoryAsync(customerUserId, dining1.TransferId, SpendingCategories.Dining, normalizedMonth, cancellationToken);
-        await AssignTransactionCategoryAsync(customerUserId, uncat1.TransferId, SpendingCategories.Uncategorized, normalizedMonth, cancellationToken);
+            // 4. Outgoing fictional Uncategorized purchase: 18.00 USD
+            var uncat1 = await transfers.TransferAsync(
+                new TransferMoneyCommand(
+                    checkingAccount.Id,
+                    counterpartyAccountId,
+                    18.00m,
+                    "Fictional demo corner cafe memo (left uncategorized)",
+                    $"fictional-scenario-uncat-1-{customerUserId:N}-{normalizedMonth}",
+                    customerUserId,
+                    UserRoles.Customer),
+                cancellationToken);
 
-        await UpsertMonthlyBudgetAsync(customerUserId, normalizedMonth, SpendingCategories.Groceries, 150.00m, cancellationToken);
-        return await UpsertMonthlyBudgetAsync(customerUserId, normalizedMonth, SpendingCategories.Dining, 80.00m, cancellationToken);
+            await SeedDefaultTransactionCategoryIfUnsetAsync(customerUserId, groc1.TransferId, SpendingCategories.Groceries, cancellationToken);
+            await SeedDefaultTransactionCategoryIfUnsetAsync(customerUserId, groc2.TransferId, SpendingCategories.Groceries, cancellationToken);
+            await SeedDefaultTransactionCategoryIfUnsetAsync(customerUserId, dining1.TransferId, SpendingCategories.Dining, cancellationToken);
+
+            await SeedDefaultMonthlyBudgetIfUnsetAsync(customerUserId, normalizedMonth, SpendingCategories.Groceries, 150.00m, cancellationToken);
+            await SeedDefaultMonthlyBudgetIfUnsetAsync(customerUserId, normalizedMonth, SpendingCategories.Dining, 80.00m, cancellationToken);
+
+            return await GetMonthlySummaryAsync(customerUserId, normalizedMonth, cancellationToken);
+        }
+        finally
+        {
+            if (operationContext is not null && capturedCorrelationId.HasValue)
+            {
+                operationContext.SetOperation(capturedOperationId, capturedCorrelationId.Value);
+            }
+        }
     }
 
     public static string NormalizeAndValidateCurrentUtcScenarioMonth(string? yearMonth, DateTimeOffset nowUtc)
@@ -629,7 +640,19 @@ public sealed class CustomerSpendingPlanningService(
                 Role = UserRoles.Customer,
                 CreatedAt = clock.UtcNow
             });
-            await db.SaveChangesAsync(cancellationToken);
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                // In case of concurrent creation, detach failed entity and re-query
+                db.ChangeTracker.Clear();
+                var racedUser = await db.Users.AsNoTracking()
+                    .SingleAsync(u => u.NormalizedEmail == email, cancellationToken);
+                counterpartyUserId = racedUser.Id;
+            }
         }
         else
         {
@@ -646,10 +669,105 @@ public sealed class CustomerSpendingPlanningService(
             return existingAccount.Id;
         }
 
-        var opened = await accounts!.OpenAsync(
-            new OpenAccountCommand(counterpartyUserId, UserRoles.Customer),
-            cancellationToken);
-        return opened.AccountId;
+        try
+        {
+            var opened = await accounts!.OpenAsync(
+                new OpenAccountCommand(counterpartyUserId, UserRoles.Customer),
+                cancellationToken);
+            return opened.AccountId;
+        }
+        catch (Exception)
+        {
+            // If concurrent request opened the account, re-query
+            var racedAccount = await db.AccountsReadModel.AsNoTracking()
+                .Where(a => a.OwnerUserId == counterpartyUserId)
+                .OrderBy(a => a.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (racedAccount is not null)
+            {
+                return racedAccount.Id;
+            }
+
+            throw;
+        }
+    }
+
+    private async Task SeedDefaultTransactionCategoryIfUnsetAsync(
+        Guid customerUserId,
+        Guid operationId,
+        string category,
+        CancellationToken cancellationToken)
+    {
+        var existing = await db.TransactionCategoryAssignments
+            .SingleOrDefaultAsync(
+                a => a.OwnerUserId == customerUserId && a.OperationId == operationId,
+                cancellationToken);
+
+        if (existing is not null)
+        {
+            return;
+        }
+
+        db.TransactionCategoryAssignments.Add(new TransactionCategoryAssignmentRecord
+        {
+            Id = Guid.NewGuid(),
+            OwnerUserId = customerUserId,
+            OperationId = operationId,
+            Category = category,
+            UpdatedAt = clock.UtcNow
+        });
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Concurrent seed lost race; keep winner
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    private async Task SeedDefaultMonthlyBudgetIfUnsetAsync(
+        Guid customerUserId,
+        string normalizedMonth,
+        string category,
+        decimal defaultBudgetAmount,
+        CancellationToken cancellationToken)
+    {
+        var existing = await db.MonthlyCategoryBudgets
+            .SingleOrDefaultAsync(
+                b => b.OwnerUserId == customerUserId
+                    && b.YearMonth == normalizedMonth
+                    && b.Category == category,
+                cancellationToken);
+
+        if (existing is not null)
+        {
+            return;
+        }
+
+        var budgetMinorUnits = UsdMinorUnits.FromNonNegativeDecimal(defaultBudgetAmount);
+        db.MonthlyCategoryBudgets.Add(new MonthlyCategoryBudgetRecord
+        {
+            Id = Guid.NewGuid(),
+            OwnerUserId = customerUserId,
+            YearMonth = normalizedMonth,
+            Category = category,
+            BudgetAmountMinorUnits = budgetMinorUnits,
+            UpdatedAt = clock.UtcNow
+        });
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Concurrent seed lost race; keep winner
+            db.ChangeTracker.Clear();
+        }
     }
 
     private async Task<IReadOnlyList<(Guid AccountId, string AccountRef, string Label)>> LoadOwnedAccountsAsync(

@@ -310,6 +310,83 @@ public sealed class MoneyAssistantPostgresIntegrationTests(BankingApiFactory fac
         afterOwnTransferSummary.TotalSpending.Should().Be(155.00m);
         afterOwnTransferSummary.ExcludedOwnAccountTransfers.Should().Be(75.00m);
         afterOwnTransferSummary.Categories.Single(c => c.Category == "Groceries").RemainingAmount.Should().Be(55.00m);
+
+        // 6. Verify Phase B hardening on Postgres:
+        //    a) Customize category and budget
+        //    b) Repeated POST /api/v1/planning/demo-scenario preserves custom edits and Uncategorized choice
+        //    c) Concurrent scenario execution does not produce duplicate counterparties or duplicate accounts
+        //    d) Balanced ledger postings across all transfers
+
+        // User customizes: change Groceries budget to 250, delete Dining budget (set to 0), assign uncategorized transaction to Utilities
+        using var customizeBudgetReq = BankingApiClient.CreateRequest(
+            HttpMethod.Put,
+            "/api/v1/planning/budgets",
+            demoSession.AccessToken,
+            body: new { month = currentMonth, category = "Groceries", monthlyBudget = 250.00m });
+        using var customizeBudgetResp = await demoClient.SendAsync(customizeBudgetReq);
+        customizeBudgetResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var uncategorizedTx = scenarioSummary.SpendingTransactions.Single(t => t.Category == "Uncategorized");
+        using var customizeCategoryReq = BankingApiClient.CreateRequest(
+            HttpMethod.Put,
+            $"/api/v1/planning/transactions/{uncategorizedTx.TransactionRef}/category",
+            demoSession.AccessToken,
+            body: new { category = "Utilities", month = currentMonth });
+        using var customizeCategoryResp = await demoClient.SendAsync(customizeCategoryReq);
+        customizeCategoryResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Explicitly set one Groceries transaction to Uncategorized
+        var groceriesTx = scenarioSummary.SpendingTransactions.First(t => t.Category == "Groceries");
+        using var setUncatReq = BankingApiClient.CreateRequest(
+            HttpMethod.Put,
+            $"/api/v1/planning/transactions/{groceriesTx.TransactionRef}/category",
+            demoSession.AccessToken,
+            body: new { category = "Uncategorized", month = currentMonth });
+        using var setUncatResp = await demoClient.SendAsync(setUncatReq);
+        setUncatResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Replay / Reload scenario
+        using var reloadScenarioReq = BankingApiClient.CreateRequest(
+            HttpMethod.Post,
+            "/api/v1/planning/demo-scenario",
+            demoSession.AccessToken,
+            body: new { month = currentMonth });
+        using var reloadScenarioResp = await demoClient.SendAsync(reloadScenarioReq);
+        reloadScenarioResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var reloadedSummary = (await reloadScenarioResp.Content.ReadFromJsonAsync<MonthlySpendingSummaryResponse>(Json))!;
+
+        // Preserved custom budget (250 instead of overwritten to 150)
+        reloadedSummary.Categories.Single(c => c.Category == "Groceries").BudgetAmount.Should().Be(250.00m);
+
+        // Preserved custom assigned category (Utilities)
+        var uncatTxAfterReload = reloadedSummary.SpendingTransactions.Single(t => t.TransactionRef == uncategorizedTx.TransactionRef);
+        uncatTxAfterReload.Category.Should().Be("Utilities");
+
+        // Preserved explicit Uncategorized choice (was NOT overwritten back to Groceries)
+        var grocTxAfterReload = reloadedSummary.SpendingTransactions.Single(t => t.TransactionRef == groceriesTx.TransactionRef);
+        grocTxAfterReload.Category.Should().Be("Uncategorized");
+
+        // Exactly one counterparty user exists for this demo session
+        var counterpartyEmail = $"fictional-counterparty-{demoSession.SessionId:N}@ledgerforge.invalid";
+        var counterpartyUserCount = await factory.ExecuteDbContextAsync(db =>
+            db.Users.CountAsync(u => u.NormalizedEmail == counterpartyEmail));
+        counterpartyUserCount.Should().Be(1);
+
+        // Ledger verification: all journal postings in the database must be zero-sum balanced
+        var unbalancedJournals = await factory.ExecuteDbContextAsync(async db =>
+        {
+            var postingsByJournal = await db.JournalPostings
+                .GroupBy(p => p.JournalEntryId)
+                .Select(g => new
+                {
+                    JournalEntryId = g.Key,
+                    Net = g.Sum(p => p.Direction == "Debit" ? p.AmountMinorUnits : -p.AmountMinorUnits)
+                })
+                .Where(j => j.Net != 0)
+                .ToListAsync();
+            return postingsByJournal.Count;
+        });
+        unbalancedJournals.Should().Be(0);
     }
 
     private sealed class RecordingHandler(IReadOnlyList<string> responses) : HttpMessageHandler

@@ -94,6 +94,56 @@ export interface MonthlySpendingSummary {
   areRemainingBudgetsProvisional?: boolean
   incompleteCoverageWarning?: string | null
 }
+export interface CardSimTransactionFeatures {
+  amount: number
+  creditCard: number
+  remote: number
+  hour: number
+  distance: number
+}
+export interface RiskFeatureContribution {
+  feature: string
+  value: number
+  referenceValue: number
+  scoreDelta: number
+  direction: string
+}
+export interface PaymentRiskAssessment {
+  assessmentId: string
+  operationId: string
+  ownerUserId: string
+  sourceAccountId: string
+  destinationAccountId: string
+  amount: number
+  description: string
+  status: string
+  modelName: string
+  modelVersion: string
+  featureSchemaVersion: string
+  riskScore: number | null
+  rawLogOdds: number | null
+  riskCategory: string
+  advisoryDecision: string
+  elevatedThreshold: number
+  reviewThreshold: number
+  features: CardSimTransactionFeatures
+  featureContributions: RiskFeatureContribution[]
+  explanationSummary: string
+  limitations: string[]
+  evaluatedAt: string
+}
+export interface SimulatedCardTransactionResult {
+  transfer: {
+    transferId: string
+    sourceAccountId: string
+    destinationAccountId: string
+    amount: number
+    status: string
+    description: string
+    occurredOn: string
+  }
+  riskAssessment: PaymentRiskAssessment
+}
 interface ProvisionedAccount { accountId: string; name: string; balance: number }
 interface DemoSession { sessionId: string; accessToken: string; expiresAt: string; accounts: ProvisionedAccount[] }
 interface AccountDetails { accountId: string; balance: number }
@@ -165,10 +215,11 @@ class BankingApi {
   private launchPromise: Promise<BankingSnapshot> | null = null
   private busy = false
   private intent: { fingerprint: string; key: string; committed: boolean } | null = null
+  private riskIntent: { fingerprint: string; key: string } | null = null
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   getExpiry = () => this.expiresAt
   private publish() { this.listeners.forEach(listener => listener()) }
-  expire = () => { if (this.session) { this.session = null; this.expiresAt = Math.min(this.expiresAt ?? Date.now(), Date.now()); this.publish() } }
+  expire = () => { if (this.session) { this.session = null; this.intent = null; this.riskIntent = null; this.expiresAt = Math.min(this.expiresAt ?? Date.now(), Date.now()); this.publish() } }
 
   private async request<T>(
     path: string,
@@ -224,6 +275,7 @@ class BankingApi {
       this.session = session
       this.expiresAt = Date.parse(session.expiresAt)
       this.intent = null
+      this.riskIntent = null
       this.publish()
       return this.getSnapshot()
     })().finally(() => { this.launchPromise = null })
@@ -371,6 +423,62 @@ class BankingApi {
       'planning/demo-scenario',
       session,
       { month: month?.trim() || null },
+      undefined,
+      'POST',
+    )
+  }
+
+  async simulateCardTransaction(input: {
+    amount: number
+    creditCard: number
+    remote: number
+    hour: number
+    distance: number
+    merchantDescriptor?: string
+  }): Promise<SimulatedCardTransactionResult> {
+    if (this.busy) throw new Error('An operation is already in progress.')
+    const session = this.activeSession()
+    const fingerprint = JSON.stringify(input)
+    if (this.riskIntent && this.riskIntent.fingerprint !== fingerprint) {
+      throw new Error('The previous simulated card transaction has an uncertain result. Retry it with the same parameters before submitting a different transaction.')
+    }
+    const intent = this.riskIntent ?? { fingerprint, key: crypto.randomUUID() }
+    this.riskIntent = intent
+    this.busy = true
+    try {
+      const result = await this.request<SimulatedCardTransactionResult>(
+        'risk/simulated-card-transactions',
+        session,
+        input,
+        intent.key,
+        'POST',
+      )
+      this.riskIntent = null
+      return result
+    } catch (error) {
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        this.riskIntent = null
+      }
+      throw error
+    } finally {
+      this.busy = false
+    }
+  }
+
+  async getMyRiskAssessments(): Promise<PaymentRiskAssessment[]> {
+    const session = this.activeSession()
+    return this.request<PaymentRiskAssessment[]>('risk/assessments', session)
+  }
+
+  async explainRiskAssessment(
+    operationId: string,
+    question?: string,
+  ): Promise<AssistantResponse> {
+    const session = this.activeSession()
+    return this.request<AssistantResponse>(
+      `risk/assessments/${encodeURIComponent(operationId)}/explain`,
+      session,
+      { question: question?.trim() || null },
       undefined,
       'POST',
     )

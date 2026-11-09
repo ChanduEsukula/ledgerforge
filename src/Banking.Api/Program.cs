@@ -252,8 +252,21 @@ var app = builder.Build();
 // Validate JWT configuration before touching the database.
 _ = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
 
-// Apply database migrations.
-await app.Services.ApplyDatabaseMigrationsAsync();
+// Apply database migrations when configured (default true for dev/test) or when invoked with --migrate-only.
+var isMigrateOnlyCli = args.Contains("--migrate-only", StringComparer.Ordinal);
+var applyMigrationsOnStartup = !bool.TryParse(
+    builder.Configuration["Database:ApplyMigrationsOnStartup"],
+    out var configuredMigrateOnStartup) || configuredMigrateOnStartup;
+
+if (applyMigrationsOnStartup || isMigrateOnlyCli)
+{
+    await app.Services.ApplyDatabaseMigrationsAsync();
+}
+
+if (isMigrateOnlyCli)
+{
+    return 0;
+}
 
 // Seed development users only in the development environment.
 if (app.Environment.IsDevelopment())
@@ -267,9 +280,23 @@ if (PaySimCliParser.IsPaySimImportCommand(args))
     return await RunPaySimImportCliAsync(app, args);
 }
 
-// Root endpoint.
-app.MapGet("/", () =>
-    Results.Ok(new { service = "Banking API" }));
+var webRootPath = !string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
+    ? app.Environment.WebRootPath
+    : Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+var spaIndexFile = Path.Combine(webRootPath, "index.html");
+var hasColocatedSpaBundle = File.Exists(spaIndexFile);
+
+if (hasColocatedSpaBundle)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
+else
+{
+    // Root endpoint when running API without colocated static bundle.
+    app.MapGet("/", () =>
+        Results.Ok(new { service = "Banking API" }));
+}
 
 // Swagger.
 app.UseSwagger();
@@ -320,6 +347,23 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
     Predicate = registration => registration.Tags.Contains("ready")
 });
+
+if (hasColocatedSpaBundle)
+{
+    app.MapFallback(async context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+            || context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase)
+            || context.Request.Path.StartsWithSegments("/swagger", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(spaIndexFile);
+    });
+}
 
 app.Run();
 return 0;

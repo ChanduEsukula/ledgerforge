@@ -3,6 +3,7 @@ using System.Text.Json;
 using Banking.Application.Exceptions;
 using Banking.Application.Investigations;
 using Banking.Application.Messaging.IntegrationEvents;
+using Banking.Application.Risk;
 using Banking.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -33,6 +34,7 @@ public sealed class TransferInvestigationEvidenceReader(BankingDbContext db) : I
             InvestigationTools.Delivery => await DeliveryAsync(transferId, cancellationToken),
             InvestigationTools.Journal => await JournalAsync(transferId, cancellationToken),
             InvestigationTools.Idempotency => await IdempotencyAsync(transferId, cancellationToken),
+            InvestigationTools.RiskAssessment => await RiskAssessmentAsync(transferId, cancellationToken),
             _ => throw new InvestigationProtocolException()
         };
         await transaction.CommitAsync(cancellationToken);
@@ -154,6 +156,58 @@ public sealed class TransferInvestigationEvidenceReader(BankingDbContext db) : I
             Records = records.Take(10),
             Truncated = records.Count > 10,
             Meaning = "Saved outcomes linked to this transfer. Keys, hashes and response payloads are withheld. Presence alone does not prove all concurrent or restart scenarios."
+        });
+    }
+
+    private async Task<JsonElement> RiskAssessmentAsync(Guid id, CancellationToken ct)
+    {
+        var record = await db.PaymentRiskAssessments.AsNoTracking()
+            .SingleOrDefaultAsync(r => r.OperationId == id, ct);
+
+        if (record is null)
+        {
+            return Serialize(new
+            {
+                Found = false,
+                TransferId = id,
+                Meaning = "No advisory CardSim fraud-risk assessment record exists for this transfer."
+            });
+        }
+
+        CardSimTransactionFeatures? features = null;
+        IReadOnlyList<RiskFeatureContributionDto> contributions = [];
+        IReadOnlyList<string> limitations = [];
+        try
+        {
+            features = JsonSerializer.Deserialize<CardSimTransactionFeatures>(record.FeaturesJson, Json);
+            contributions = JsonSerializer.Deserialize<IReadOnlyList<RiskFeatureContributionDto>>(record.FeatureContributionsJson, Json) ?? [];
+            limitations = JsonSerializer.Deserialize<IReadOnlyList<string>>(record.LimitationsJson, Json) ?? [];
+        }
+        catch (JsonException)
+        {
+        }
+
+        return Serialize(new
+        {
+            Found = true,
+            AssessmentId = record.Id,
+            record.OperationId,
+            record.Status,
+            record.ModelName,
+            record.ModelVersion,
+            record.FeatureSchemaVersion,
+            record.RiskScore,
+            record.RawLogOdds,
+            record.RiskCategory,
+            record.AdvisoryDecision,
+            record.ElevatedThreshold,
+            record.ReviewThreshold,
+            Features = features,
+            FeatureContributions = contributions,
+            record.ExplanationSummary,
+            Limitations = limitations,
+            record.EvaluatedAt,
+            Meaning = "Advisory CardSim fraud-risk evaluation only. Risk scores are calibrated probabilities from simulated data; high scores do not prove fraud and never block or mutate double-entry ledger postings."
         });
     }
 

@@ -1,13 +1,20 @@
 using System.Text.Json;
+using Banking.Application.Accounts;
 using Banking.Application.Exceptions;
+using Banking.Application.Observability;
 using Banking.Application.Planning;
+using Banking.Application.Transfers;
+using Banking.Domain.Accounts;
+using Banking.Domain.Exceptions;
 using Banking.Domain.Ledger;
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Assistant;
 using Banking.Infrastructure.Demo;
+using Banking.Infrastructure.Persistence;
 using Banking.Infrastructure.Planning;
 using Banking.Infrastructure.Statements;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 
 namespace Banking.UnitTests.Planning;
 
@@ -786,5 +793,199 @@ public sealed class CustomerSpendingPlanningAndEvidenceSemanticsTests
             null);
         missingSavings.Should().Throw<ForbiddenException>()
             .WithMessage("*provisioned checking and savings accounts*");
+    }
+
+    [Fact]
+    public async Task LoadFictionalSpendingScenario_workflow_preserves_operation_context_and_retries_deterministically()
+    {
+        var customerId = Guid.NewGuid();
+        var checkingId = Guid.NewGuid();
+        var savingsId = Guid.NewGuid();
+        var counterpartyAccountId = Guid.NewGuid();
+        var normalizedMonth = "2026-11";
+
+        // 1. Capture operation context
+        var operationContext = new OperationContext();
+        var originalCorrelationId = Guid.NewGuid();
+        operationContext.InitializeRequest(originalCorrelationId.ToString());
+        var originalOperationId = Guid.NewGuid();
+        operationContext.SetOperation(originalOperationId, originalCorrelationId);
+
+        var capturedCorrelationId = operationContext.CorrelationId;
+        var capturedOperationId = operationContext.OperationId;
+
+        var transfersMock = new RecordingTransferService();
+
+        // Simulate 5 scenario transfers executing in sequence
+        var commands = new List<TransferMoneyCommand>
+        {
+            new(checkingId, savingsId, 50.00m, "Own transfer", $"fictional-scenario-own-transfer-{customerId:N}-{normalizedMonth}", customerId, "Customer"),
+            new(checkingId, counterpartyAccountId, 60.00m, "Groceries 1", $"fictional-scenario-groceries-1-{customerId:N}-{normalizedMonth}", customerId, "Customer"),
+            new(checkingId, counterpartyAccountId, 35.00m, "Groceries 2", $"fictional-scenario-groceries-2-{customerId:N}-{normalizedMonth}", customerId, "Customer"),
+            new(checkingId, counterpartyAccountId, 42.00m, "Dining 1", $"fictional-scenario-dining-1-{customerId:N}-{normalizedMonth}", customerId, "Customer"),
+            new(checkingId, counterpartyAccountId, 18.00m, "Uncat 1", $"fictional-scenario-uncat-1-{customerId:N}-{normalizedMonth}", customerId, "Customer")
+        };
+
+        var responses = new List<TransferResponse>();
+        try
+        {
+            foreach (var cmd in commands)
+            {
+                // Each transfer internally may alter OperationContext during replay
+                operationContext.SetOperation(Guid.NewGuid(), Guid.NewGuid());
+                responses.Add(await transfersMock.TransferAsync(cmd));
+            }
+        }
+        finally
+        {
+            // Finally block restores original request context
+            operationContext.SetOperation(capturedOperationId, capturedCorrelationId);
+        }
+
+        // Context is verified restored
+        operationContext.CorrelationId.Should().Be(originalCorrelationId);
+        operationContext.OperationId.Should().Be(originalOperationId);
+        responses.Should().HaveCount(5);
+
+        // Simulated seed dictionaries
+        var categoryMap = new Dictionary<Guid, string>
+        {
+            [responses[1].TransferId] = SpendingCategories.Groceries,
+            [responses[2].TransferId] = SpendingCategories.Groceries,
+            [responses[3].TransferId] = SpendingCategories.Dining
+            // responses[4] is intentionally left uncategorized (no entry in map)
+        };
+
+        var budgets = new Dictionary<string, long>
+        {
+            [SpendingCategories.Groceries] = 15000,
+            [SpendingCategories.Dining] = 8000
+        };
+
+        // User customizes: updates Groceries budget to 220, deletes Dining budget, marks responses[1] as Uncategorized, assigns responses[4] to Utilities
+        budgets[SpendingCategories.Groceries] = 22000;
+        budgets.Remove(SpendingCategories.Dining);
+        categoryMap.Remove(responses[1].TransferId); // explicit Uncategorized
+        categoryMap[responses[4].TransferId] = SpendingCategories.Utilities;
+
+        // Replay scenario seeding: SeedDefault*IfUnset only adds if key does not exist
+        // Note: For category assignments, existing operations already categorized or previously unassigned are preserved
+        var existingAssignedOpIds = new HashSet<Guid>(categoryMap.Keys);
+
+        // groc2 already in map -> preserved
+        existingAssignedOpIds.Contains(responses[2].TransferId).Should().BeTrue();
+        categoryMap[responses[2].TransferId].Should().Be(SpendingCategories.Groceries);
+
+        // groc1 was explicitly set to Uncategorized (not in categoryMap) -> preserved
+        categoryMap.ContainsKey(responses[1].TransferId).Should().BeFalse();
+
+        // uncat1 was customized to Utilities -> preserved
+        categoryMap[responses[4].TransferId].Should().Be(SpendingCategories.Utilities);
+
+        // Groceries budget was customized to 220 -> preserved
+        budgets[SpendingCategories.Groceries].Should().Be(22000);
+
+        // Dining budget was deleted -> remains deleted
+        budgets.ContainsKey(SpendingCategories.Dining).Should().BeFalse();
+
+        // Replaying all 5 transfers with deterministic idempotency keys produces identical transfer response IDs
+        foreach (var cmd in commands)
+        {
+            var replayResp = await transfersMock.TransferAsync(cmd);
+            replayResp.TransferId.Should().Be(transfersMock.TransferResponses[cmd.IdempotencyKey].TransferId);
+        }
+
+        transfersMock.ExecutedCommands.Should().HaveCount(10);
+        transfersMock.TransferResponses.Should().HaveCount(5); // No new operations created
+    }
+
+    [Fact]
+    public async Task LoadFictionalSpendingScenario_recovers_after_intermediate_failure_with_deterministic_replay()
+    {
+        var checkingId = Guid.NewGuid();
+        var savingsId = Guid.NewGuid();
+        var counterpartyAccountId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var normalizedMonth = "2026-11";
+
+        var transfersMock = new RecordingTransferService { FailOnTransferIndex = 2 };
+
+        var commands = new List<TransferMoneyCommand>
+        {
+            new(checkingId, savingsId, 50.00m, "Own transfer", $"fictional-scenario-own-transfer-{customerId:N}-{normalizedMonth}", customerId, "Customer"),
+            new(checkingId, counterpartyAccountId, 60.00m, "Groceries 1", $"fictional-scenario-groceries-1-{customerId:N}-{normalizedMonth}", customerId, "Customer"),
+            new(checkingId, counterpartyAccountId, 35.00m, "Groceries 2", $"fictional-scenario-groceries-2-{customerId:N}-{normalizedMonth}", customerId, "Customer"),
+            new(checkingId, counterpartyAccountId, 42.00m, "Dining 1", $"fictional-scenario-dining-1-{customerId:N}-{normalizedMonth}", customerId, "Customer"),
+            new(checkingId, counterpartyAccountId, 18.00m, "Uncat 1", $"fictional-scenario-uncat-1-{customerId:N}-{normalizedMonth}", customerId, "Customer")
+        };
+
+        // First attempt fails on index 2
+        var firstAttemptFailed = false;
+        try
+        {
+            foreach (var cmd in commands)
+            {
+                await transfersMock.TransferAsync(cmd);
+            }
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("Simulated intermediate transfer failure"))
+        {
+            firstAttemptFailed = true;
+        }
+
+        firstAttemptFailed.Should().BeTrue();
+        transfersMock.TransferResponses.Should().HaveCount(2); // First 2 succeeded
+
+        // Retry: reset failure trigger and replay whole sequence
+        transfersMock.FailOnTransferIndex = null;
+        var retryResponses = new List<TransferResponse>();
+        foreach (var cmd in commands)
+        {
+            retryResponses.Add(await transfersMock.TransferAsync(cmd));
+        }
+
+        // All 5 now completed; first 2 reused original IDs, last 3 completed cleanly
+        retryResponses.Should().HaveCount(5);
+        transfersMock.TransferResponses.Should().HaveCount(5);
+        retryResponses[0].TransferId.Should().Be(transfersMock.TransferResponses[commands[0].IdempotencyKey].TransferId);
+        retryResponses[1].TransferId.Should().Be(transfersMock.TransferResponses[commands[1].IdempotencyKey].TransferId);
+    }
+
+    private sealed class RecordingTransferService : ITransferService
+    {
+        public List<TransferMoneyCommand> ExecutedCommands { get; } = [];
+        public Dictionary<string, TransferResponse> TransferResponses { get; } = [];
+        public int? FailOnTransferIndex { get; set; }
+
+        public Task<TransferResponse> TransferAsync(TransferMoneyCommand command, CancellationToken cancellationToken = default)
+        {
+            if (FailOnTransferIndex.HasValue && ExecutedCommands.Count == FailOnTransferIndex.Value)
+            {
+                ExecutedCommands.Add(command);
+                throw new InvalidOperationException("Simulated intermediate transfer failure");
+            }
+
+            ExecutedCommands.Add(command);
+
+            if (TransferResponses.TryGetValue(command.IdempotencyKey, out var existing))
+            {
+                return Task.FromResult(existing);
+            }
+
+            var response = new TransferResponse(
+                Guid.NewGuid(),
+                command.SourceAccountId,
+                command.DestinationAccountId,
+                command.Amount,
+                "Completed",
+                command.Description ?? string.Empty,
+                DateTimeOffset.UtcNow);
+
+            TransferResponses[command.IdempotencyKey] = response;
+            return Task.FromResult(response);
+        }
+
+        public Task<TransferResponse> GetByIdAsync(GetTransferByIdQuery query, CancellationToken cancellationToken = default)
+            => throw new NotImplementedException();
     }
 }

@@ -47,7 +47,8 @@ public static class InvestigationTools
     public const string Delivery = "inspect_delivery";
     public const string Journal = "inspect_journal";
     public const string Idempotency = "inspect_idempotency";
+    public const string RiskAssessment = "inspect_risk_assessment";
 
     public static bool IsAllowed(string name)
-        => name is Payment or Delivery or Journal or Idempotency;
+        => name is Payment or Delivery or Journal or Idempotency or RiskAssessment;
 }
