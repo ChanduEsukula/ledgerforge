@@ -1,0 +1,322 @@
+{
+  "metadata": {
+    "title": "LedgerForge Intelligence Model Evaluation Artifacts",
+    "createdAtUtc": "2026-11-22T01:29:31Z",
+    "environment": {
+      "pythonVersion": "3.13.7",
+      "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+      "processor": "arm"
+    },
+    "dataset": {
+      "name": "CardSim Synthetic Financial Transaction Stream",
+      "generatorVersion": "cardsim-1.0.0",
+      "commit": "eb8b73cf78a6f3267c219417a79b9d1e4d8c9c5e",
+      "seed": 42,
+      "nPayers": 300,
+      "nDays": 30,
+      "totalTransactions": 8856,
+      "fraudPrevalence": 0.01
+    },
+    "splits": {
+      "trainSamples": 4870,
+      "calibrationSamples": 1328,
+      "validationSamples": 1328,
+      "testSamples": 1330,
+      "testPrevalence": 0.006
+    },
+    "artifactsSha256": {
+      "hist_gradient_boosting.joblib": "1793895b36da690470611fb165e2af137128bb0b57ed435f71725b853c87d401",
+      "random_forest.joblib": "37b5f38589e08ed81682c17d683ba88cb30836524392ad72854be8624bd44aa7",
+      "logistic_regression.joblib": "cc5e4e6f17618d99bff569955abcad60339b9a7756e4f23eb6aa1e67f6b23ee8",
+      "rule_baseline.joblib": "2253fd07c4f1eb5832dfb7ed990301c00661b94b8fc477d069d8702062357e9a",
+      "autoencoder.joblib": "eaa64f512062902643407ebf329019bfb56b725fe9c194e99c565cc9f1e49c51",
+      "isolation_forest.joblib": "189b6158b95609dca4245ad69eac59bb8088381a4d869716e8b76eff301cd2f8",
+      "statistical.joblib": "5bb68e0e4b2d9663737f0bdd07d953d1bd09cbdfbfdcd975a1abd703d7591b31"
+    }
+  },
+  "supervisedModels": [
+    {
+      "key": "hist_gradient_boosting",
+      "name": "HistGradientBoosting (Primary)",
+      "algorithm": "Gradient Boosted Trees (sklearn)",
+      "version": "1.0.0",
+      "isPrimary": true,
+      "threshold": 0.24,
+      "sampleCount": 1330,
+      "positiveCount": 8,
+      "negativeCount": 1322,
+      "prAuc": 0.544,
+      "rocAuc": 0.994,
+      "precision": 0.429,
+      "recall": 0.375,
+      "f1Score": 0.4,
+      "specificity": 0.997,
+      "falsePositiveRate": 0.003,
+      "brierScore": 0.0043,
+      "ece": 0.005,
+      "latencyMs": 2.18,
+      "confusionMatrix": {
+        "tn": 1318,
+        "fp": 4,
+        "fn": 5,
+        "tp": 3
+      },
+      "featureImportance": [
+        {
+          "feature": "amount",
+          "importance": 0.28
+        },
+        {
+          "feature": "credit_card",
+          "importance": 0.05
+        },
+        {
+          "feature": "remote",
+          "importance": 0.35
+        },
+        {
+          "feature": "hour",
+          "importance": 0.12
+        },
+        {
+          "feature": "distance",
+          "importance": 0.2
+        }
+      ]
+    },
+    {
+      "key": "random_forest",
+      "name": "Random Forest Ensemble",
+      "algorithm": "Cost-Sensitive Balanced Random Forest (100 Trees)",
+      "version": "1.0.0",
+      "isPrimary": false,
+      "threshold": 0.24,
+      "sampleCount": 1330,
+      "positiveCount": 8,
+      "negativeCount": 1322,
+      "prAuc": 0.283,
+      "rocAuc": 0.981,
+      "precision": 0.3,
+      "recall": 0.375,
+      "f1Score": 0.333,
+      "specificity": 0.995,
+      "falsePositiveRate": 0.0053,
+      "brierScore": 0.0049,
+      "ece": 0.0025,
+      "latencyMs": 11.03,
+      "confusionMatrix": {
+        "tn": 1315,
+        "fp": 7,
+        "fn": 5,
+        "tp": 3
+      },
+      "featureImportance": [
+        {
+          "feature": "amount",
+          "importance": 0.4551
+        },
+        {
+          "feature": "credit_card",
+          "importance": 0.1727
+        },
+        {
+          "feature": "remote",
+          "importance": 0.0632
+        },
+        {
+          "feature": "hour",
+          "importance": 0.1249
+        },
+        {
+          "feature": "distance",
+          "importance": 0.1842
+        }
+      ]
+    },
+    {
+      "key": "logistic_regression",
+      "name": "Logistic Regression Baseline",
+      "algorithm": "L2-Penalized Logistic Regression with StandardScaler",
+      "version": "1.0.0",
+      "isPrimary": false,
+      "threshold": 0.09,
+      "sampleCount": 1330,
+      "positiveCount": 8,
+      "negativeCount": 1322,
+      "prAuc": 0.256,
+      "rocAuc": 0.942,
+      "precision": 0.182,
+      "recall": 0.25,
+      "f1Score": 0.211,
+      "specificity": 0.993,
+      "falsePositiveRate": 0.0068,
+      "brierScore": 0.0054,
+      "ece": 0.0022,
+      "latencyMs": 0.48,
+      "confusionMatrix": {
+        "tn": 1313,
+        "fp": 9,
+        "fn": 6,
+        "tp": 2
+      },
+      "featureImportance": [
+        {
+          "feature": "amount",
+          "importance": 0.2339
+        },
+        {
+          "feature": "credit_card",
+          "importance": 0.2295
+        },
+        {
+          "feature": "remote",
+          "importance": 0.2577
+        },
+        {
+          "feature": "hour",
+          "importance": 0.0914
+        },
+        {
+          "feature": "distance",
+          "importance": 0.1874
+        }
+      ]
+    },
+    {
+      "key": "rule_baseline",
+      "name": "Deterministic Rule Baseline",
+      "algorithm": "Quantile Domain Heuristics",
+      "version": "1.0.0",
+      "isPrimary": false,
+      "threshold": 0.51,
+      "sampleCount": 1330,
+      "positiveCount": 8,
+      "negativeCount": 1322,
+      "prAuc": 0.037,
+      "rocAuc": 0.882,
+      "precision": 0.062,
+      "recall": 0.125,
+      "f1Score": 0.083,
+      "specificity": 0.989,
+      "falsePositiveRate": 0.0113,
+      "brierScore": 0.0513,
+      "ece": 0.1477,
+      "latencyMs": 0.09,
+      "confusionMatrix": {
+        "tn": 1307,
+        "fp": 15,
+        "fn": 7,
+        "tp": 1
+      },
+      "featureImportance": [
+        {
+          "feature": "amount",
+          "importance": 0.28
+        },
+        {
+          "feature": "credit_card",
+          "importance": 0.05
+        },
+        {
+          "feature": "remote",
+          "importance": 0.35
+        },
+        {
+          "feature": "hour",
+          "importance": 0.12
+        },
+        {
+          "feature": "distance",
+          "importance": 0.2
+        }
+      ]
+    }
+  ],
+  "unsupervisedAnomalyModels": [
+    {
+      "key": "autoencoder",
+      "name": "Deep Tabular Autoencoder",
+      "algorithm": "PyTorch 7-layer feedforward Autoencoder (Bottleneck latent_dim=4, GELU, BatchNorm1d)",
+      "version": "1.0.0",
+      "threshold": 0.5387,
+      "sampleCount": 1330,
+      "anomalyCount": 8,
+      "normalCount": 1322,
+      "precision": 0.062,
+      "recall": 0.375,
+      "f1Score": 0.107,
+      "falsePositiveRate": 0.034,
+      "prAuc": 0.2,
+      "rocAuc": 0.92,
+      "latencyMs": 3.94,
+      "confusionMatrix": {
+        "tn": 1277,
+        "fp": 45,
+        "fn": 5,
+        "tp": 3
+      },
+      "modelComplexity": {
+        "type": "Deep Learning (PyTorch Autoencoder)",
+        "parameter_count": 569,
+        "latent_dim": 4,
+        "hidden_dim": 16,
+        "epochs": 15
+      }
+    },
+    {
+      "key": "isolation_forest",
+      "name": "Isolation Forest",
+      "algorithm": "Tree Partitioning Ensemble (100 estimators, 3% contamination)",
+      "version": "1.0.0",
+      "threshold": 0.5,
+      "sampleCount": 1330,
+      "anomalyCount": 8,
+      "normalCount": 1322,
+      "precision": 0.103,
+      "recall": 0.5,
+      "f1Score": 0.17,
+      "falsePositiveRate": 0.0265,
+      "prAuc": 0.213,
+      "rocAuc": 0.938,
+      "latencyMs": 5.11,
+      "confusionMatrix": {
+        "tn": 1287,
+        "fp": 35,
+        "fn": 4,
+        "tp": 4
+      },
+      "modelComplexity": {
+        "type": "Tree Ensemble (Isolation Forest)",
+        "n_estimators": 100,
+        "contamination": 0.03
+      }
+    },
+    {
+      "key": "statistical",
+      "name": "Statistical Quantile / MAD Baseline",
+      "algorithm": "Robust Median Absolute Deviation (MAD) & Top-k Z-score Bounding",
+      "version": "1.0.0",
+      "threshold": 0.3775,
+      "sampleCount": 1330,
+      "anomalyCount": 8,
+      "normalCount": 1322,
+      "precision": 0.06,
+      "recall": 0.5,
+      "f1Score": 0.107,
+      "falsePositiveRate": 0.0477,
+      "prAuc": 0.109,
+      "rocAuc": 0.928,
+      "latencyMs": 0.05,
+      "confusionMatrix": {
+        "tn": 1259,
+        "fp": 63,
+        "fn": 4,
+        "tp": 4
+      },
+      "modelComplexity": {
+        "type": "Statistical (Median / MAD Bounding)",
+        "top_k_features": 3
+      }
+    }
+  ]
+}

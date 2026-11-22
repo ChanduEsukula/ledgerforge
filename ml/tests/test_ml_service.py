@@ -1,0 +1,168 @@
+"""Tests for the FastAPI ML inference microservice."""
+
+from __future__ import annotations
+
+import os
+import pytest
+from fastapi.testclient import TestClient
+
+from ledgerforge_ml.service.main import app
+from ledgerforge_ml.service.registry import registry
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def test_get_health(client: TestClient) -> None:
+    response = client.get("/health")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "healthy"
+    assert data["service"] == "ledgerforge-ml"
+    assert "device" in data
+    assert len(data["loaded_models"]) > 0
+
+
+def test_get_models_registry(client: TestClient) -> None:
+    response = client.get("/api/v1/ml/models")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["service_name"] == "ledgerforge-ml"
+    models = data["registered_models"]
+    assert len(models) >= 4
+
+    names = [m["name"] for m in models]
+    assert any("hist-gradient-boosting" in name for name in names)
+    assert any("autoencoder" in name for name in names)
+    assert any("isolation-forest" in name for name in names)
+
+
+def test_get_evaluation_artifacts(client: TestClient) -> None:
+    response = client.get("/api/v1/ml/evaluation-artifacts")
+    assert response.status_code == 200
+    data = response.json()
+    assert "metadata" in data
+    assert "supervisedModels" in data
+    assert "unsupervisedAnomalyModels" in data
+    assert len(data["supervisedModels"]) >= 3
+    assert len(data["unsupervisedAnomalyModels"]) >= 2
+    assert "artifactsSha256" in data["metadata"]
+
+
+def test_predict_fraud_success(client: TestClient) -> None:
+    payload = {
+        "transaction_id": "TX-TEST-001",
+        "amount": 250.75,
+        "credit_card": 1,
+        "remote": 1,
+        "hour": 3,
+        "distance": 45.0,
+        "model_preference": "hist_gradient_boosting",
+    }
+    response = client.post("/api/v1/ml/fraud/predict", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["transaction_id"] == "TX-TEST-001"
+    assert 0.0 <= data["fraud_probability"] <= 1.0
+    assert data["risk_band"] in ["Low", "Medium", "High"]
+    assert data["is_advisory_only"] is True
+    assert data["authoritative_accounting_impact"] == "NONE"
+    assert len(data["top_contributing_features"]) > 0
+
+
+def test_predict_fraud_invalid_amount(client: TestClient) -> None:
+    payload = {
+        "transaction_id": "TX-TEST-002",
+        "amount": -50.0,  # Invalid: negative
+        "credit_card": 1,
+        "remote": 0,
+        "hour": 14,
+        "distance": 5.0,
+    }
+    response = client.post("/api/v1/ml/fraud/predict", json=payload)
+    assert response.status_code == 422  # Unprocessable Entity from Pydantic
+
+
+def test_predict_anomaly_autoencoder(client: TestClient) -> None:
+    payload = {
+        "transaction_id": "TX-TEST-003",
+        "amount": 1500.0,
+        "credit_card": 1,
+        "remote": 1,
+        "hour": 4,
+        "distance": 120.0,
+        "method": "autoencoder",
+    }
+    response = client.post("/api/v1/ml/anomaly/predict", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["transaction_id"] == "TX-TEST-003"
+    assert data["method"] == "autoencoder"
+    assert 0.0 <= data["anomaly_score"] <= 1.0
+    assert isinstance(data["is_anomaly"], bool)
+    assert data["reconstruction_error"] is not None
+    assert data["is_advisory_only"] is True
+
+
+def test_predict_anomaly_isolation_forest(client: TestClient) -> None:
+    payload = {
+        "transaction_id": "TX-TEST-004",
+        "amount": 25.0,
+        "credit_card": 0,
+        "remote": 0,
+        "hour": 12,
+        "distance": 2.0,
+        "method": "isolation_forest",
+    }
+    response = client.post("/api/v1/ml/anomaly/predict", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["transaction_id"] == "TX-TEST-004"
+    assert data["method"] == "isolation_forest"
+    assert 0.0 <= data["anomaly_score"] <= 1.0
+    assert data["is_advisory_only"] is True
+
+
+def test_api_key_auth_flow(monkeypatch: pytest.MonkeyPatch, client: TestClient) -> None:
+    monkeypatch.setenv("LEDGERFORGE_ML_API_KEY", "super-secret-production-key-99")
+    payload = {
+        "transaction_id": "TX-AUTH-001",
+        "amount": 100.0,
+        "credit_card": 1,
+        "remote": 0,
+        "hour": 12,
+        "distance": 5.0,
+    }
+
+    # Request without key -> 401 Unauthorized
+    resp_no_key = client.post("/api/v1/ml/fraud/predict", json=payload)
+    assert resp_no_key.status_code == 401
+    assert "Unauthorized" in resp_no_key.json()["detail"]
+
+    # Request with wrong key -> 401 Unauthorized
+    resp_bad_key = client.post(
+        "/api/v1/ml/fraud/predict",
+        json=payload,
+        headers={"X-API-Key": "wrong-key"},
+    )
+    assert resp_bad_key.status_code == 401
+
+    # Request with valid key -> 200 OK
+    resp_valid = client.post(
+        "/api/v1/ml/fraud/predict",
+        json=payload,
+        headers={"X-API-Key": "super-secret-production-key-99"},
+    )
+    assert resp_valid.status_code == 200
+    assert resp_valid.json()["transaction_id"] == "TX-AUTH-001"
+
+
+def test_registry_loaded_disk_artifacts() -> None:
+    assert registry.is_initialized is True
+    assert len(registry.fraud_models) >= 4
+    assert len(registry.anomaly_models) >= 2
+    assert "hist_gradient_boosting" in registry.fraud_models
+    assert "autoencoder" in registry.anomaly_models

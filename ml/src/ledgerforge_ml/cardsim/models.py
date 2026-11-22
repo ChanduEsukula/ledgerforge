@@ -7,10 +7,22 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, ClassifierMixin
-from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+
+try:
+    import xgboost as xgb
+    _HAS_XGBOOST = True
+except ImportError:
+    _HAS_XGBOOST = False
+
+try:
+    import lightgbm as lgb
+    _HAS_LIGHTGBM = True
+except ImportError:
+    _HAS_LIGHTGBM = False
 
 
 class DeterministicCardSimRuleBaseline(ClassifierMixin, BaseEstimator):
@@ -91,7 +103,10 @@ def build_cardsim_model(model_name: str, seed: int = 42) -> BaseEstimator:
     Supported model names:
     - 'rule_baseline'
     - 'logistic_regression'
+    - 'random_forest'
     - 'hist_gradient_boosting'
+    - 'xgboost'
+    - 'lightgbm'
     """
     if model_name == "rule_baseline":
         return DeterministicCardSimRuleBaseline()
@@ -110,12 +125,46 @@ def build_cardsim_model(model_name: str, seed: int = 42) -> BaseEstimator:
             ),
         ])
 
+    if model_name == "random_forest":
+        return RandomForestClassifier(
+            n_estimators=100,
+            max_depth=6,
+            class_weight="balanced",
+            random_state=seed,
+            n_jobs=-1,
+        )
+
     if model_name == "hist_gradient_boosting":
         return HistGradientBoostingClassifier(
             random_state=seed,
             max_iter=100,
             class_weight="balanced",
             min_samples_leaf=20,
+        )
+
+    if model_name == "xgboost":
+        if not _HAS_XGBOOST:
+            raise RuntimeError("XGBoost is not installed.")
+        return xgb.XGBClassifier(
+            n_estimators=100,
+            max_depth=4,
+            learning_rate=0.1,
+            eval_metric="logloss",
+            random_state=seed,
+            n_jobs=-1,
+        )
+
+    if model_name == "lightgbm":
+        if not _HAS_LIGHTGBM:
+            raise RuntimeError("LightGBM is not installed.")
+        return lgb.LGBMClassifier(
+            n_estimators=100,
+            max_depth=4,
+            learning_rate=0.1,
+            class_weight="balanced",
+            random_state=seed,
+            verbose=-1,
+            n_jobs=-1,
         )
 
     raise ValueError(f"Unknown CardSim model name: '{model_name}'.")

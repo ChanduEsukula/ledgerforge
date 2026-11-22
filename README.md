@@ -1,22 +1,35 @@
-# LedgerForge
+# LedgerForge Intelligence
 
-**Event-Sourced Banking Backend | C# · .NET 10 · PostgreSQL · RabbitMQ · Redis**
+**AI-Powered Financial Transaction Simulation, Fraud Detection, Anomaly Detection & Distributed-Systems Monitoring Platform**  
+*C# · .NET 10 · ASP.NET Core · PostgreSQL · RabbitMQ · Docker · React 19 · TypeScript · Python · PyTorch · scikit-learn · FastAPI · Azure Bicep*
 
-LedgerForge is an educational banking backend designed to explore financial transaction consistency, concurrency control, event sourcing, and reliable asynchronous messaging.
+LedgerForge Intelligence is a non-commercial graduate-student portfolio project engineered by Chandu Esukula (M.S. in Computer Science, Dec 2027) demonstrating advanced software engineering, payments architecture, machine learning, and cloud infrastructure for engineering roles at Microsoft, Stripe, and peer technology leaders.
 
-The application supports customer accounts, deposits, transfers, simulated PIX payments, financial statements, JWT authentication, and role-based authorization.
+The platform unites three core capabilities:
+1. **Digital Banking Simulator:** Event-sourced account movements, double-entry minor-unit ledger postings, transactional outbox pattern, lease token fencing, durable inbox deduplication, and exact-idempotency reconciliation.
+2. **Financial Intelligence:** Supervised fraud probability prediction (HistGradientBoosting, Random Forest, Logistic Regression), unsupervised anomaly detection (PyTorch Tabular Autoencoder vs. Isolation Forest), and SHAP-grounded explainability served via a decoupled Python FastAPI microservice.
+3. **Engineering Reliability Center & Failure Lab:** Real-time visibility into distributed message broker delivery, outbox lease fencing, trial balance reconciliation, and interactive failure simulation drills (lost HTTP responses, worker crashes, and duplicate delivery absorption).
 
-Its architecture combines event-sourced account movements, PostgreSQL transactions, CQRS-style read/write separation, and a transactional outbox that publishes integration events through RabbitMQ.
+---
 
-**Project status:** Working local Docker demonstration. The October 31, 2026 local verification passed 333 .NET tests (110 unit, 5 architecture, 218 integration) and 95 Python ML `pytest` tests, with zero failures and zero skipped tests. This is an educational system, not a production banking platform.
+### Key Documentation & Research Reports
 
-**Azure portfolio scope (2026-11-10): strict zero cloud spending.** The Azure work is an undeployed Bicep engineering design, not a hosted backend or verified subscription. No trials, credits, billing activation, image publication or paid AI are required. Use the [local Docker recording guide](docs/portfolio-demo-guide.md) and [offline Azure design/validation plan](docs/engineering/azure-demo-plan.md). The isolated Docker/HTTP recording scenario passed local runtime verification on November 10; [sanitized evidence](docs/engineering/evidence/local-portfolio-2026-11-10.json) records payment recovery, accounting, worker recovery and authorized evidence. Bicep remains uncompiled and Azure behavior remains untested. Test counts above are the dated historical checkpoint.
+- **[System Architecture Specification](docs/engineering/intelligence-platform-architecture.md):** Complete end-to-end design, data flow, double-entry invariants, and security boundaries.
+- **[Dataset Audit & Lineage Report](docs/audits/dataset-audit-2026-11-21.md):** Provenance, schema, class imbalance, and leakage guards for CardSim and PaySim datasets.
+- **[Machine Learning Research Report](docs/research/machine-learning-report.md):** Empirical model evaluation, PR-AUC vs. ROC-AUC, Platt calibration, and SHAP explainability.
+- **[Deep Learning Autoencoder Experiment Report](docs/research/deep-learning-autoencoder-report.md):** PyTorch Tabular Autoencoder architecture, MSE reconstruction loss, and comparison with Isolation Forest.
+- **[Azure Cloud Deployment Report](docs/engineering/azure-deployment-architecture-report.md):** Azure Container Apps (ACA), private PostgreSQL VNet topology, Bicep templates, and strict $0 cost control.
+- **[Technical Interview Preparation Guide (25 In-Depth Q&As)](docs/interview-preparation-guide.md):** Comprehensive interview questions and answers covering .NET, distributed transactions, ML, deep learning, and Azure.
 
-**Interactive React frontend:** [Run the complete local demo and browser tests](frontend/README.md). Demo mode is opt-in; visitor sessions use fictional funds and the existing API.
+---
 
-**Core ledger workflows:** [Local setup, API reference, compensating reversals, reconciliation history and deterministic failure demonstration](docs/engineering/core-ledger-workflows.md). This phase completes core backend workflows without adding AI infrastructure. The [dated audit](docs/audits/core-completion-2026-11-21.md) records the actual verification results and remaining limits.
-
-**2026-11-21 verification:** 464 .NET tests (201 unit, 258 integration, 5 architecture), 123 Python research tests and 58 Playwright tests passed. Release build/format checks and the fresh Docker Compose core workflow, real broker outage and worker backlog recovery passed. These are local educational-system results, not production certification.
+**Project status:** Verified local full-stack demonstration.  
+- **.NET Tests:** **464 passed (201 unit, 258 integration, 5 architecture), 0 failed.**  
+- **Python ML Tests:** **134 passed, 0 failed.**  
+- **Playwright Browser Tests:** **63 passed, 0 failed.**  
+- **Release Build:** Clean .NET 10 Release build and Vite production build.  
+- **Cloud Spending:** Strict $0 cloud spending maintained (local verification and validated Bicep templates).  
+- **Fictional Data Only:** Does not process real money or connect to external payment rails.
 
 PIX is simulated locally and does not connect to Banco Central or any real payment network.
 

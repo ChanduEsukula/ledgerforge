@@ -1,3 +1,5 @@
+import defaultEvaluationArtifacts from '../data/evaluationArtifacts.json'
+
 export type AccountId = 'checking' | 'savings'
 export interface Account {
   id: AccountId
@@ -157,6 +159,133 @@ export interface TransferEvidenceBundle {
   recommendedOperatorChecks: string[]
   invariantsEnforced: string[]
   isReadOnly: boolean
+}
+
+export interface SupervisedModelMetricArtifact {
+  key: string
+  name: string
+  algorithm: string
+  version: string
+  isPrimary: boolean
+  threshold: number
+  sampleCount: number
+  positiveCount: number
+  negativeCount: number
+  prAuc: number
+  rocAuc: number | null
+  precision: number
+  recall: number
+  f1Score: number
+  specificity: number
+  falsePositiveRate: number
+  brierScore: number
+  ece: number
+  latencyMs: number
+  confusionMatrix: { tn: number; fp: number; fn: number; tp: number }
+  featureImportance: Array<{ feature: string; importance: number }>
+}
+
+export interface UnsupervisedAnomalyMetricArtifact {
+  key: string
+  name: string
+  algorithm: string
+  version: string
+  threshold: number
+  sampleCount: number
+  anomalyCount: number
+  normalCount: number
+  precision: number
+  recall: number
+  f1Score: number
+  falsePositiveRate: number
+  prAuc: number | null
+  rocAuc: number | null
+  latencyMs: number
+  confusionMatrix: { tn: number; fp: number; fn: number; tp: number }
+  modelComplexity: Record<string, unknown>
+}
+
+export interface MlEvaluationArtifacts {
+  metadata: {
+    title: string
+    createdAtUtc: string
+    environment: { pythonVersion: string; platform: string; processor: string }
+    dataset: {
+      name: string
+      generatorVersion: string
+      commit: string
+      seed: number
+      nPayers: number
+      nDays: number
+      totalTransactions: number
+      fraudPrevalence: number
+    }
+    splits: {
+      trainSamples: number
+      calibrationSamples: number
+      validationSamples: number
+      testSamples: number
+      testPrevalence: number
+    }
+    artifactsSha256: Record<string, string>
+  }
+  supervisedModels: SupervisedModelMetricArtifact[]
+  unsupervisedAnomalyModels: UnsupervisedAnomalyMetricArtifact[]
+}
+
+export interface LiveFraudInferenceRequest {
+  transaction_id: string
+  amount: number
+  credit_card: number
+  remote: number
+  hour: number
+  distance: number
+  payer_prior_tx_count_24h?: number
+  model_preference?: 'hist_gradient_boosting' | 'random_forest' | 'logistic_regression' | 'rule_baseline'
+}
+
+export interface LiveFeatureContribution {
+  feature_name: string
+  feature_value: number
+  contribution: number
+  direction: 'increases_risk' | 'decreases_risk' | 'neutral'
+  narrative: string
+}
+
+export interface LiveFraudInferenceResponse {
+  transaction_id: string
+  model_name: string
+  model_version: string
+  fraud_probability: number
+  risk_band: 'Low' | 'Medium' | 'High'
+  threshold: number
+  top_contributing_features: LiveFeatureContribution[]
+  inference_latency_ms: number
+  is_advisory_only: boolean
+  authoritative_accounting_impact: string
+}
+
+export interface LiveAnomalyInferenceRequest {
+  transaction_id: string
+  amount: number
+  credit_card: number
+  remote: number
+  hour: number
+  distance: number
+  method?: 'autoencoder' | 'isolation_forest' | 'statistical'
+}
+
+export interface LiveAnomalyInferenceResponse {
+  transaction_id: string
+  method: string
+  model_version: string
+  anomaly_score: number
+  is_anomaly: boolean
+  threshold: number
+  reconstruction_error?: number | null
+  inference_latency_ms: number
+  is_advisory_only: boolean
+  authoritative_accounting_impact: string
 }
 interface ProvisionedAccount { accountId: string; name: string; balance: number }
 interface DemoSession { sessionId: string; accessToken: string; expiresAt: string; accounts: ProvisionedAccount[] }
@@ -572,6 +701,44 @@ class BankingApi {
       )
     }
     return (await res.json()) as TransferEvidenceBundle
+  }
+
+  async getMlEvaluationArtifacts(): Promise<MlEvaluationArtifacts> {
+    try {
+      const res = await fetch('/api/v1/ml/evaluation-artifacts')
+      if (res.ok) {
+        return (await res.json()) as MlEvaluationArtifacts
+      }
+    } catch {
+      // In standalone, offline, or mock mode: return verified bundled artifacts
+    }
+    return defaultEvaluationArtifacts as unknown as MlEvaluationArtifacts
+  }
+
+  async predictLiveFraud(req: LiveFraudInferenceRequest): Promise<LiveFraudInferenceResponse> {
+    const res = await fetch('/api/v1/ml/fraud/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    })
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '')
+      throw new Error(`ML Fraud Inference failed (HTTP ${res.status}): ${detail}`)
+    }
+    return (await res.json()) as LiveFraudInferenceResponse
+  }
+
+  async predictLiveAnomaly(req: LiveAnomalyInferenceRequest): Promise<LiveAnomalyInferenceResponse> {
+    const res = await fetch('/api/v1/ml/anomaly/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    })
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '')
+      throw new Error(`ML Anomaly Inference failed (HTTP ${res.status}): ${detail}`)
+    }
+    return (await res.json()) as LiveAnomalyInferenceResponse
   }
 }
 export const bankingApi = new BankingApi()

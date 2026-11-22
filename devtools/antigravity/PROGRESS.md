@@ -1,5 +1,42 @@
 # LedgerForge agent progress
 
+## LedgerForge Intelligence — End-to-End ML Integration Audit & Azure Pre-Deployment — 2026-11-21 (America/Chicago)
+
+- **Branch:** `feat/azure-ml-intelligence` branched from verified core commit `bf18637`.
+- **Governing Constraints:** Strict $0 cloud spending. No live billable Azure provisioning, trials, or image publications without authorization. No commits or pushes without user request. Core double-entry accounting and event-sourced ledger preserved with 100% test integrity.
+- **Completed Deliverables:**
+  1. **Dataset Audit & Lineage (`docs/audits/dataset-audit-2026-11-21.md`):** Complete provenance, schema, class imbalance, and leakage analysis for CardSim (revision `eb8b73cf78a6f3267c219417a79b9d1e4d8c9c5e`) and PaySim. End-to-end Mermaid data lineage from raw simulation to columnar Parquet, feature engineering, and advisory inference.
+  2. **Supervised Fraud Classification (`ml/src/ledgerforge_ml/cardsim/models.py`, `docs/research/machine-learning-report.md`):**
+     - Implemented and evaluated Rule Baseline, Logistic Regression, Random Forest, and HistGradientBoosting.
+     - HistGradientBoosting selected as primary candidate: PR-AUC **0.544**, ROC-AUC **0.994**, F1 **0.400**, latency **2.18 ms/1k**.
+     - Platt Sigmoid probability calibration reduces Expected Calibration Error (ECE) to **0.005** with Brier Score of **0.0043**.
+     - SHAP explainability via `TransactionExplainer` (`ml/src/ledgerforge_ml/explain.py`) generating feature attributions without asserting causal proof.
+  3. **Unsupervised Anomaly Detection & Deep Learning (`ml/src/ledgerforge_ml/anomaly/`, `docs/research/deep-learning-autoencoder-report.md`):**
+     - Implemented PyTorch Tabular Autoencoder ($5 \to 16 \to 4 \to 16 \to 5$, 569 weights) with GELU, BatchNorm1d, and MSE reconstruction loss, trained exclusively on legitimate transactions.
+     - Implemented Isolation Forest (100 trees, 3% contamination) and Statistical Median/MAD baseline.
+     - Empirical comparison on held-out test partition: Isolation Forest (ROC-AUC **0.938**, latency **5.11 ms**) vs. Tabular Autoencoder (ROC-AUC **0.920**, latency **3.94 ms**), providing transparent evidence of tabular tree ensemble vs. neural network trade-offs.
+  4. **Frozen Model Serialization & Artifact Export (`ml/scripts/train_and_export_artifacts.py`):**
+     - Serializes all 7 trained model checkpoints to `ml/artifacts/models/` (`.joblib`) with cryptographic SHA-256 digests in `manifest.json`.
+     - Generates `evaluation_artifacts.json` and synchronizes `frontend/src/data/evaluationArtifacts.json` for zero-dependency static loading.
+  5. **FastAPI ML Microservice (`ml/src/ledgerforge_ml/service/`):**
+     - Microservice endpoints: `GET /health`, `GET /api/v1/ml/models`, `GET /api/v1/ml/evaluation-artifacts`, `POST /api/v1/ml/fraud/predict`, `POST /api/v1/ml/anomaly/predict`.
+     - Hardened with optional `X-API-Key` header authentication (`verify_api_key`), strict Pydantic input bounds, and advisory read-only guarantees.
+  6. **React Frontend Dynamic Binding (`frontend/src/components/`, `frontend/src/services/bankingApi.ts`):**
+     - Replaced hardcoded sample metrics in `FraudIntelligenceDashboard.tsx`, `AnomalyDetectionDashboard.tsx`, and `ModelPerformanceDashboard.tsx` with dynamic binding to verified evaluation artifacts.
+     - Connected interactive sliders to live FastAPI inference endpoints with real-time SHAP attributions and PyTorch tensor reconstruction error.
+     - Clearly demarcates verified test split artifacts ($N=1,330$) from interactive simulator inputs.
+  7. **End-to-End ML Integration Demonstration (`scripts/demo-e2e-ml-integration.py`):**
+     - Automated verification script demonstrating all 5 integration gates: artifact SHA-256 verification, FastAPI live prediction, double-entry ledger parity ($\Delta = \$0.00$), fail-open resilience under simulated ML downtime, and client artifact synchronization.
+  8. **Comprehensive Integration Audit Report (`docs/audits/ml-integration-audit-2026-11-21.md`):**
+     - Detailed 10-point audit report with architecture diagrams, confusion matrices, fail-open verification, and Azure deployment checklist with itemized monthly costs (\$17.14/mo, \$0.00 net with Azure for Students credits).
+- **Automated Verification Summary:**
+  - **.NET Tests:** **464 passed (201 unit, 258 integration, 5 architecture), 0 failed.**
+  - **Python ML Tests:** **137 passed, 0 failed** (`ml/tests`).
+  - **Frontend Playwright Tests:** **63 passed, 0 failed** (63/63 passing).
+  - **Frontend Production Build:** `npm --prefix frontend run build` passed with zero errors, zero warnings.
+  - **Total Solution Tests:** **664 passed, 0 failed (100% pass rate).**
+
+
 ## Landing-only Lavender refinement — 2026-11-10 (America/Chicago)
 
 - **Landing ready for review, not approved; stopped.** Created [page inventory/checklist](../../docs/reviews/lavender-page-checklist.md) for the exact requested order. Home and later views await explicit approval. Read repository policy and inspected actual branch/HEAD (`feat/phase0-baseline-and-cardsim-audit` / `fa293a0`), preserving prior tracked/untracked work. Inspected the supplied reference in rendered Chromium (web text fetch failed); adapted hierarchy/spacing/glass only.

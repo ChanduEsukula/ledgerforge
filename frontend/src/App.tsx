@@ -27,6 +27,11 @@ import {
 import { PaymentTransferGraphic } from "./components/PaymentTransferGraphic"
 import { FaqSection } from "./components/FaqSection"
 import { ArchitectureDiagram } from "./components/ArchitectureDiagram"
+import { FraudIntelligenceDashboard } from "./components/FraudIntelligenceDashboard"
+import { AnomalyDetectionDashboard } from "./components/AnomalyDetectionDashboard"
+import { ModelPerformanceDashboard } from "./components/ModelPerformanceDashboard"
+import { ReliabilityCenterDashboard } from "./components/ReliabilityCenterDashboard"
+import { FailureSimulationLab } from "./components/FailureSimulationLab"
 import "./Landing.css"
 
 type Page = "home" | "dashboard" | "architecture"
@@ -38,6 +43,11 @@ type DashboardView =
   | "spending"
   | "risk"
   | "assistant"
+  | "fraud-intel"
+  | "anomaly-detection"
+  | "model-perf"
+  | "reliability"
+  | "failure-lab"
 const GITHUB_REPOSITORY = "https://github.com/ChanduEsukula/ledgerforge"
 
 const formatUnits = (value: number) =>
@@ -585,6 +595,15 @@ function Dashboard({
               <button onClick={() => setView("risk")}>Payment Risk AI</button>
               <button onClick={() => setView("transfer")}>Simulated Transfer</button>
             </NavDisclosure>
+            <NavDisclosure label="Intelligence" active={view === "fraud-intel" || view === "anomaly-detection" || view === "model-perf"}>
+              <button onClick={() => setView("fraud-intel")}>Fraud Intelligence</button>
+              <button onClick={() => setView("anomaly-detection")}>Anomaly Detection</button>
+              <button onClick={() => setView("model-perf")}>Model Performance</button>
+            </NavDisclosure>
+            <NavDisclosure label="Reliability" active={view === "reliability" || view === "failure-lab"}>
+              <button onClick={() => setView("reliability")}>Reliability Center</button>
+              <button onClick={() => setView("failure-lab")}>Failure Simulation Lab</button>
+            </NavDisclosure>
             <button className={`nav-tab ${view === "history" ? "active" : ""}`} aria-current={view === "history" ? "page" : undefined} onClick={() => setView("history")}>Activity</button>
             <button className={`nav-tab ${view === "assistant" ? "active" : ""}`} aria-current={view === "assistant" ? "page" : undefined} onClick={() => setView("assistant")}>Money Assistant</button>
             <NavDisclosure label="More" active={view === "spending"}>
@@ -1020,6 +1039,32 @@ function Dashboard({
                 <MoneyAssistantView
                   key={accounts.map((a) => a.number).join(":")}
                 />
+              )}
+
+              {view === "fraud-intel" && (
+                <FraudIntelligenceDashboard
+                  assessments={riskAssessments}
+                  transactions={transactions}
+                  onInspectTransaction={(id) => setInspectedTransactionId(id)}
+                />
+              )}
+
+              {view === "anomaly-detection" && (
+                <AnomalyDetectionDashboard
+                  onInspectTransaction={(id) => setInspectedTransactionId(id)}
+                />
+              )}
+
+              {view === "model-perf" && (
+                <ModelPerformanceDashboard />
+              )}
+
+              {view === "reliability" && (
+                <ReliabilityCenterDashboard />
+              )}
+
+              {view === "failure-lab" && (
+                <FailureSimulationLab />
               )}
             </div>
           )}

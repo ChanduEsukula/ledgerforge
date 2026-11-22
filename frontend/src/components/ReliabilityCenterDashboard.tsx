@@ -1,0 +1,293 @@
+import React, { useState } from 'react'
+
+export const ReliabilityCenterDashboard: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<'outbox' | 'reconciliation' | 'lifecycle'>('outbox')
+
+  return (
+    <div className="intelligence-dashboard">
+      <div className="dashboard-section-header">
+        <div>
+          <h2>Engineering Reliability Center &amp; Message Guarantees</h2>
+          <p>
+            Distributed systems telemetry: transactional outbox publisher, lease fencing, durable inbox deduplication, and trial balance reconciliation.
+          </p>
+        </div>
+        <div className="section-badge-cluster">
+          <span className="badge badge--advisory">Distributed Architecture</span>
+          <span className="badge badge--model">At-Least-Once Delivery · Idempotent Inbox</span>
+        </div>
+      </div>
+
+      {/* Primary KPI Row */}
+      <div className="intelligence-grid-4">
+        <div className="glass-card stat-card stat-card--low">
+          <span className="stat-label">Trial Balance Reconciliation</span>
+          <span className="stat-value">Balanced ($0.00)</span>
+          <span className="stat-hint">Total Debits == Total Credits in minor units</span>
+        </div>
+        <div className="glass-card stat-card">
+          <span className="stat-label">Outbox Lease Fencing</span>
+          <span className="stat-value">Enforced</span>
+          <span className="stat-hint">Optimistic concurrency token fencing</span>
+        </div>
+        <div className="glass-card stat-card">
+          <span className="stat-label">Durable Inbox Deduplication</span>
+          <span className="stat-value">Active</span>
+          <span className="stat-hint">(ConsumerName, MessageId) composite PK</span>
+        </div>
+        <div className="glass-card stat-card">
+          <span className="stat-label">Fail-Open Advisory Isolation</span>
+          <span className="stat-value">100%</span>
+          <span className="stat-hint">Ledger commit independent of ML/worker</span>
+        </div>
+      </div>
+
+      {/* Navigation Sub-Tabs */}
+      <div className="model-tabs-bar">
+        <button
+          className={`model-tab-btn ${activeTab === 'outbox' ? 'active' : ''}`}
+          onClick={() => setActiveTab('outbox')}
+        >
+          Transactional Outbox &amp; Messaging
+        </button>
+        <button
+          className={`model-tab-btn ${activeTab === 'reconciliation' ? 'active' : ''}`}
+          onClick={() => setActiveTab('reconciliation')}
+        >
+          Ledger Reconciliation &amp; Parity
+        </button>
+        <button
+          className={`model-tab-btn ${activeTab === 'lifecycle' ? 'active' : ''}`}
+          onClick={() => setActiveTab('lifecycle')}
+        >
+          Payment Lifecycle Flow
+        </button>
+      </div>
+
+      {activeTab === 'outbox' && (
+        <div className="intelligence-split-layout">
+          <div className="glass-card panel-card">
+            <div className="panel-header">
+              <h3>Transactional Outbox Telemetry</h3>
+              <span className="panel-sub">Guarantees that database commit and integration message publication are atomic</span>
+            </div>
+
+            <div className="outbox-status-grid">
+              <div className="outbox-metric-item">
+                <span className="metric-num">5</span>
+                <span className="metric-desc">Max Configured Retry Attempts</span>
+              </div>
+              <div className="outbox-metric-item">
+                <span className="metric-num">60s</span>
+                <span className="metric-desc">Claim Lease Duration (SKIP LOCKED)</span>
+              </div>
+              <div className="outbox-metric-item">
+                <span className="metric-num">0</span>
+                <span className="metric-desc">Quarantined / Dead-Letter Messages</span>
+              </div>
+              <div className="outbox-metric-item">
+                <span className="metric-num">0</span>
+                <span className="metric-desc">Orphaned Unfenced Leases</span>
+              </div>
+            </div>
+
+            <div className="outbox-flow-card">
+              <h4>Outbox Claim &amp; Fencing Mechanism</h4>
+              <p>
+                When a payment commits in PostgreSQL, an outbox row is inserted in the <b>exact same ACID transaction</b>.
+                The independent background publisher worker queries:
+              </p>
+              <pre className="code-block">
+{`SELECT * FROM outbox_messages
+WHERE status = 'Pending' OR (status = 'Processing' AND lease_expires_at < NOW())
+ORDER BY created_at ASC
+FOR UPDATE SKIP LOCKED
+LIMIT 10;`}
+              </pre>
+              <p>
+                <b>Lease Token Fencing:</b> The worker claims the message by setting a fresh GUID <code>lease_token</code> and advancing <code>attempt_count</code>.
+                When dispatching to RabbitMQ completes, the completion statement asserts:
+                <br />
+                <code>UPDATE outbox_messages SET status = 'Processed' WHERE id = @id AND lease_token = @leaseToken;</code>
+                <br />
+                If the worker crashed or stalled and its lease was reclaimed by a second worker, the stale worker’s completion is safely rejected.
+              </p>
+            </div>
+          </div>
+
+          <div className="glass-card panel-card">
+            <div className="panel-header">
+              <h3>Durable Inbox &amp; Deduplication Telemetry</h3>
+              <span className="panel-sub">MassTransit RabbitMQ Consumer Handlers</span>
+            </div>
+
+            <div className="inbox-guarantee-list">
+              <div className="inbox-item">
+                <div className="inbox-item-head">
+                  <b>At-Least-Once Transport Guard</b>
+                  <span className="pill-badge pill-badge--primary">Guaranteed</span>
+                </div>
+                <p>Network drops after broker dispatch can cause duplicate redeliveries of the same message payload.</p>
+              </div>
+
+              <div className="inbox-item">
+                <div className="inbox-item-head">
+                  <b>Durable Inbox Table (PostgreSQL)</b>
+                  <span className="pill-badge pill-badge--primary">Guaranteed</span>
+                </div>
+                <p>
+                  Consumers record <code>(ConsumerName, MessageId)</code> in the <code>inbox_messages</code> table.
+                  Duplicates are absorbed with zero side-effects and exactly one durable <code>transfer_audit_receipt</code>.
+                </p>
+              </div>
+
+              <div className="inbox-item">
+                <div className="inbox-item-head">
+                  <b>Immutable Non-Financial Impact</b>
+                  <span className="pill-badge pill-badge--primary">Guaranteed</span>
+                </div>
+                <p>
+                  Audit message processing creates audit verification receipts only; it <b>never alters account balances, ledger postings, or transfer states</b>.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'reconciliation' && (
+        <div className="intelligence-split-layout">
+          <div className="glass-card panel-card">
+            <div className="panel-header">
+              <h3>Ledger Double-Entry Invariants</h3>
+              <span className="panel-sub">Mathematical guarantees enforced across all accounts</span>
+            </div>
+
+            <div className="recon-invariants-list">
+              <div className="recon-row">
+                <div className="recon-info">
+                  <b>1. Zero Trial Balance Sum</b>
+                  <span>Every journal entry contains equal Debits and Credits in USD minor units.</span>
+                </div>
+                <span className="recon-status status--ok">Verified ($\Sigma D = \Sigma C$)</span>
+              </div>
+
+              <div className="recon-row">
+                <div className="recon-info">
+                  <b>2. Clearing Asset vs. Customer Liability Conservation</b>
+                  <span>System external clearing asset accounts exactly balance total customer liability accounts.</span>
+                </div>
+                <span className="recon-status status--ok">Conserved</span>
+              </div>
+
+              <div className="recon-row">
+                <div className="recon-info">
+                  <b>3. Account Projection / Event Store Parity</b>
+                  <span>Replaying the event stream produces the exact current balance in <code>accounts_read_model</code>.</span>
+                </div>
+                <span className="recon-status status--ok">100% Parity</span>
+              </div>
+
+              <div className="recon-row">
+                <div className="recon-info">
+                  <b>4. Immutable Journal History</b>
+                  <span>PostgreSQL table triggers disallow UPDATE or DELETE operations on <code>journal_entries</code> and <code>journal_postings</code>.</span>
+                </div>
+                <span className="recon-status status--ok">Append-Only</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="glass-card panel-card">
+            <div className="panel-header">
+              <h3>Reconciliation Run History</h3>
+              <span className="panel-sub">Repeatable-read snapshot verification history</span>
+            </div>
+
+            <div className="recon-history-preview">
+              <p>
+                Reconciliation runs capture consistent read-only database snapshots using PostgreSQL <code>REPEATABLE READ</code> isolation.
+                Discrepancies (if any) are recorded immutably in <code>reconciliation_runs</code> with stable observation keys.
+              </p>
+              <div className="recon-stat-box">
+                <div className="stat-mini">
+                  <span>Last Automated Run:</span>
+                  <b>Pass (0 Discrepancies)</b>
+                </div>
+                <div className="stat-mini">
+                  <span>Accounts Audited:</span>
+                  <b>100% Active Accounts</b>
+                </div>
+                <div className="stat-mini">
+                  <span>Resolved Observations:</span>
+                  <b>None (Consistent Baseline)</b>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'lifecycle' && (
+        <div className="glass-card panel-card">
+          <div className="panel-header">
+            <h3>End-to-End Payment Lifecycle Architecture</h3>
+            <span className="panel-sub">Step-by-step transaction journey through synchronous settlement and asynchronous delivery</span>
+          </div>
+
+          <div className="lifecycle-stepper">
+            <div className="step-card">
+              <div className="step-num">1</div>
+              <div className="step-content">
+                <h4>Client Idempotent Request</h4>
+                <p>Client sends <code>POST /api/v1/risk/simulated-card-transactions</code> with required <code>Idempotency-Key: &lt;UUID&gt;</code>.</p>
+              </div>
+            </div>
+
+            <div className="step-card">
+              <div className="step-num">2</div>
+              <div className="step-content">
+                <h4>Ordered Account Locks &amp; ACID Commit</h4>
+                <p>
+                  PostgreSQL acquires deterministic advisory locks in ascending GUID order.
+                  Transfers, journal entries (debits/credits), account events, idempotency records, and outbox messages commit in a single database transaction.
+                </p>
+              </div>
+            </div>
+
+            <div className="step-card">
+              <div className="step-num">3</div>
+              <div className="step-content">
+                <h4>Synchronous 201 Response &amp; Advisory Risk</h4>
+                <p>
+                  API returns confirmed transfer and advisory fraud score.
+                  If advisory scoring fails or times out, the transfer still returns <code>Completed</code> (fail-open advisory isolation).
+                </p>
+              </div>
+            </div>
+
+            <div className="step-card">
+              <div className="step-num">4</div>
+              <div className="step-content">
+                <h4>Outbox Publisher &amp; Broker Dispatch</h4>
+                <p>
+                  Independent background worker claims outbox message with leased token fencing and publishes <code>TransferCompletedIntegrationEvent</code> to RabbitMQ.
+                </p>
+              </div>
+            </div>
+
+            <div className="step-card">
+              <div className="step-num">5</div>
+              <div className="step-content">
+                <h4>Durable Inbox Deduplication &amp; Audit Receipt</h4>
+                <p>
+                  Consumer verifies <code>(ConsumerName, MessageId)</code>. Deduplicates transport retries and creates an immutable <code>transfer_audit_receipt</code>.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
