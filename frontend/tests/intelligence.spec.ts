@@ -15,7 +15,8 @@ test.describe('LedgerForge Intelligence Dashboards', () => {
 
     await expect(page.getByRole('heading', { name: /Fraud Intelligence & Risk Scoring/ })).toBeVisible()
     await expect(page.locator('.stat-label').filter({ hasText: 'Total Risk Evaluations' })).toBeVisible()
-    await expect(page.locator('.result-title').filter({ hasText: 'Predicted Fraud Probability' })).toBeVisible()
+    await expect(page.locator('.result-title')).toContainText('Illustrative heuristic score')
+    await expect(page.getByText('ML service unavailable · illustrative heuristic', { exact: false })).toBeVisible()
     await expect(page.getByRole('heading', { name: /Contributing Feature Attributions/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: /Model Benchmark Comparisons/ })).toBeVisible()
     await expect(page.locator('.glass-table')).toContainText('HistGradientBoosting')
@@ -53,16 +54,17 @@ test.describe('LedgerForge Intelligence Dashboards', () => {
     await expect(page.locator('.code-block')).toContainText('SKIP LOCKED')
   })
 
-  test('Failure Simulation Lab allows executing distributed failure drills', async ({ page }) => {
+  test('Failure Simulation Lab labels conceptual walkthrough outcomes without claiming verification', async ({ page }) => {
     await page.locator('.horizontal-nav-tabs summary').filter({ hasText: /^Reliability/ }).click()
     await page.getByRole('button', { name: 'Failure Simulation Lab', exact: true }).click()
 
     await expect(page.getByRole('heading', { name: /Failure Simulation Lab/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: /Scenario 1: Lost HTTP Response/ })).toBeVisible()
 
-    const drillBtn = page.getByRole('button', { name: 'Execute Failure Drill' })
+    const drillBtn = page.getByRole('button', { name: 'Play failure walkthrough' })
     await expect(drillBtn).toBeVisible()
     await drillBtn.click()
-    await expect(page.locator('.sim-success-badge')).toContainText('Verified: Checking balance is debited exactly once')
+    await expect(page.locator('.sim-success-badge')).toContainText('Expected outcome (not verified here): Checking balance is debited exactly once')
+    await expect(page.getByText('Conceptual walkthroughs, not live fault injection or verification.', { exact: false })).toBeVisible()
   })
 })

@@ -166,3 +166,45 @@ def test_registry_loaded_disk_artifacts() -> None:
     assert len(registry.anomaly_models) >= 2
     assert "hist_gradient_boosting" in registry.fraud_models
     assert "autoencoder" in registry.anomaly_models
+
+
+def test_health_live_and_ready(client: TestClient) -> None:
+    live = client.get("/health/live")
+    assert live.status_code == 200
+    assert live.json()["status"] == "alive"
+
+    ready = client.get("/health/ready")
+    assert ready.status_code == 200
+    assert ready.json()["status"] == "healthy"
+
+
+def test_production_mode_fails_closed_without_api_key(monkeypatch: pytest.MonkeyPatch, client: TestClient) -> None:
+    monkeypatch.setenv("LEDGERFORGE_ML_ENV", "production")
+    monkeypatch.delenv("LEDGERFORGE_ML_API_KEY", raising=False)
+    resp = client.get("/api/v1/ml/models")
+    assert resp.status_code == 503
+    assert "authentication is not configured" in resp.json()["detail"]
+
+
+def test_rate_limit_enforced(monkeypatch: pytest.MonkeyPatch, client: TestClient) -> None:
+    from ledgerforge_ml.service.main import rate_limiter
+
+    rate_limiter.reset()
+    monkeypatch.setenv("LEDGERFORGE_ML_RATE_LIMIT_PER_MIN", "2")
+    monkeypatch.delenv("LEDGERFORGE_ML_API_KEY", raising=False)
+    monkeypatch.setenv("LEDGERFORGE_ML_ENV", "development")
+
+    payload = {
+        "transaction_id": "TX-RL-001",
+        "amount": 50.0,
+        "credit_card": 1,
+        "remote": 0,
+        "hour": 12,
+        "distance": 3.0,
+    }
+    assert client.post("/api/v1/ml/fraud/predict", json=payload).status_code == 200
+    assert client.post("/api/v1/ml/fraud/predict", json=payload).status_code == 200
+    third = client.post("/api/v1/ml/fraud/predict", json=payload)
+    assert third.status_code == 429
+    assert "Retry-After" in third.headers
+    rate_limiter.reset()

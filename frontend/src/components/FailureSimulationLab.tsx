@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 
 interface SimulationScenario {
   id: string
@@ -62,15 +62,15 @@ Idempotency-Key: X
     description:
       'RabbitMQ message broker is temporarily offline or partitioned when customer transactions arrive.',
     technicalGuarantee:
-      'Financial settlement succeeds with 100% availability. Integration events remain safely quarantined in PostgreSQL outbox_messages until broker connectivity is restored.',
+      'Financial posting does not depend synchronously on the broker; database and application availability are still required. Integration events remain safely quarantined in PostgreSQL outbox_messages until broker connectivity is restored.',
     executionSteps: [
       '1. Broker outage simulated: RabbitMQ connection refused.',
       '2. Customer submits $40.00 payment.',
       '3. PostgreSQL commits financial debit, credit, journal entry, and outbox row with status "Pending".',
       '4. Synchronous API returns 201 Created to the user immediately.',
-      '5. When broker restarts, background OutboxPublisherWorker resumes claims and drains backlog without message loss.',
+      '5. When broker restarts, background OutboxPublisherWorker resumes claims and drains backlog within the configured retry budget; exhausted messages require operator review.',
     ],
-    expectedOutcome: 'Customer payment settles with zero delay. Audit receipts appear asynchronously after broker recovery.',
+    expectedOutcome: 'Financial posting can commit independently of broker availability. Audit receipts appear asynchronously after broker recovery.',
     verificationCode: `// Financial Commit Unaffected by Broker Outage
 POST /api/v1/transfers => 201 Created
 SELECT status FROM outbox_messages WHERE id = @id => 'Pending'
@@ -104,11 +104,15 @@ export const FailureSimulationLab: React.FC = () => {
   const [activeScenarioId, setActiveScenarioId] = useState<string>('lost_response')
   const [simulationState, setSimulationState] = useState<'idle' | 'running' | 'completed'>('idle')
 
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [activeScenarioId])
+
   const activeScenario = SCENARIOS.find((s) => s.id === activeScenarioId) ?? SCENARIOS[0]
 
   const handleRunSimulation = () => {
     setSimulationState('running')
-    setTimeout(() => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
       setSimulationState('completed')
     }, 1200)
   }
@@ -119,7 +123,7 @@ export const FailureSimulationLab: React.FC = () => {
         <div>
           <h2>Failure Simulation Lab &amp; Distributed Drills</h2>
           <p>
-            Interactive demonstration of financial safety mechanisms under controlled failure conditions.
+            Conceptual walkthroughs, not live fault injection or verification. These illustrations do not post payments, stop services or query recovery evidence.
           </p>
         </div>
         <div className="section-badge-cluster">
@@ -173,11 +177,11 @@ export const FailureSimulationLab: React.FC = () => {
                 onClick={handleRunSimulation}
                 disabled={simulationState === 'running'}
               >
-                {simulationState === 'running' ? 'Simulating Failure Condition...' : 'Execute Failure Drill'}
+                {simulationState === 'running' ? 'Playing conceptual sequence…' : 'Play failure walkthrough'}
               </button>
               {simulationState === 'completed' && (
-                <span className="sim-success-badge">
-                  ✓ Verified: {activeScenario.expectedOutcome}
+                <span className="sim-success-badge" role="status">
+                  Expected outcome (not verified here): {activeScenario.expectedOutcome}
                 </span>
               )}
             </div>
@@ -187,8 +191,8 @@ export const FailureSimulationLab: React.FC = () => {
         {/* Right: Technical Verification Code / Inspection */}
         <div className="glass-card panel-card">
           <div className="panel-header">
-            <h3>Technical Verification Evidence</h3>
-            <span className="panel-sub">Authoritative query pattern executed by LedgerForge</span>
+            <h3>Example Verification Procedure</h3>
+            <span className="panel-sub">Illustrative request/query examples; this browser does not execute them.</span>
           </div>
 
           <pre className="code-block code-block--verification">

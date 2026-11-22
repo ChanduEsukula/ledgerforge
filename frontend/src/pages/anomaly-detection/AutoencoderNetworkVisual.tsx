@@ -1,10 +1,12 @@
 import React from 'react'
 import { motion, useReducedMotion } from 'motion/react'
+import { useMotionPaused } from '../../motion/MotionPrimitives'
 
 interface AutoencoderNetworkVisualProps {
   reconstructionError: number
   threshold: number
   isAnomaly: boolean
+  measured?: boolean
 }
 
 /**
@@ -17,8 +19,10 @@ export const AutoencoderNetworkVisual: React.FC<AutoencoderNetworkVisualProps> =
   reconstructionError,
   threshold,
   isAnomaly,
+  measured = false,
 }) => {
-  const prefersReduced = useReducedMotion()
+  const paused = useMotionPaused()
+  const prefersReduced = useReducedMotion() || paused
 
   const layers = [
     { name: 'Input (5)', x: 64, count: 5, color: '#38bdf8' },
@@ -43,7 +47,7 @@ export const AutoencoderNetworkVisual: React.FC<AutoencoderNetworkVisualProps> =
             Trained exclusively on legitimate transactions to learn a 4D normal-spend manifold. Anomalous inputs fail to reconstruct cleanly through the bottleneck.
           </span>
         </div>
-        <span className="pill-badge pill-badge--primary">Conceptual Architecture · Live MSE Below</span>
+        <span className="pill-badge pill-badge--primary">Conceptual topology · hidden layers sampled for clarity</span>
       </div>
 
       <div
@@ -151,7 +155,7 @@ export const AutoencoderNetworkVisual: React.FC<AutoencoderNetworkVisualProps> =
         }}
       >
         <span>
-          Measured Reconstruction Loss: <strong style={{ color: isAnomaly ? '#fb7185' : '#34d399' }}>{reconstructionError.toFixed(4)} MSE</strong> (Threshold: {threshold.toFixed(4)})
+          {measured ? "Measured Reconstruction Loss:" : "Illustrative Reconstruction Loss (not model inference):"} <strong style={{ color: isAnomaly ? '#fb7185' : '#34d399' }}>{reconstructionError.toFixed(4)} MSE</strong> (Threshold: {threshold.toFixed(4)})
         </span>
         <span style={{ color: '#94a3b8' }}>
           Activation: GELU · BatchNorm1d · 569 trainable weights

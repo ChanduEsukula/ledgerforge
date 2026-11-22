@@ -27,7 +27,7 @@ export function TransactionTable({
       </div>
     )
   return (
-    <div className={`table-scroll ${compact ? "compact-activity" : ""}`}>
+    <div className={`${styles.table} table-scroll ${compact ? "compact-activity" : ""}`}>
       <table>
         <thead>
           <tr>
@@ -64,7 +64,7 @@ export function TransactionTable({
             )
             return (
               <tr key={transaction.id}>
-                <td>
+                <td data-label="Transaction">
                   <span
                     className={`transaction-icon transaction-icon--${transaction.type.toLowerCase()}`}
                   >
@@ -83,7 +83,7 @@ export function TransactionTable({
                     {compact && badges}
                   </div>
                 </td>
-                {!compact && <><td>
+                {!compact && <><td data-label="Date & time">
                   {new Date(transaction.createdAt).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
@@ -98,13 +98,13 @@ export function TransactionTable({
                     )}
                   </small>
                 </td>
-                <td>{accountName(transaction.source)}</td>
-                <td>
+                <td data-label="Source account">{accountName(transaction.source)}</td>
+                <td data-label="Destination">
                   {transaction.destination === null
                     ? "Fictional demo counterparty"
                     : accountName(transaction.destination)}
                 </td></>}
-                <td
+                <td data-label="Amount (USD)"
                   className={
                     transaction.type === "Deposit"
                       ? "positive tabular-nums"
@@ -114,8 +114,8 @@ export function TransactionTable({
                   {transaction.type === "Deposit" ? "+" : "−"}
                   {transaction.amount.toFixed(2)}
                 </td>
-                {!compact && <td>{badges}</td>}
-                <td>
+                {!compact && <td data-label="Payment & risk">{badges}</td>}
+                <td data-label="Details">
                   <button
                     aria-expanded={inspectedTransactionId === transaction.id}
                     aria-label={`Inspect transaction ${transaction.id}`}

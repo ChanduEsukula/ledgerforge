@@ -5,6 +5,7 @@ using System.Threading.RateLimiting;
 using Banking.Api.Demo;
 using Banking.Api.Diagnostics;
 using Banking.Api.Middleware;
+using Banking.Api.Ml;
 using Banking.Application.Observability;
 using Banking.Application.PaySim;
 using Banking.Infrastructure;
@@ -130,6 +131,15 @@ builder.Services.AddOpenTelemetry()
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
+builder.Services.Configure<MlServiceOptions>(
+    builder.Configuration.GetSection(MlServiceOptions.SectionName));
+builder.Services.AddHttpClient<IMlProxyClient, MlProxyClient>()
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        AllowAutoRedirect = false
+    });
+
 builder.Services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
 builder.Services.AddOptions<JwtOptions>().ValidateOnStart();
 
@@ -241,6 +251,30 @@ builder.Services.AddRateLimiter(options =>
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = assistantPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    var mlProxyPermitLimit =
+        int.TryParse(builder.Configuration["MlService:PermitLimitPerMinute"], out var configuredMlLimit)
+        && configuredMlLimit is >= 1 and <= 120
+            ? configuredMlLimit
+            : 30;
+
+    options.AddPolicy("MlProxyLimiter", context =>
+    {
+        var partitionKey =
+            context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
+            ?? context.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"ml-proxy:{partitionKey}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = mlProxyPermitLimit,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

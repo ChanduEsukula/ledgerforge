@@ -9,6 +9,9 @@ interface PaymentTransferGraphicProps {
   state: TransferGraphicState
   statusMessage?: string
   receiptId?: string
+  sourceBalance?: number
+  destinationBalance?: number
+  paused?: boolean
 }
 
 export function PaymentTransferGraphic(props: PaymentTransferGraphicProps) {

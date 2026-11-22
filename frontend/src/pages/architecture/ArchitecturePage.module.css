@@ -1,1 +1,6 @@
 .archShell { width: 100%; }
+.archShell :global(.architecture-diagram), .archShell :global(.diagram-section) { min-width:0; }
+.archShell :global(.diagram-node) { min-height:130px; border-radius:var(--lf-radius-md); }
+.archShell :global(.node-inspector-card) { line-height:var(--lf-line-body); border-radius:var(--lf-radius-lg); }
+.archShell :global(.diagram-connector) { color:var(--lf-accent-cyan); }
+@media(max-width:700px) { .archShell :global(.architecture-primary-flow), .archShell :global(.architecture-worker-flow) { grid-template-columns:minmax(0,1fr); } .archShell :global(.diagram-connector) { transform:none; padding:.5rem; } .archShell :global(.diagram-track-label) { line-height:1.5; } }

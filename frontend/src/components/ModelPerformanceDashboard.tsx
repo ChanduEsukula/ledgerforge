@@ -63,7 +63,7 @@ export const ModelPerformanceDashboard: React.FC = () => {
         <div>
           <h2>Model Performance &amp; Evaluation Artifacts</h2>
           <p>
-            Transparent empirical metrics on chronological held-out test splits. Confusion matrices, PR curves, and calibration.
+            Transparent empirical metrics on chronological held-out test splits. Confusion matrices, aggregate PR/ROC-AUC and calibration. Raw curve coordinates are not included in this artifact.
           </p>
         </div>
         <div className="section-badge-cluster">
@@ -204,10 +204,9 @@ export const ModelPerformanceDashboard: React.FC = () => {
             <h4 style={{ fontSize: '0.9rem', marginBottom: '0.5rem', color: '#e2e8f0' }}>
               Probability Calibration Comparison (Brier &amp; ECE)
             </h4>
-            <EChartWrapper
+            <EChartWrapper ariaLabel="Recorded probability calibration: Brier score and ECE; lower is better"
               option={calibrationChartOption}
               height={210}
-              ariaLabel="Calibration Brier score and Expected Calibration Error across models"
             />
           </div>
 

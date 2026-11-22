@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
+import { useMotionPaused } from '../../motion/MotionPrimitives'
 
 /**
  * Safely detects WebGL support, prefers-reduced-motion, and element viewport visibility.
  * Ensures 3D scenes pause when off-screen and gracefully fall back when WebGL is unavailable.
  */
 export function useWebGLSupport() {
+  const paused = useMotionPaused()
   const [webglAvailable, setWebglAvailable] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
     try {
       const canvas = document.createElement('canvas')
       const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
-      return Boolean(gl)
+      const supported = Boolean(gl)
+      gl?.getExtension('WEBGL_lose_context')?.loseContext()
+      return supported
     } catch {
       return false
     }
@@ -32,7 +36,7 @@ export function useWebGLSupport() {
   // Handle WebGL context loss defensively
   const markUnavailable = () => setWebglAvailable(false)
 
-  return { webglAvailable, prefersReducedMotion, markUnavailable }
+  return { webglAvailable, prefersReducedMotion: prefersReducedMotion || paused, markUnavailable }
 }
 
 export function useInViewport<T extends HTMLElement>() {

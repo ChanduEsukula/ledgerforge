@@ -703,9 +703,22 @@ class BankingApi {
     return (await res.json()) as TransferEvidenceBundle
   }
 
+  private mlAuthHeaders(includeJsonContentType = false): Record<string, string> {
+    const headers: Record<string, string> = {}
+    if (includeJsonContentType) {
+      headers['Content-Type'] = 'application/json'
+    }
+    if (this.session && this.expiresAt !== null && Date.now() < this.expiresAt) {
+      headers.Authorization = `Bearer ${this.session.accessToken}`
+    }
+    return headers
+  }
+
   async getMlEvaluationArtifacts(): Promise<MlEvaluationArtifacts> {
     try {
-      const res = await fetch('/api/v1/ml/evaluation-artifacts')
+      const res = await fetch('/api/v1/ml/evaluation-artifacts', {
+        headers: this.mlAuthHeaders(false),
+      })
       if (res.ok) {
         return (await res.json()) as MlEvaluationArtifacts
       }
@@ -718,7 +731,7 @@ class BankingApi {
   async predictLiveFraud(req: LiveFraudInferenceRequest): Promise<LiveFraudInferenceResponse> {
     const res = await fetch('/api/v1/ml/fraud/predict', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.mlAuthHeaders(true),
       body: JSON.stringify(req),
     })
     if (!res.ok) {
@@ -731,7 +744,7 @@ class BankingApi {
   async predictLiveAnomaly(req: LiveAnomalyInferenceRequest): Promise<LiveAnomalyInferenceResponse> {
     const res = await fetch('/api/v1/ml/anomaly/predict', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.mlAuthHeaders(true),
       body: JSON.stringify(req),
     })
     if (!res.ok) {

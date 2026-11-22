@@ -10,7 +10,7 @@ export const ReliabilityCenterDashboard: React.FC = () => {
       grid: { left: 48, right: 18, top: 24, bottom: 32 },
       xAxis: {
         type: 'category',
-        data: ['Attempt 1', 'Attempt 2', 'Attempt 3', 'Attempt 4', 'Attempt 5 (DLQ)'],
+        data: ['Attempt 1', 'Attempt 2', 'Attempt 3', 'Attempt 4', 'Attempt 5 (parked)'],
         axisLabel: { color: '#94a3b8', fontSize: 11 },
         axisLine: { lineStyle: { color: 'rgba(148,163,184,0.25)' } },
       },
@@ -23,10 +23,10 @@ export const ReliabilityCenterDashboard: React.FC = () => {
       },
       series: [
         {
-          name: 'Retry Delay (seconds)',
+          name: 'Default next-retry delay (seconds)',
           type: 'line',
           smooth: true,
-          data: [0, 5, 15, 45, 120],
+          data: [2, 4, 8, 16, null],
           lineStyle: { color: '#38bdf8', width: 3 },
           itemStyle: { color: '#a855f7' },
           areaStyle: {
@@ -54,7 +54,7 @@ export const ReliabilityCenterDashboard: React.FC = () => {
         <div>
           <h2>Engineering Reliability Center &amp; Message Guarantees</h2>
           <p>
-            Distributed systems telemetry: transactional outbox publisher, lease fencing, durable inbox deduplication, and trial balance reconciliation.
+            Architecture reference, not a live monitoring feed. Explore configured defaults and the boundaries of outbox, inbox and reconciliation guarantees.
           </p>
         </div>
         <div className="section-badge-cluster">
@@ -67,22 +67,22 @@ export const ReliabilityCenterDashboard: React.FC = () => {
       <div className="intelligence-grid-4">
         <div className="glass-card stat-card stat-card--low">
           <span className="stat-label">Trial Balance Reconciliation</span>
-          <span className="stat-value">Balanced ($0.00)</span>
-          <span className="stat-hint">Total Debits == Total Credits in minor units</span>
+          <span className="stat-value">Not queried</span>
+          <span className="stat-hint">An authorized server report is required to verify the current ledger.</span>
         </div>
         <div className="glass-card stat-card">
           <span className="stat-label">Outbox Lease Fencing</span>
-          <span className="stat-value">Enforced</span>
+          <span className="stat-value">By design</span>
           <span className="stat-hint">Optimistic concurrency token fencing</span>
         </div>
         <div className="glass-card stat-card">
           <span className="stat-label">Durable Inbox Deduplication</span>
-          <span className="stat-value">Active</span>
+          <span className="stat-value">By design</span>
           <span className="stat-hint">(ConsumerName, MessageId) composite PK</span>
         </div>
         <div className="glass-card stat-card">
           <span className="stat-label">Fail-Open Advisory Isolation</span>
-          <span className="stat-value">100%</span>
+          <span className="stat-value">Independent</span>
           <span className="stat-hint">Ledger commit independent of ML/worker</span>
         </div>
       </div>
@@ -113,38 +113,37 @@ export const ReliabilityCenterDashboard: React.FC = () => {
         <div className="intelligence-split-layout">
           <div className="glass-card panel-card">
             <div className="panel-header">
-              <h3>Transactional Outbox Telemetry</h3>
-              <span className="panel-sub">Guarantees that database commit and integration message publication are atomic</span>
+              <h3>Transactional Outbox Telemetry · Reference</h3>
+              <span className="panel-sub">Posting and outbox intent commit atomically; broker publication happens asynchronously.</span>
             </div>
 
             <div className="outbox-status-grid">
               <div className="outbox-metric-item">
                 <span className="metric-num">5</span>
-                <span className="metric-desc">Max Configured Retry Attempts</span>
+                <span className="metric-desc">Default attempt budget (configurable)</span>
               </div>
               <div className="outbox-metric-item">
                 <span className="metric-num">60s</span>
-                <span className="metric-desc">Claim Lease Duration (SKIP LOCKED)</span>
+                <span className="metric-desc">Default claim lease (configurable)</span>
               </div>
               <div className="outbox-metric-item">
-                <span className="metric-num">0</span>
+                <span className="metric-num">Not queried</span>
                 <span className="metric-desc">Quarantined / Dead-Letter Messages</span>
               </div>
               <div className="outbox-metric-item">
-                <span className="metric-num">0</span>
+                <span className="metric-num">Not queried</span>
                 <span className="metric-desc">Orphaned Unfenced Leases</span>
               </div>
             </div>
 
             <div style={{ margin: '1rem 0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                <h4 style={{ margin: 0, fontSize: '0.88rem', color: '#e2e8f0' }}>Configured Exponential Retry Backoff Policy</h4>
+                <h4 style={{ margin: 0, fontSize: '0.88rem', color: '#e2e8f0' }}>Default retry backoff · illustrative policy</h4>
                 <span className="pill-badge">Policy Model · Not Live Queue Depth</span>
               </div>
-              <EChartWrapper
+              <EChartWrapper ariaLabel="Illustrative default retry delay in seconds; not live broker telemetry"
                 option={retryBackoffOption}
                 height={185}
-                ariaLabel="Configured exponential outbox retry backoff schedule"
               />
             </div>
 
@@ -174,7 +173,7 @@ LIMIT 10;`}
 
           <div className="glass-card panel-card">
             <div className="panel-header">
-              <h3>Durable Inbox &amp; Deduplication Telemetry</h3>
+              <h3>Durable Inbox &amp; Deduplication Reference</h3>
               <span className="panel-sub">MassTransit RabbitMQ Consumer Handlers</span>
             </div>
 

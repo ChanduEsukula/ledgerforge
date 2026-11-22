@@ -58,7 +58,7 @@ export function HomePage({ navigate }: { navigate: (p: Page) => void }) {
               <span>Explore reliability.</span>
             </h1>
             <p>
-              Follow a fictional payment from account to ledger, inspect real-time ML fraud &amp; anomaly telemetry, and explore how distributed systems recover from uncertain outcomes.
+              Follow a fictional payment from account to ledger, explore fraud models and anomaly detection, and explore how distributed systems recover from uncertain outcomes.
             </p>
             <div className="hero__actions">
               <MagneticWrap>
@@ -112,7 +112,7 @@ export function HomePage({ navigate }: { navigate: (p: Page) => void }) {
               A small sandbox.<br />Real engineering questions.
             </h2>
             <p>
-              Two accounts. A 15-minute session. No signup. Real PostgreSQL double-entry accounting paired with live Python ML inference.
+              Two accounts. A 15-minute session. No signup. Real PostgreSQL double-entry accounting with optional local Python ML inference.
             </p>
           </div>
           <div className="landing-steps">
@@ -149,7 +149,7 @@ export function HomePage({ navigate }: { navigate: (p: Page) => void }) {
             <article className="showcase-card">
               <span className="showcase-card__tag showcase-card__tag--violet">Supervised Fraud AI</span>
               <h3>CardSim Gradient Boosting &amp; SHAP</h3>
-              <p>Platt-calibrated HistGradientBoosting trained on chronological synthetic card streams with interactive 3D feature space exploration and real-time SHAP attributions.</p>
+              <p>Platt-calibrated HistGradientBoosting trained on chronological synthetic card streams with interactive 3D feature exploration. Live inference and SHAP require the local ML service.</p>
               <div className="showcase-metrics">
                 <span className="showcase-metric-pill">PR-AUC <strong>0.544</strong></span>
                 <span className="showcase-metric-pill">ROC-AUC <strong>0.994</strong></span>
@@ -159,7 +159,7 @@ export function HomePage({ navigate }: { navigate: (p: Page) => void }) {
             <article className="showcase-card">
               <span className="showcase-card__tag showcase-card__tag--magenta">Deep Learning Anomaly</span>
               <h3>PyTorch Tabular Autoencoder vs. Isolation Forest</h3>
-              <p>7-layer bottleneck autoencoder trained exclusively on legitimate transactions, empirically benchmarked against tree partitioning with live MSE reconstruction distributions.</p>
+              <p>7-layer bottleneck autoencoder trained exclusively on legitimate transactions, empirically benchmarked against tree partitioning with explicitly labeled reconstruction illustrations.</p>
               <div className="showcase-metrics">
                 <span className="showcase-metric-pill">Autoencoder ROC <strong>0.920</strong></span>
                 <span className="showcase-metric-pill">IsoForest ROC <strong>0.938</strong></span>
@@ -173,7 +173,7 @@ export function HomePage({ navigate }: { navigate: (p: Page) => void }) {
               <div className="showcase-metrics">
                 <span className="showcase-metric-pill">Trial Balance <strong>Δ $0.00</strong></span>
                 <span className="showcase-metric-pill">Fail-Open <strong>HTTP 201</strong></span>
-                <span className="showcase-metric-pill">Checks <strong>664 Passing</strong></span>
+                <span className="showcase-metric-pill">Checks <strong>Regression-tested</strong></span>
               </div>
             </article>
             <article className="showcase-card">
@@ -191,7 +191,7 @@ export function HomePage({ navigate }: { navigate: (p: Page) => void }) {
         <section className="landing-final-cta" aria-label="Launch interactive demo">
           <div>
             <h2>Ready to inspect the live system?</h2>
-            <p>Launch a disposable 15-minute sandbox with isolated fictional accounts, live ML predictions, and interactive distributed failure drills.</p>
+            <p>Launch a disposable 15-minute sandbox with isolated fictional accounts, model artifacts, and conceptual failure walkthroughs. Live predictions require the local ML service.</p>
           </div>
           <div className="landing-final-cta__actions">
             <Button icon="arrow" onClick={() => navigate("dashboard")}>Start Sandbox Session</Button>

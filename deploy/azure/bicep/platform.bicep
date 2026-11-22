@@ -1,12 +1,21 @@
-// Private database network; no broad Azure-services firewall rule or public DB endpoint.
+// Supports hybrid external-neon (default, $0 Neon Free PostgreSQL over TLS)
+// and optional azure-postgres (private VNet + Private DNS + PostgreSQL Flexible Server).
 param location string
 param prefix string
 param tags object
+@allowed([
+  'external-neon'
+  'azure-postgres'
+])
+param databaseMode string = 'external-neon'
 @secure()
-param postgresAdminPassword string
+param postgresAdminPassword string = ''
+
+var useAzurePostgres = databaseMode == 'azure-postgres'
 var databaseName = 'banking_api'
 var serverName = '${prefix}-${uniqueString(resourceGroup().id)}'
-resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
+
+resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = if (useAzurePostgres) {
   name: '${prefix}-vnet'
   location: location
   tags: tags
@@ -48,12 +57,14 @@ resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
     ]
   }
 }
-resource dns 'Microsoft.Network/privateDnsZones@2024-06-01' = {
+
+resource dns 'Microsoft.Network/privateDnsZones@2024-06-01' = if (useAzurePostgres) {
   name: '${prefix}.postgres.database.azure.com'
   location: 'global'
   tags: tags
 }
-resource dnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = {
+
+resource dnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = if (useAzurePostgres) {
   parent: dns
   name: '${prefix}-link'
   location: 'global'
@@ -64,7 +75,8 @@ resource dnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-
     }
   }
 }
-resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
+
+resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = if (useAzurePostgres) {
   name: serverName
   location: location
   tags: tags
@@ -97,7 +109,8 @@ resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
     dnsLink
   ]
 }
-resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
+
+resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = if (useAzurePostgres) {
   parent: postgres
   name: databaseName
   properties: {
@@ -105,6 +118,7 @@ resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-0
     collation: 'en_US.utf8'
   }
 }
+
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: '${prefix}-logs'
   location: location
@@ -115,25 +129,19 @@ resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
     }
     retentionInDays: 30
     workspaceCapping: {
-      dailyQuotaGb: 0.1
+      dailyQuotaGb: json('0.1')
     }
   }
 }
-resource environment 'Microsoft.App/managedEnvironments@2025-01-01' = {
-  name: '${prefix}-environment'
-  location: location
-  tags: tags
-  properties: {
+
+var environmentProperties = union(
+  {
     workloadProfiles: [
       {
         name: 'Consumption'
         workloadProfileType: 'Consumption'
       }
     ]
-    vnetConfiguration: {
-      infrastructureSubnetId: '${network.id}/subnets/container-apps'
-      internal: false
-    }
     appLogsConfiguration: {
       destination: 'log-analytics'
       logAnalyticsConfiguration: {
@@ -141,7 +149,23 @@ resource environment 'Microsoft.App/managedEnvironments@2025-01-01' = {
         sharedKey: logs.listKeys().primarySharedKey
       }
     }
-  }
+  },
+  useAzurePostgres
+    ? {
+        vnetConfiguration: {
+          infrastructureSubnetId: '${network.id}/subnets/container-apps'
+          internal: false
+        }
+      }
+    : {}
+)
+
+resource environment 'Microsoft.App/managedEnvironments@2025-01-01' = {
+  name: '${prefix}-environment'
+  location: location
+  tags: tags
+  properties: environmentProperties
 }
+
 output environmentId string = environment.id
-output databaseHost string = postgres.properties.fullyQualifiedDomainName
+output databaseHost string = useAzurePostgres ? postgres!.properties.fullyQualifiedDomainName : 'external-neon'

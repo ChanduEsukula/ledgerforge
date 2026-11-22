@@ -172,6 +172,7 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
 
       {/* PyTorch Autoencoder Hourglass Bottleneck Visualization */}
       <AutoencoderNetworkVisual
+        measured={liveAnomaly !== null}
         reconstructionError={activeReconError}
         threshold={aeArtifact?.threshold ?? 0.5387}
         isAnomaly={activeIsAnomaly}
@@ -257,7 +258,7 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
                 </span>
               ) : (
                 <span className="pill-badge" title="Local calibrated scoring preview">
-                  ○ Local Heuristic Mode
+                  ○ ML service unavailable · illustrative heuristic
                 </span>
               )}
             </div>
@@ -265,10 +266,10 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
 
           <div className="simulator-controls">
             <div className="form-group">
-              <label>
+              <label htmlFor="anomaly-control-1">
                 Transaction Amount: <b>${testAmount.toFixed(2)}</b> (Normal mean ~$35.00)
               </label>
-              <input
+              <input id="anomaly-control-1"
                 type="range"
                 min="5"
                 max="600"
@@ -279,10 +280,10 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
             </div>
 
             <div className="form-group">
-              <label>
+              <label htmlFor="anomaly-control-2">
                 Terminal Distance: <b>{testDistance.toFixed(1)} km</b> (Normal mean ~5.0 km)
               </label>
-              <input
+              <input id="anomaly-control-2"
                 type="range"
                 min="0"
                 max="250"
@@ -294,10 +295,10 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
 
             <div className="form-row-2">
               <div className="form-group">
-                <label>
+                <label htmlFor="anomaly-control-3">
                   Time of Day: <b>{testHour.toString().padStart(2, '0')}:00 UTC</b>
                 </label>
-                <input
+                <input id="anomaly-control-3"
                   type="range"
                   min="0"
                   max="23"
@@ -307,8 +308,8 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
                 />
               </div>
               <div className="form-group">
-                <label>Channel</label>
-                <select
+                <label htmlFor="anomaly-control-4">Channel</label>
+                <select id="anomaly-control-4"
                   value={testRemote}
                   onChange={(e) => setTestRemote(parseInt(e.target.value, 10))}
                   className="glass-input"
@@ -323,7 +324,7 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
           <div className={`prediction-result-banner banner--${activeIsAnomaly ? 'high' : 'low'}`}>
             <div className="result-metric">
               <span className="result-title">
-                {selectedMethod === 'autoencoder' ? 'Autoencoder Anomaly Score' : 'Isolation Forest Anomaly Score'}
+                {!liveAnomaly ? 'Illustrative anomaly score (not inference)' : selectedMethod === 'autoencoder' ? 'Autoencoder Anomaly Score' : 'Isolation Forest Anomaly Score'}
               </span>
               <span className="result-score">
                 {(activeScore * 100).toFixed(1)}%
@@ -347,7 +348,7 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
         <div className="glass-card panel-card">
           <div className="panel-header">
             <h3>Reconstruction Error Distribution (PyTorch Autoencoder)</h3>
-            <span className="panel-sub">Illustrates MSE threshold boundary and empirical Autoencoder vs. Isolation Forest benchmarks</span>
+            <span className="panel-sub">Conceptual density curves, not a measured histogram. Benchmark bars below use the recorded evaluation artifact.</span>
           </div>
 
           <div className="reconstruction-chart-wrapper">
@@ -363,7 +364,7 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
                 strokeWidth="2.5"
               />
               <text x="80" y="30" fill="#6ee7b7" fontSize="12" fontWeight="600">
-                Normal Transactions (95%)
+                Illustrative normal density
               </text>
 
               <path
@@ -407,10 +408,9 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
 
           {artifacts && (
             <div style={{ marginTop: '1rem' }}>
-              <EChartWrapper
+              <EChartWrapper ariaLabel="Recorded anomaly model comparison: ROC-AUC, recall and PR-AUC"
                 option={unsupervisedCompareOption}
                 height={200}
-                ariaLabel="Unsupervised anomaly model ROC-AUC, Recall, and PR-AUC comparison"
               />
             </div>
           )}

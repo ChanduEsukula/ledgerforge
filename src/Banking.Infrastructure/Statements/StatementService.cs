@@ -33,8 +33,9 @@ internal sealed class StatementService(
             throw new ForbiddenException("Customers can access only their own statement.");
         }
 
-        var connectionString = configuration.GetConnectionString("Postgres")
+        var rawConnectionString = configuration.GetConnectionString("Postgres")
             ?? throw new InvalidOperationException("Connection string 'Postgres' was not configured.");
+        var connectionString = PostgresConnectionResilience.NormalizeConnectionString(rawConnectionString);
 
         await using var connection = new NpgsqlConnection(connectionString);
         var entries = await connection.QueryAsync<StatementEntryRow>(

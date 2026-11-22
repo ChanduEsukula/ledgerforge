@@ -12,7 +12,7 @@ export interface FraudPoint3D {
   riskBand: 'Low' | 'Medium' | 'High'
   remote: number
   creditCard: number
-  source: 'session_live' | 'cardsim_reference'
+  source: 'session_live' | 'cardsim_reference' | 'illustrative'
 }
 
 interface FraudSpace3DProps {
@@ -22,9 +22,9 @@ interface FraudSpace3DProps {
 }
 
 const BAND_COLORS: Record<'Low' | 'Medium' | 'High', string> = {
-  Low: '#22d3ee',
-  Medium: '#fbbf24',
-  High: '#f43f5e',
+  Low: '#6ee7b7',
+  Medium: '#fcd34d',
+  High: '#fda4af',
 }
 
 /**
@@ -164,16 +164,22 @@ export const FraudSpace3D: React.FC<FraudSpace3DProps> = ({ points, selectedId, 
               ${activePoint.amount.toFixed(0)} · {activePoint.distance.toFixed(0)}km · {String(activePoint.hour).padStart(2, '0')}:00 UTC
             </span>
             <span>
-              Risk: {(activePoint.riskScore * 100).toFixed(1)}% ({activePoint.riskBand})
+              {activePoint.source === "illustrative" ? "Illustrative score:" : "Risk:"} {(activePoint.riskScore * 100).toFixed(1)}% ({activePoint.riskBand})
             </span>
           </div>
         )}
       </div>
 
+      <details style={{ position: 'relative', zIndex: 5, padding: '.75rem', fontSize: '.8125rem' }}>
+        <summary>Inspect points without 3D</summary>
+        <div className="fraud-2d-grid">{points.map(pt => <button type="button" key={pt.id} onClick={() => onSelect(pt)} aria-pressed={selectedId === pt.id} className={`fraud-2d-chip chip--${pt.riskBand.toLowerCase()}`}>
+          {pt.id} · ${pt.amount.toFixed(2)} · {pt.distance.toFixed(1)} km · {pt.riskBand} ({pt.source === 'illustrative' ? 'illustrative' : 'API'})
+        </button>)}</div>
+      </details>
       <Canvas
         dpr={[1, 1.5]}
         camera={{ position: [4.2, 2.3, 4.6], fov: 44 }}
-        frameloop={inView ? 'always' : 'demand'}
+        frameloop={inView && !prefersReducedMotion ? 'always' : 'demand'}
         gl={{ antialias: true, alpha: true }}
         onCreated={({ gl }) => {
           gl.domElement.addEventListener('webglcontextlost', (e) => {

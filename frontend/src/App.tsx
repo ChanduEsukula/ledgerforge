@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, lazy, Suspense, useState, useSyncExternalStore } from "react"
 import { bankingApi } from "./services/bankingApi"
 import { MotionProvider } from "./motion/MotionPrimitives"
 import type { Page } from "./components/ui/Primitives"
 import { HomePage } from "./pages/home/HomePage"
-import { DashboardPage } from "./pages/dashboard/DashboardPage"
+import { navigateTo, useLocation } from "./services/navigation"
+const DashboardPage = lazy(() => import("./pages/dashboard/DashboardPage").then(m => ({ default: m.DashboardPage })))
 import { ArchitecturePage } from "./pages/architecture/ArchitecturePage"
 import { FaqPage } from "./pages/faq/FaqPage"
 import "./design/tokens.css"
 import "./Landing.css"
 
 export default function App() {
-  const [page, setPage] = useState<Page>("home")
+  const route = useLocation()
+  const [demoActivated, setDemoActivated] = useState(false)
   const expiresAt = useSyncExternalStore(bankingApi.subscribe, bankingApi.getExpiry)
+  const page = route.page === "dashboard" && !demoActivated && expiresAt === null ? "home" : route.page
   const [now, setNow] = useState(Date.now())
 
   useEffect(() => {
@@ -29,12 +32,13 @@ export default function App() {
   }, [seconds])
 
   const navigate = useCallback((destination: Page) => {
-    setPage(destination)
-    window.scrollTo({ top: 0, behavior: "smooth" })
-  }, [])
+    if (destination === "dashboard") setDemoActivated(true)
+    navigateTo(destination, destination === "dashboard" && route.page === "dashboard" ? route.view : "overview")
+  }, [route.page, route.view])
 
   return (
     <MotionProvider>
+      <Suspense fallback={<main role="status" style={{ minHeight: "70vh", display: "grid", placeItems: "center" }}>Opening workspace…</main>}>
       {page === "home" ? (
         <HomePage navigate={navigate} />
       ) : page === "dashboard" ? (
@@ -44,6 +48,7 @@ export default function App() {
       ) : (
         <ArchitecturePage navigate={navigate} />
       )}
+      </Suspense>
     </MotionProvider>
   )
 }

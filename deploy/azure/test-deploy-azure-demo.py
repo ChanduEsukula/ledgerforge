@@ -32,6 +32,7 @@ elif a[:4] == ['containerapp','job','execution','show']:
 elif a[:4] == ['containerapp','job','execution','list']:
     # An unrelated execution already succeeded. The helper must never use this.
     print('Succeeded'); sys.exit(99)
+elif a[:2] == ['containerapp','show']: print('ledgerforge-ml.internal.stub')
 elif a[:3] == ['containerapp','revision','show']: print(value('--revision'))
 elif a[:3] == ['containerapp','revision','list']:
     app = value('--name')
@@ -56,6 +57,7 @@ class DeploymentFlowTests(unittest.TestCase):
             env = {**os.environ, 'PATH':str(root)+os.pathsep+os.environ['PATH'],
                    'STUB_CALLS':str(root/'calls'), 'STUB_COUNTER':str(root/'counter'),
                    'STUB_SCENARIO':scenario, 'MIGRATION_TIMEOUT_SECONDS':'2',
+                   'DATABASE_MODE':'azure-postgres',
                    'API_IMAGE':'example/api@sha256:abc', 'WORKER_IMAGE':'example/worker@sha256:def',
                    'POSTGRES_ADMIN_PASSWORD':'PG sentinel spaces " quote;tail',
                    'POSTGRES_RUNTIME_CONNECTION':'Host=fake;Password=runtime sentinel space;SslMode=VerifyFull',
@@ -130,6 +132,37 @@ class DeploymentFlowTests(unittest.TestCase):
         p, calls = self.run_mode('--invalid')
         self.assertNotEqual(p.returncode, 0)
         self.assertEqual(calls, [])
+
+    def test_external_neon_hybrid_skips_azure_postgres_and_deploys_internal_ml(self):
+        p, calls = self.run_mode(
+            '--execute',
+            DATABASE_MODE='external-neon',
+            POSTGRES_ADMIN_PASSWORD='',
+            POSTGRES_ALLOWED_IPS='',
+            ML_IMAGE='example/ml@sha256:ml123',
+            ML_API_KEY='ML sentinel secret',
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn('ML sentinel', p.stdout + p.stderr)
+        self.assertFalse(any(c[:2] == ['postgres', 'flexible-server'] for c in calls))
+        ml_create = [c for c in calls if c[:2] == ['containerapp', 'create'] and 'ledgerforge-ml' in c]
+        api_create = [c for c in calls if c[:2] == ['containerapp', 'create'] and 'ledgerforge-api' in c]
+        self.assertEqual(len(ml_create), 1)
+        self.assertIn('internal', ml_create[0])
+        self.assertEqual(len(api_create), 1)
+        self.assertIn('MlService__BaseUrl=https://ledgerforge-ml.internal.stub', api_create[0])
+        self.assertIn('MlService__ApiKey=secretref:ml-api-key', api_create[0])
+
+    def test_external_neon_stop_and_start_manage_ml_without_azure_postgres(self):
+        p, calls = self.run_mode('--stop', 'stop', DATABASE_MODE='external-neon', ML_REVISION='ml--approved')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertFalse(any(c[:2] == ['postgres', 'flexible-server'] for c in calls))
+        stops = [c for c in calls if c[:3] == ['containerapp', 'revision', 'deactivate']]
+        self.assertIn('ledgerforge-ml--intended', [c[c.index('--revision') + 1] for c in stops])
+        p, calls = self.run_mode('--start', DATABASE_MODE='external-neon', ML_REVISION='ml--approved')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        starts = [c for c in calls if c[:3] == ['containerapp', 'revision', 'activate']]
+        self.assertEqual([c[c.index('--revision') + 1] for c in starts], ['ml--approved', 'worker--approved', 'api--approved'])
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

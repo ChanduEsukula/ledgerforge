@@ -91,7 +91,10 @@ public sealed class DemoSessionFilter(
             or ("Risk", "ReconcileSimulatedCardTransaction")
             or ("Risk", "GetMyAssessments")
             or ("Risk", "GetAssessmentByOperationId")
-            or ("Risk", "ExplainAssessment");
+            or ("Risk", "ExplainAssessment")
+            or ("MlProxy", "GetEvaluationArtifacts")
+            or ("MlProxy", "PredictFraud")
+            or ("MlProxy", "PredictAnomaly");
         if (!consumesWriteBudget && !allowedRead)
         {
             Reject(context, 403, "Endpoint unavailable to demo sessions");

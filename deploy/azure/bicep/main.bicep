@@ -14,8 +14,31 @@ param phase string = 'migration'
 @description('Immutable linux/amd64 API image, also used by migration. No image has been published.')
 param apiImage string
 param workerImage string
+@description('Database hosting mode: external-neon ($0 Neon Free PostgreSQL over TLS) or optional azure-postgres (private VNet Flexible Server).')
+@allowed([
+  'external-neon'
+  'azure-postgres'
+])
+param databaseMode string = 'external-neon'
+@description('Optional immutable linux/amd64 Python ML inference image (internal-only Container App).')
+param mlImage string = ''
 @secure()
-param postgresAdminPassword string
+@description('Shared internal API key for API-to-ML authentication; required when mlImage is set.')
+param mlApiKey string = ''
+@description('Deploy Azure Static Web Apps (Free tier). Defaults to false because Banking.Api serves the React SPA single-origin from wwwroot.')
+param deployStaticWebApp bool = false
+@description('Supported Azure Static Web Apps region (eastus2, centralus, westus2, westeurope, eastasia).')
+@allowed([
+  'eastus2'
+  'centralus'
+  'westus2'
+  'westeurope'
+  'eastasia'
+])
+param staticWebAppLocation string = 'eastus2'
+@secure()
+@description('Required only when databaseMode is azure-postgres.')
+param postgresAdminPassword string = ''
 @secure()
 @description('Dedicated migration role connection; SslMode=VerifyFull; bootstrap role separately.')
 param migrationConnection string
@@ -31,7 +54,7 @@ param rabbitVhost string
 param rabbitUsername string
 @secure()
 param rabbitPassword string
-@description('Optional existing private registry hostname; empty requires public images.')
+@description('Optional existing private registry hostname (e.g., ghcr.io); empty requires public images.')
 param registryServer string = ''
 @secure()
 param registryUsername string = ''
@@ -48,6 +71,7 @@ module platform 'platform.bicep' = {
     location: location
     prefix: namePrefix
     tags: tags
+    databaseMode: databaseMode
     postgresAdminPassword: postgresAdminPassword
   }
 }
@@ -77,6 +101,10 @@ module applications 'applications.bicep' = if (phase == 'application') {
     environmentId: platform.outputs.environmentId
     apiImage: apiImage
     workerImage: workerImage
+    mlImage: mlImage
+    mlApiKey: mlApiKey
+    deployStaticWebApp: deployStaticWebApp
+    staticWebAppLocation: staticWebAppLocation
     runtimeConnection: runtimeConnection
     jwtSigningKey: jwtSigningKey
     rabbitHost: rabbitHost

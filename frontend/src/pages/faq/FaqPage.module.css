@@ -65,3 +65,11 @@
   border-top: 1px solid rgba(148, 163, 184, 0.14);
   padding-top: 0.95rem;
 }
+.faqPage :global(.model-tabs-bar) { display:flex; flex-wrap:wrap; overflow:visible; gap:.5rem; }
+.faqPage :global(.model-tab-btn) { min-height:44px; font-size:var(--lf-type-xs); }
+.accordionTrigger { min-height:72px; }
+.accordionTrigger:hover { background:rgba(124,58,237,.08); }
+.accordionPanel { animation:faqReveal var(--lf-motion-fast) var(--lf-ease-out); }
+@keyframes faqReveal { from { opacity:0; } to { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .accordionPanel { animation:none; } }
+@media(max-width:480px) { .faqMain { width:calc(100% - 2rem); margin-top:1.5rem; } .accordionTrigger, .accordionPanel { padding-inline:1rem; } }

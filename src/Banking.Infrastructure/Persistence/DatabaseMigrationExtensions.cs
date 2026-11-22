@@ -5,11 +5,33 @@ namespace Banking.Infrastructure.Persistence;
 
 public static class DatabaseMigrationExtensions
 {
-    public static async Task ApplyDatabaseMigrationsAsync(this IServiceProvider services)
-    {
-        using var scope = services.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<BankingDbContext>();
+    private static readonly TimeSpan[] WakeupRetryDelays =
+    [
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(4)
+    ];
 
-        await dbContext.Database.MigrateAsync();
+    public static async Task ApplyDatabaseMigrationsAsync(
+        this IServiceProvider services,
+        CancellationToken cancellationToken = default)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var scope = services.CreateScope();
+                var dbContext = scope.ServiceProvider.GetRequiredService<BankingDbContext>();
+
+                await dbContext.Database.MigrateAsync(cancellationToken);
+                return;
+            }
+            catch (Exception ex) when (
+                attempt < WakeupRetryDelays.Length
+                && PostgresConnectionResilience.IsTransientConnectionFailure(ex))
+            {
+                await Task.Delay(WakeupRetryDelays[attempt], cancellationToken);
+            }
+        }
     }
 }

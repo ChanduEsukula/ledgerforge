@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useRef, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, useRef, type FormEvent } from 'react'
 import {
   bankingApi,
   type Account,
@@ -11,8 +11,10 @@ import {
   type Transaction,
 } from '../../services/bankingApi'
 import { PaymentRiskView, TransactionDetailInspector } from '../../components/PaymentRiskWorkspace'
-import { PaymentTransferGraphic } from '../../components/PaymentTransferGraphic'
-import { AnimatedNumber } from '../../motion/MotionPrimitives'
+import { PaymentsPage } from '../payments/PaymentsPage'
+import styles from './DashboardPage.module.css'
+import { navigateTo, useLocation } from '../../services/navigation'
+import { AnimatedNumber, MotionPauseContext } from '../../motion/MotionPrimitives'
 import {
   accountName,
   Brand,
@@ -27,11 +29,11 @@ import {
   type DashboardView,
   type Page,
 } from '../../components/ui/Primitives'
-import { FraudIntelligencePage } from '../fraud-intelligence/FraudIntelligencePage'
-import { AnomalyDetectionPage } from '../anomaly-detection/AnomalyDetectionPage'
-import { ModelPerformancePage } from '../model-performance/ModelPerformancePage'
-import { ReliabilityCenterPage } from '../reliability-center/ReliabilityCenterPage'
-import { FailureLabPage } from '../failure-lab/FailureLabPage'
+const FraudIntelligencePage = lazy(() => import('../fraud-intelligence/FraudIntelligencePage').then(m => ({ default: m.FraudIntelligencePage })))
+const AnomalyDetectionPage = lazy(() => import('../anomaly-detection/AnomalyDetectionPage').then(m => ({ default: m.AnomalyDetectionPage })))
+const ModelPerformancePage = lazy(() => import('../model-performance/ModelPerformancePage').then(m => ({ default: m.ModelPerformancePage })))
+const ReliabilityCenterPage = lazy(() => import('../reliability-center/ReliabilityCenterPage').then(m => ({ default: m.ReliabilityCenterPage })))
+const FailureLabPage = lazy(() => import('../failure-lab/FailureLabPage').then(m => ({ default: m.FailureLabPage })))
 import { TransactionTable } from '../transactions/TransactionsPage'
 
 export function DashboardPage({
@@ -41,7 +43,8 @@ export function DashboardPage({
   navigate: (page: Page) => void
   seconds: number
 }) {
-  const [view, setView] = useState<DashboardView>("overview")
+  const { view } = useLocation()
+  const setView = (next: DashboardView) => navigateTo("dashboard", next)
   const [snapshot, setSnapshot] = useState<BankingSnapshot | null>(null)
   const [riskAssessments, setRiskAssessments] = useState<
     PaymentRiskAssessment[]
@@ -69,8 +72,12 @@ export function DashboardPage({
   const [motionPaused, setMotionPaused] = useState(false)
   const [activeAccountIndex, setActiveAccountIndex] = useState(0)
   const [transferOutcome, setTransferOutcome] = useState<"idle" | "completed" | "rejected" | "uncertain">("idle")
-  const [confirmedTransfer, setConfirmedTransfer] = useState<{ amount: string; source: AccountId; destination: AccountId } | null>(null)
+  const [confirmedTransfer, setConfirmedTransfer] = useState<{ amount: string; source: AccountId; destination: AccountId; receiptId?: string } | null>(null)
   const pageSize = 5
+  const viewTitles: Partial<Record<DashboardView, string>> = {
+    'fraud-intel': 'Fraud Intelligence', 'anomaly-detection': 'Anomaly Detection',
+    'model-perf': 'Model Performance', reliability: 'Reliability Center', 'failure-lab': 'Failure Simulation Lab',
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -135,7 +142,10 @@ export function DashboardPage({
       )
       setSnapshot(updated)
       setTransfer((current) => ({ ...current, amount: "" }))
-      setConfirmedTransfer({ amount: transfer.amount, source, destination })
+      const previousIds = new Set(snapshot?.transactions.map(tx => tx.id) ?? [])
+      const receipt = updated.transactions.find(tx => !previousIds.has(tx.id) && tx.type === 'Transfer'
+        && tx.source === source && tx.destination === destination && tx.amount === Number(transfer.amount))
+      setConfirmedTransfer({ amount: transfer.amount, source, destination, receiptId: receipt?.id })
       setTransferOutcome("completed")
       setNotice("Simulated transfer completed with fictional funds.")
     } catch (caught) {
@@ -235,7 +245,8 @@ export function DashboardPage({
     : null
 
   return (
-    <div className="app-shell" data-motion={motionPaused ? "paused" : "normal"}>
+    <MotionPauseContext.Provider value={motionPaused}>
+    <div className={`app-shell ${styles.dashboardWrap}`} data-view={view} data-motion={motionPaused ? "paused" : "normal"}>
       <div className="decorative-backdrop" aria-hidden="true">
         <div className="decorative-orb decorative-orb--1" />
         <div className="decorative-orb decorative-orb--2" />
@@ -270,7 +281,7 @@ export function DashboardPage({
             <NavDisclosure label="More" active={view === "spending"}>
               <button onClick={() => setView("spending")}>Spending &amp; Budgets</button>
               <button onClick={() => navigate("architecture")}>Architecture</button>
-              <button onClick={() => { navigate("architecture"); window.setTimeout(() => document.getElementById("faq")?.scrollIntoView(), 0) }}>FAQ</button>
+              <button onClick={() => navigate("faq")}>FAQ</button>
               <a href={GITHUB_REPOSITORY} target="_blank" rel="noreferrer">GitHub ↗</a>
             </NavDisclosure>
           </div>
@@ -343,7 +354,7 @@ export function DashboardPage({
                           ? "Payment Risk & AI Investigation"
                           : view === "assistant"
                             ? "Money Assistant"
-                            : "Your accounts"}
+                            : (viewTitles[view] ?? "Your accounts")}
               </h1>
               <p>
                 {view === "overview"
@@ -389,7 +400,8 @@ export function DashboardPage({
             <p role="status">Account data is unavailable. Use Reload account data to try again.</p>
           ) : (
             <div className={view === "overview" ? "home-flow" : "workspace-flow"}>
-              {(view === "overview" || view === "accounts" || view === "transfer") && (
+              <Suspense fallback={<p role="status" className={styles.pending}>Opening {viewTitles[view] ?? "workspace"}…</p>}>
+              {(view === "overview" || view === "accounts") && (
                 <section className="balance-section">
                   <div className="total-balance">
                     <div>
@@ -444,164 +456,13 @@ export function DashboardPage({
               </>}
 
               {view === "transfer" && (
-                <section
-                  className={`forms-grid ${
-                    view === "transfer" ? "forms-grid--focused" : ""
-                  }`}
-                >
-                  <form className="form-card" onSubmit={submitTransfer}>
-                    <div className="card-heading">
-                      <span>
-                        <Icon name="transfer" />
-                      </span>
-                      <div>
-                        <h2>Simulated transfer</h2>
-                        <p>Move fictional funds between demo accounts.</p>
-                      </div>
-                    </div>
-                    <div className="form-row">
-                      <Field label="From account">
-                        <select
-                          value={source}
-                          onChange={(e) =>
-                            { setTransferOutcome("idle"); setConfirmedTransfer(null); setTransfer(current => {
-                              const source = e.target.value as AccountId
-                              return { ...current, source,
-                                destination: accounts.find(account => account.id !== source)?.id ?? current.destination }
-                            }) }
-                          }
-                        >
-                          {accounts.map((account) => (
-                            <option key={account.id} value={account.id}>
-                              {account.name} · {formatUnits(account.balance)}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                      <span className="transfer-arrow">
-                        <Icon name="arrow" />
-                      </span>
-                      <Field label="To account">
-                        <select
-                          value={destination}
-                          disabled={!destinations.length}
-                          onChange={(e) =>
-                            { setTransferOutcome("idle"); setConfirmedTransfer(null); setTransfer({
-                              ...transfer,
-                              destination: e.target.value as AccountId,
-                            }) }
-                          }
-                        >
-                          {!destinations.length && <option value="">No other account available</option>}
-                          {destinations.map((account) => (
-                            <option key={account.id} value={account.id}>
-                              {account.name}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    </div>
-                    <Field label="Amount">
-                      <div className="amount-input">
-                        <input
-                          aria-label="Transfer amount"
-                          min="0.01"
-                          max="100"
-                          placeholder="0.00"
-                          required
-                          step="0.01"
-                          type="number"
-                          value={transfer.amount}
-                          onChange={(e) =>
-                            { setTransferOutcome("idle"); setConfirmedTransfer(null); setTransfer({ ...transfer, amount: e.target.value }) }
-                          }
-                        />
-                        <span>units</span>
-                      </div>
-                    </Field>
-                    <PaymentTransferGraphic
-                      sourceName={accounts.find(a => a.id === (confirmedTransfer?.source ?? source))?.name ?? "Source account"}
-                      destinationName={accounts.find(a => a.id === (confirmedTransfer?.destination ?? destination))?.name ?? "Destination account"}
-                      amountFormatted={`${Number(confirmedTransfer?.amount ?? transfer.amount ?? 0).toFixed(2)} USD`}
-                      state={submitting === "transfer" ? "submitting" : transferOutcome}
-                      statusMessage={error}
-                    />
-                    {!destination && <p role="status">No other account is available for this transfer.</p>}
-                    <Button disabled={!!submitting || loading || !destination} type="submit">
-                      {submitting === "transfer"
-                        ? "Processing simulated transfer…"
-                        : "Submit simulated transfer"}
-                      <Icon name="arrow" size={17} />
-                    </Button>
-                    <div className="fictional-note">
-                      <Icon name="shield" size={15} /> This simulated transfer
-                      uses fictional funds only.
-                    </div>
-                  </form>
-                  <form className="form-card" onSubmit={submitDeposit}>
-                    <div className="card-heading">
-                      <span className="card-heading__green">
-                        <Icon name="deposit" />
-                      </span>
-                      <div>
-                        <h2>Simulated deposit</h2>
-                        <p>Add fictional funds to a demo account.</p>
-                      </div>
-                    </div>
-                    <Field label="Deposit to">
-                      <select
-                        value={depositDestination}
-                        onChange={(e) =>
-                          setDeposit({
-                            ...deposit,
-                            destination: e.target.value as AccountId,
-                          })
-                        }
-                      >
-                        {accounts.map((account) => (
-                          <option key={account.id} value={account.id}>
-                            {account.name}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field
-                      label="Amount"
-                      hint="Maximum 100 units per operation · 20 financial attempts per session"
-                    >
-                      <div className="amount-input">
-                        <input
-                          aria-label="Deposit amount"
-                          max="100"
-                          min="0.01"
-                          placeholder="0.00"
-                          required
-                          step="0.01"
-                          type="number"
-                          value={deposit.amount}
-                          onChange={(e) =>
-                            setDeposit({ ...deposit, amount: e.target.value })
-                          }
-                        />
-                        <span>units</span>
-                      </div>
-                    </Field>
-                    <Button
-                      disabled={!!submitting || loading || !depositDestination}
-                      type="submit"
-                      variant="secondary"
-                    >
-                      {submitting === "deposit"
-                        ? "Adding fictional funds…"
-                        : "Submit simulated deposit"}
-                      <Icon name="deposit" size={17} />
-                    </Button>
-                    <div className="fictional-note">
-                      <Icon name="shield" size={15} /> All amounts are fictional
-                      and have no monetary value.
-                    </div>
-                  </form>
-                </section>
+                <PaymentsPage accounts={accounts} source={source} destination={destination}
+                  depositDestination={depositDestination} transfer={transfer} deposit={deposit}
+                  onTransferChange={next => { setTransferOutcome('idle'); setConfirmedTransfer(null); setTransfer(next) }}
+                  onDepositChange={setDeposit} onTransferSubmit={submitTransfer} onDepositSubmit={submitDeposit}
+                  submitting={submitting} loading={loading} outcome={transferOutcome} confirmed={confirmedTransfer}
+                  statusMessage={error} paused={motionPaused}
+                  onInspect={id => { setInspectedTransactionId(id); setView('history') }} />
               )}
 
               {(view === "overview" || view === "history" || view === "transfer") && (
@@ -727,11 +588,13 @@ export function DashboardPage({
               {view === "failure-lab" && (
                 <FailureLabPage />
               )}
+              </Suspense>
             </div>
           )}
         </main>
       </div>
     </div>
+    </MotionPauseContext.Provider>
   )
 }
 
@@ -1067,25 +930,25 @@ function SpendingBudgetsView({
               <tbody>
                 {summary.categories.map((row) => (
                   <tr key={row.category}>
-                    <td>
+                    <td data-label="Category">
                       <b>{row.category}</b>
                     </td>
-                    <td>
+                    <td data-label="Actual spending">
                       {formatUnits(row.actualSpending)} USD
                       {row.isPartialSpending ? " (partial)" : ""}
                     </td>
-                    <td>
+                    <td data-label="Monthly budget">
                       {row.budgetAmount !== null
                         ? `${formatUnits(row.budgetAmount)} USD`
                         : "—"}
                     </td>
-                    <td>
+                    <td data-label="Remaining amount">
                       {row.remainingAmount !== null
                         ? `${formatUnits(row.remainingAmount)} USD${row.isRemainingAmountProvisional ? " (provisional)" : ""}`
                         : "—"}
                     </td>
-                    <td>{row.transactionCount}</td>
-                    <td>
+                    <td data-label="Transactions">{row.transactionCount}</td>
+                    <td data-label="Status">
                       {row.category === "Uncategorized"
                         ? "Explicit uncategorized bucket"
                         : row.budgetAmount === null
@@ -1127,15 +990,15 @@ function SpendingBudgetsView({
                   <tbody>
                     {summary.spendingTransactions.map((tx) => (
                       <tr key={tx.transactionRef}>
-                        <td>
+                        <td data-label="Date">
                           {new Date(tx.occurredOn).toLocaleDateString("en-US")}
                         </td>
-                        <td>
+                        <td data-label="Account">
                           {tx.accountLabel} ({tx.accountRef})
                         </td>
-                        <td>{tx.operationType}</td>
-                        <td>−{formatUnits(tx.amount)} USD</td>
-                        <td>
+                        <td data-label="Type">{tx.operationType}</td>
+                        <td data-label="Amount (USD)">−{formatUnits(tx.amount)} USD</td>
+                        <td data-label="Assigned category">
                           <select
                             aria-label={`Category for transaction ${tx.transactionRef}`}
                             disabled={busy}

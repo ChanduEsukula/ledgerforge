@@ -31,16 +31,16 @@ interface SimulatedFeatureInput {
  * explorable. Clearly labeled as 'cardsim_reference' vs 'session_live'.
  */
 const CARDSIM_REFERENCE_POINTS: FraudPoint3D[] = [
-  { id: 'CS-REF-01', amount: 24.5, distance: 3.2, hour: 13, riskScore: 0.04, riskBand: 'Low', remote: 0, creditCard: 0, source: 'cardsim_reference' },
-  { id: 'CS-REF-02', amount: 42.0, distance: 6.5, hour: 17, riskScore: 0.07, riskBand: 'Low', remote: 0, creditCard: 1, source: 'cardsim_reference' },
-  { id: 'CS-REF-03', amount: 68.0, distance: 12.0, hour: 11, riskScore: 0.11, riskBand: 'Low', remote: 1, creditCard: 0, source: 'cardsim_reference' },
-  { id: 'CS-REF-04', amount: 115.0, distance: 22.0, hour: 21, riskScore: 0.24, riskBand: 'Low', remote: 1, creditCard: 1, source: 'cardsim_reference' },
-  { id: 'CS-REF-05', amount: 185.0, distance: 48.0, hour: 23, riskScore: 0.44, riskBand: 'Medium', remote: 1, creditCard: 1, source: 'cardsim_reference' },
-  { id: 'CS-REF-06', amount: 240.0, distance: 65.0, hour: 4, riskScore: 0.61, riskBand: 'Medium', remote: 1, creditCard: 0, source: 'cardsim_reference' },
-  { id: 'CS-REF-07', amount: 310.0, distance: 92.0, hour: 2, riskScore: 0.78, riskBand: 'High', remote: 1, creditCard: 1, source: 'cardsim_reference' },
-  { id: 'CS-REF-08', amount: 425.0, distance: 145.0, hour: 3, riskScore: 0.89, riskBand: 'High', remote: 1, creditCard: 1, source: 'cardsim_reference' },
-  { id: 'CS-REF-09', amount: 480.0, distance: 175.0, hour: 1, riskScore: 0.94, riskBand: 'High', remote: 1, creditCard: 1, source: 'cardsim_reference' },
-  { id: 'CS-REF-10', amount: 19.0, distance: 1.8, hour: 9, riskScore: 0.02, riskBand: 'Low', remote: 0, creditCard: 0, source: 'cardsim_reference' },
+  { id: 'CS-REF-01', amount: 24.5, distance: 3.2, hour: 13, riskScore: 0.04, riskBand: 'Low', remote: 0, creditCard: 0, source: 'illustrative' },
+  { id: 'CS-REF-02', amount: 42.0, distance: 6.5, hour: 17, riskScore: 0.07, riskBand: 'Low', remote: 0, creditCard: 1, source: 'illustrative' },
+  { id: 'CS-REF-03', amount: 68.0, distance: 12.0, hour: 11, riskScore: 0.11, riskBand: 'Low', remote: 1, creditCard: 0, source: 'illustrative' },
+  { id: 'CS-REF-04', amount: 115.0, distance: 22.0, hour: 21, riskScore: 0.24, riskBand: 'Low', remote: 1, creditCard: 1, source: 'illustrative' },
+  { id: 'CS-REF-05', amount: 185.0, distance: 48.0, hour: 23, riskScore: 0.44, riskBand: 'Medium', remote: 1, creditCard: 1, source: 'illustrative' },
+  { id: 'CS-REF-06', amount: 240.0, distance: 65.0, hour: 4, riskScore: 0.61, riskBand: 'Medium', remote: 1, creditCard: 0, source: 'illustrative' },
+  { id: 'CS-REF-07', amount: 310.0, distance: 92.0, hour: 2, riskScore: 0.78, riskBand: 'High', remote: 1, creditCard: 1, source: 'illustrative' },
+  { id: 'CS-REF-08', amount: 425.0, distance: 145.0, hour: 3, riskScore: 0.89, riskBand: 'High', remote: 1, creditCard: 1, source: 'illustrative' },
+  { id: 'CS-REF-09', amount: 480.0, distance: 175.0, hour: 1, riskScore: 0.94, riskBand: 'High', remote: 1, creditCard: 1, source: 'illustrative' },
+  { id: 'CS-REF-10', amount: 19.0, distance: 1.8, hour: 9, riskScore: 0.02, riskBand: 'Low', remote: 0, creditCard: 0, source: 'illustrative' },
 ]
 
 export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
@@ -77,6 +77,8 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
   useEffect(() => {
     let isCurrent = true
     setIsLiveInferring(true)
+    setLiveResult(null)
+    setInferenceMode('calibrated_local')
 
     const timer = setTimeout(() => {
       bankingApi
@@ -217,7 +219,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
       })
 
     const probePoint: FraudPoint3D = {
-      id: 'LIVE-PROBE',
+      id: liveResult ? 'API-PROBE' : 'ILLUSTRATIVE-PROBE',
       amount: interactiveFeatures.amount,
       distance: interactiveFeatures.distance,
       hour: interactiveFeatures.hour,
@@ -225,7 +227,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
       riskBand: currentRiskBand,
       remote: interactiveFeatures.remote,
       creditCard: interactiveFeatures.creditCard,
-      source: 'session_live',
+      source: liveResult ? 'session_live' : 'illustrative',
     }
 
     const all = [probePoint, ...livePoints, ...CARDSIM_REFERENCE_POINTS]
@@ -314,7 +316,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
           <div>
             <h3>Interactive 3D Transaction Risk Space</h3>
             <span className="panel-sub">
-              Linear feature projection: X = Amount ($0–$500), Y = Distance (0–200 km), Z = Hour (00–23 UTC). Drag to orbit, click any node to inspect. Visual clusters are exploratory only and do not establish fraud.
+              Linear feature projection: X = Amount ($0–$500), Y = Distance (0–200 km), Z = Hour (00–23 UTC). Drag to orbit, click any node to inspect. Reference points and offline probes are illustrative; only API-returned session points are evaluated evidence. Clusters do not establish fraud.
             </span>
           </div>
           <div className="model-tabs-bar" style={{ margin: 0 }}>
@@ -351,7 +353,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
         {selectedPoint && (
           <div className="benchmark-takeaway-card" style={{ marginTop: '0.85rem' }}>
             <h4>
-              Inspected Node: <code>{selectedPoint.id}</code> ({selectedPoint.source === 'session_live' ? 'Live Session / Probe' : 'CardSim Seed-42 Reference Sample'})
+              Inspected Node: <code>{selectedPoint.id}</code> ({selectedPoint.source === 'session_live' ? 'API-returned assessment' : 'Illustrative point · not a model evaluation'})
             </h4>
             <p>
               Amount: <b>${selectedPoint.amount.toFixed(2)}</b> · Distance: <b>{selectedPoint.distance.toFixed(1)} km</b> · Hour: <b>{String(selectedPoint.hour).padStart(2, '0')}:00 UTC</b> · Risk: <b>{(selectedPoint.riskScore * 100).toFixed(1)}% ({selectedPoint.riskBand})</b>
@@ -367,7 +369,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
           <div className="panel-header">
             <div>
               <h3>Interactive Scenario Evaluator</h3>
-              <span className="panel-sub">Simulate card transaction features and observe real-time SHAP attributions</span>
+              <span className="panel-sub">Explore input features. Live inference and SHAP require the local ML service.</span>
             </div>
             <div className="flex items-center gap-2">
               {inferenceMode === 'live_api' ? (
@@ -376,7 +378,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
                 </span>
               ) : (
                 <span className="pill-badge" title="Local calibrated scoring preview">
-                  ○ Local Heuristic Mode
+                  ○ ML service unavailable · illustrative heuristic
                 </span>
               )}
             </div>
@@ -384,8 +386,8 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
 
           <div className="simulator-controls">
             <div className="form-group">
-              <label>Model Architecture</label>
-              <select
+              <label htmlFor="fraud-control-1">Model Architecture</label>
+              <select id="fraud-control-1"
                 value={selectedModelKey}
                 onChange={(e) => setSelectedModelKey(e.target.value)}
                 className="glass-input"
@@ -398,10 +400,10 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
             </div>
 
             <div className="form-group">
-              <label>
+              <label htmlFor="fraud-control-2">
                 Transaction Amount ($): <b>${interactiveFeatures.amount.toFixed(2)}</b>
               </label>
-              <input
+              <input id="fraud-control-2"
                 type="range"
                 min="1"
                 max="500"
@@ -413,10 +415,10 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
 
             <div className="form-row-2">
               <div className="form-group">
-                <label>
+                <label htmlFor="fraud-control-3">
                   Terminal Distance: <b>{interactiveFeatures.distance.toFixed(1)} km</b>
                 </label>
-                <input
+                <input id="fraud-control-3"
                   type="range"
                   min="0"
                   max="200"
@@ -426,10 +428,10 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
                 />
               </div>
               <div className="form-group">
-                <label>
+                <label htmlFor="fraud-control-4">
                   Hour of Day: <b>{interactiveFeatures.hour.toString().padStart(2, '0')}:00 UTC</b>
                 </label>
-                <input
+                <input id="fraud-control-4"
                   type="range"
                   min="0"
                   max="23"
@@ -442,8 +444,8 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
 
             <div className="form-row-2">
               <div className="form-group">
-                <label>Payment Channel</label>
-                <select
+                <label htmlFor="fraud-control-5">Payment Channel</label>
+                <select id="fraud-control-5"
                   value={interactiveFeatures.remote}
                   onChange={(e) => setInteractiveFeatures((f) => ({ ...f, remote: parseInt(e.target.value, 10) }))}
                   className="glass-input"
@@ -453,8 +455,8 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
                 </select>
               </div>
               <div className="form-group">
-                <label>Card Type</label>
-                <select
+                <label htmlFor="fraud-control-6">Card Type</label>
+                <select id="fraud-control-6"
                   value={interactiveFeatures.creditCard}
                   onChange={(e) => setInteractiveFeatures((f) => ({ ...f, creditCard: parseInt(e.target.value, 10) }))}
                   className="glass-input"
@@ -469,7 +471,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
           {/* Evaluated Score Result Box */}
           <div className={`prediction-result-banner banner--${currentRiskBand.toLowerCase()}`}>
             <div className="result-metric">
-              <span className="result-title">Predicted Fraud Probability</span>
+              <span className="result-title">{liveResult ? "Predicted Fraud Probability" : "Illustrative heuristic score (not ML inference)"}</span>
               <span className="result-score">
                 {(currentProbability * 100).toFixed(1)}%
                 {isLiveInferring && <span className="text-xs opacity-70 ml-2">updating...</span>}
@@ -486,7 +488,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
             <h4>
               Contributing Feature Attributions{' '}
               <span className="text-xs font-normal opacity-75">
-                ({liveResult ? 'Live SHAP TreeExplainer' : 'Calibrated Approximation'})
+                ({liveResult ? 'Live SHAP TreeExplainer' : 'Illustrative heuristic contributions · not SHAP'})
               </span>
             </h4>
             <div className="attribution-list">
@@ -534,10 +536,9 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
 
           {modelsList.length > 0 && (
             <div style={{ marginBottom: '1rem' }}>
-              <EChartWrapper
+              <EChartWrapper ariaLabel="Recorded model benchmark comparison: PR-AUC, ROC-AUC and F1"
                 option={benchmarkChartOption}
                 height={230}
-                ariaLabel="Supervised fraud model PR-AUC, ROC-AUC, and F1 comparison chart"
               />
             </div>
           )}
@@ -556,19 +557,19 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
               <tbody>
                 {modelsList.map((m) => (
                   <tr key={m.key} className={m.isPrimary ? 'primary-model-row' : ''}>
-                    <td>
+                    <td data-label="Model">
                       <div className="model-name-cell">
                         <b>{m.name}</b>
                         {m.isPrimary && <span className="pill-badge pill-badge--primary">Production Candidate</span>}
                         <small>{m.algorithm}</small>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="PR-AUC">
                       <b>{m.prAuc.toFixed(3)}</b>
                     </td>
-                    <td>{m.rocAuc !== null ? m.rocAuc.toFixed(3) : 'N/A'}</td>
-                    <td>{m.f1Score.toFixed(3)}</td>
-                    <td>{m.latencyMs.toFixed(2)} ms</td>
+                    <td data-label="ROC-AUC">{m.rocAuc !== null ? m.rocAuc.toFixed(3) : 'N/A'}</td>
+                    <td data-label="F1 score">{m.f1Score.toFixed(3)}</td>
+                    <td data-label="Recorded latency">{m.latencyMs.toFixed(2)} ms</td>
                   </tr>
                 ))}
               </tbody>

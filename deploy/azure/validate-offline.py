@@ -30,7 +30,7 @@ def check():
         assert not stack, path
         # Credentials must be secure parameters wherever a module accepts them.
         for name in ['postgresAdminPassword', 'migrationConnection', 'runtimeConnection', 'jwtSigningKey',
-                     'rabbitUsername', 'rabbitPassword', 'registryUsername', 'registryPassword']:
+                     'rabbitUsername', 'rabbitPassword', 'registryUsername', 'registryPassword', 'mlApiKey']:
             if re.search(rf'^param {name} ', text, re.M):
                 assert re.search(rf'@secure\(\)\s*(?:@description\([^\n]*\)\s*)?param {name} ', text), (path, name)
         for output in re.findall(r'^output .+$', text, re.M):

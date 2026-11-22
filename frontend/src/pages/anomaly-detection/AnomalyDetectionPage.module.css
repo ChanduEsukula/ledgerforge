@@ -1,1 +1,7 @@
 .pageContainer { width: 100%; }
+.pageContainer { min-width:0; }
+.pageContainer :global(.method-card) { display:flex; flex-direction:column; gap:.75rem; min-width:0; }
+.pageContainer :global(.method-card > p) { line-height:var(--lf-line-body); }
+.pageContainer :global(.glass-svg-chart) { display:block; max-width:100%; height:auto; }
+.pageContainer :global(.panel-header) { align-items:start; }
+@media(max-width:480px) { .pageContainer :global(.simulator-controls > div) { grid-template-columns:minmax(0,1fr) !important; } .pageContainer :global(.simulator-controls) { padding:1rem; } }

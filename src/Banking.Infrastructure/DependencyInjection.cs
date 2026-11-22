@@ -52,9 +52,10 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("Postgres")
+        var rawConnectionString = configuration.GetConnectionString("Postgres")
             ?? throw new InvalidOperationException(
                 "Connection string 'Postgres' was not configured.");
+        var connectionString = PostgresConnectionResilience.NormalizeConnectionString(rawConnectionString);
 
         services.AddScoped<OperationContext>();
         services.AddScoped<IOperationalReadService, OperationalReadService>();

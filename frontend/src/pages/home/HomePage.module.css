@@ -1,3 +1,10 @@
 .homeShell {
   position: relative;
 }
+.homeShell :global(.hero) { gap:clamp(2rem,5vw,5rem); align-items:center; }
+.homeShell :global(.hero h1) { text-wrap:balance; }
+.homeShell :global(.hero__content > p) { max-width:52ch; }
+.homeShell :global(.intelligence-grid-2) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.homeShell :global(.intelligence-card) { display:flex; flex-direction:column; min-width:0; }
+.homeShell :global(.marketing-nav) { gap:1rem; }
+@media(max-width:700px) { .homeShell :global(.intelligence-grid-2) { grid-template-columns:minmax(0,1fr); } .homeShell :global(.hero) { gap:2rem; } }

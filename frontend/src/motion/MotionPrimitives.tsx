@@ -1,5 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { MotionConfig, motion, useReducedMotion, useSpring, useTransform } from 'motion/react'
+
+export const MotionPauseContext = createContext(false)
+export const useMotionPaused = () => useContext(MotionPauseContext)
 
 /**
  * LedgerForge Motion Design Tokens
@@ -32,7 +35,9 @@ export const AnimatedNumber: React.FC<{
   format?: (val: number) => string
   className?: string
 }> = ({ value, format = (v) => v.toFixed(2), className }) => {
-  const prefersReduced = useReducedMotion()
+  const reduced = useReducedMotion()
+  const paused = useMotionPaused()
+  const prefersReduced = reduced || paused
   const spring = useSpring(value, { stiffness: 180, damping: 26, mass: 0.8 })
   const [display, setDisplay] = useState<string>(() => format(value))
 
@@ -67,7 +72,9 @@ export const RevealSection: React.FC<{
   tabIndex?: number
   'aria-labelledby'?: string
 }> = ({ children, className, delay = 0, id, tabIndex, 'aria-labelledby': ariaLabelledBy }) => {
-  const prefersReduced = useReducedMotion()
+  const reduced = useReducedMotion()
+  const paused = useMotionPaused()
+  const prefersReduced = reduced || paused
 
   if (prefersReduced) {
     return (
@@ -100,7 +107,9 @@ export const StaggerGrid: React.FC<{
   children: React.ReactNode
   className?: string
 }> = ({ children, className }) => {
-  const prefersReduced = useReducedMotion()
+  const reduced = useReducedMotion()
+  const paused = useMotionPaused()
+  const prefersReduced = reduced || paused
   if (prefersReduced) return <div className={className}>{children}</div>
 
   return (
@@ -124,7 +133,9 @@ export const StaggerCard: React.FC<{
   className?: string
   onClick?: () => void
 }> = ({ children, className, onClick }) => {
-  const prefersReduced = useReducedMotion()
+  const reduced = useReducedMotion()
+  const paused = useMotionPaused()
+  const prefersReduced = reduced || paused
   if (prefersReduced) {
     return (
       <div className={className} onClick={onClick}>
@@ -157,7 +168,9 @@ export const MagneticWrap: React.FC<{
   strength?: number
   className?: string
 }> = ({ children, strength = 0.16, className }) => {
-  const prefersReduced = useReducedMotion()
+  const reduced = useReducedMotion()
+  const paused = useMotionPaused()
+  const prefersReduced = reduced || paused
   const ref = useRef<HTMLDivElement>(null)
   const x = useSpring(0, { stiffness: 320, damping: 24 })
   const y = useSpring(0, { stiffness: 320, damping: 24 })

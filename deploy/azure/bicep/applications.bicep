@@ -4,6 +4,11 @@ param tags object
 param environmentId string
 param apiImage string
 param workerImage string
+param mlImage string = ''
+@secure()
+param mlApiKey string = ''
+param deployStaticWebApp bool = false
+param staticWebAppLocation string = 'eastus2'
 @secure()
 param runtimeConnection string
 @secure()
@@ -19,6 +24,8 @@ param registryServer string
 param registryUsername string
 @secure()
 param registryPassword string
+
+var hasMlService = !empty(mlImage)
 var pullSecrets = empty(registryServer) ? [] : [
   {
     name: 'registry-password'
@@ -50,6 +57,132 @@ var runtimeEnv = [
     value: 'false'
   }
 ]
+
+// Internal-only Python FastAPI ML Inference Service (no public ingress; scale-to-zero).
+resource ml 'Microsoft.App/containerApps@2025-01-01' = if (hasMlService) {
+  name: '${prefix}-ml'
+  location: location
+  tags: tags
+  identity: {
+    type: 'SystemAssigned'
+  }
+  properties: {
+    environmentId: environmentId
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: false
+        targetPort: 8001
+        transport: 'auto'
+        allowInsecure: false
+      }
+      secrets: concat([
+        {
+          name: 'ml-api-key'
+          value: mlApiKey
+        }
+      ], pullSecrets)
+      registries: registries
+    }
+    template: {
+      containers: [
+        {
+          name: 'ml'
+          image: mlImage
+          resources: {
+            cpu: json('0.5')
+            memory: '1Gi'
+          }
+          env: [
+            {
+              name: 'LEDGERFORGE_ML_ENV'
+              value: 'production'
+            }
+            {
+              name: 'LEDGERFORGE_ML_API_KEY'
+              secretRef: 'ml-api-key'
+            }
+            {
+              name: 'LEDGERFORGE_ML_RATE_LIMIT_PER_MIN'
+              value: '60'
+            }
+          ]
+          probes: [
+            {
+              type: 'Startup'
+              httpGet: {
+                path: '/health/live'
+                port: 8001
+                scheme: 'HTTP'
+              }
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 30
+            }
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/health/live'
+                port: 8001
+                scheme: 'HTTP'
+              }
+              periodSeconds: 15
+              timeoutSeconds: 3
+              failureThreshold: 3
+            }
+            {
+              type: 'Readiness'
+              httpGet: {
+                path: '/health/ready'
+                port: 8001
+                scheme: 'HTTP'
+              }
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 3
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 0
+        maxReplicas: 1
+      }
+    }
+  }
+}
+
+// Optional Azure Static Web Apps (Free tier) for React frontend hosting ($0/mo).
+resource frontend 'Microsoft.Web/staticSites@2024-04-01' = if (deployStaticWebApp) {
+  name: '${prefix}-web'
+  location: staticWebAppLocation
+  tags: tags
+  sku: {
+    name: 'Free'
+    tier: 'Free'
+  }
+  properties: {}
+}
+
+var apiMlSecrets = hasMlService ? [
+  {
+    name: 'ml-api-key'
+    value: mlApiKey
+  }
+] : []
+
+var apiMlEnv = hasMlService ? [
+  {
+    name: 'MlService__BaseUrl'
+    value: 'https://${ml!.properties.configuration.ingress.fqdn}'
+  }
+  {
+    name: 'MlService__ApiKey'
+    secretRef: 'ml-api-key'
+  }
+] : []
+
 resource api 'Microsoft.App/containerApps@2025-01-01' = {
   name: '${prefix}-api'
   location: location
@@ -77,7 +210,7 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
           name: 'jwt-key'
           value: jwtSigningKey
         }
-      ], pullSecrets)
+      ], apiMlSecrets, pullSecrets)
       registries: registries
     }
     template: {
@@ -89,7 +222,7 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
             cpu: json('0.5')
             memory: '1Gi'
           }
-          env: concat(runtimeEnv, [
+          env: concat(runtimeEnv, apiMlEnv, [
             {
               name: 'ASPNETCORE_ENVIRONMENT'
               value: 'Production'
@@ -167,6 +300,7 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
     }
   }
 }
+
 resource worker 'Microsoft.App/containerApps@2025-01-01' = {
   name: '${prefix}-worker'
   location: location

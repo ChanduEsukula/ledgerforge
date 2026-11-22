@@ -30,10 +30,19 @@ npm --prefix frontend test -- tests/landing.spec.ts
 npm --prefix frontend test -- tests/intelligence.spec.ts
 npm --prefix frontend test -- tests/lavender.spec.ts
 
-# Run the complete 63-test Playwright regression suite
+# Run the complete Playwright regression suite
 npm --prefix frontend test
 ```
 
 ## 4. API Proxy Conventions (`vite.config.ts`)
 - `/api/v1/ml/*` → Python FastAPI ML Service (`ML_API_PROXY_TARGET || http://127.0.0.1:8001`)
 - `/api/*` → .NET 10 Banking API (`API_PROXY_TARGET || http://127.0.0.1:5088`)
+
+## 5. Review invariants added 2026-11-21
+- Keep payment presentation in `pages/payments/`; preserve existing financial handlers and `bankingApi.ts` recovery semantics. A receipt derived from returned statements is display metadata, never a replacement for exact-key reconciliation.
+- Use `services/navigation.ts` for validated hash views and back/forward. Reloads require explicit session launch; never persist demo credentials to enable deep links.
+- Transfer pending motion is indeterminate and stays inside the corridor. Arrival/rings/receipt require confirmed server state. Unknown outcomes must keep the original pending intent; no automatic reposts.
+- Consume `MotionPauseContext` as well as reduced-motion preferences for new continuous effects. Keep HTML point selection for 3D analytical data.
+- Label offline heuristics, conceptual curves/topology, configured policy and unqueried telemetry. Do not convert a walkthrough timer into a verification claim or invent missing raw ROC/PR curves.
+- Run `tests/cinematic-transfer.spec.ts` for transfer/receipt/history routing and narrow non-WebGL views. The current full suite has 67 tests; keep this count descriptive, not a fixed product claim.
+- Preserve `TestResults/visual-review-0dd4646/before/`. Use the existing-dependency scripts under `frontend/scripts/` for new review phases and a real-demo transfer recording. Browser artifacts are ignored local files; link them in the audit report without assuming they are committed.

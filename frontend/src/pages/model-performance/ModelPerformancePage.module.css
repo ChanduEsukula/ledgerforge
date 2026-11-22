@@ -1,1 +1,8 @@
 .pageContainer { width: 100%; }
+.pageContainer { min-width:0; }
+.pageContainer :global(.cm-cell) { min-width:0; padding:1rem; }
+.pageContainer :global(.cm-label), .pageContainer :global(.cm-cell small) { line-height:1.5; font-size:.75rem; }
+.pageContainer :global(.confusion-matrix-grid) { gap:.75rem; }
+.pageContainer :global(.metric-row) { padding:.6rem 0; border-bottom:1px solid var(--lf-border-subtle); gap:1rem; }
+.pageContainer :global(.feat-label) { padding-bottom:.4rem; font-size:.875rem; }
+@media(max-width:480px) { .pageContainer :global(.cm-grid) { grid-template-columns:minmax(0,1fr); } .pageContainer :global(.stat-card) { min-height:120px; } }

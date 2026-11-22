@@ -50,3 +50,27 @@
   --lf-space-6: 2rem;
   --lf-space-8: 3rem;
 }
+
+/* Shared semantic roles. Page modules consume these without adding another global theme. */
+:root {
+  color-scheme: dark;
+  --lf-surface-solid: #10152b;
+  --lf-surface-raised: #171d38;
+  --lf-success: #6ee7b7;
+  --lf-warning: #fcd34d;
+  --lf-danger: #fda4af;
+  --lf-risk-low: #6ee7b7;
+  --lf-risk-medium: #fcd34d;
+  --lf-risk-high: #fda4af;
+  --lf-type-xs: 0.8125rem;
+  --lf-type-sm: 0.875rem;
+  --lf-type-body: 1rem;
+  --lf-type-title: clamp(1.5rem, 2.6vw, 2.25rem);
+  --lf-line-body: 1.6;
+  --lf-motion-fast: 160ms;
+  --lf-motion-base: 260ms;
+  --lf-ease-out: cubic-bezier(.22, 1, .36, 1);
+  --lf-z-menu: 30;
+  --lf-z-dialog: 50;
+  --lf-chart-grid: rgba(148, 163, 184, .16);
+}

@@ -1,0 +1,34 @@
+.workspace { display: grid; gap: var(--lf-space-5); min-width: 0; }
+.balances { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1rem; }
+.balances .miniBalance { padding: 1rem 1.25rem; gap: .25rem; border-radius: var(--lf-radius-md); }
+.miniBalance > span { color: var(--lf-text-secondary); font-size: .875rem; }
+.miniBalance strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.miniBalance small { color: var(--lf-text-muted); font-size: .75rem; }
+.columns { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(0,1fr); gap: 1.5rem; align-items: start; }
+.transferCard, .depositCard { display: grid; gap: 1.25rem; padding: clamp(1rem, 2.5vw, 1.75rem); border: 1px solid var(--lf-border-glass); background: var(--lf-bg-surface-1); border-radius: var(--lf-radius-lg); box-shadow: var(--lf-shadow-card); min-width: 0; }
+.heading { display:flex; gap: 1rem; align-items: center; }
+.heading h2 { font-size: clamp(1.2rem, 2vw, 1.5rem); margin: .2rem 0 .25rem; letter-spacing: -.035em; }
+.heading p { margin: 0; font-size: .875rem; color: var(--lf-text-secondary); line-height: 1.5; }
+.eyebrow { color: var(--lf-accent-cyan); letter-spacing: .12em; font-size: .6875rem; font-weight: 750; }
+.icon { display:grid; place-items:center; width:44px; height:44px; flex-shrink:0; color:var(--lf-accent-cyan); border:1px solid var(--lf-border-subtle); border-radius:14px; background:var(--lf-bg-surface-3); }
+.fields { border: 0; margin: 0; padding: 0; min-width:0; display:grid; gap: 1rem; }
+.accountFields { display:grid; grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr); align-items:end; gap:.75rem; }
+.direction { align-self:center; margin-top:1.5rem; color:var(--lf-text-muted); }
+.fields select { width:100%; min-width:0; min-height:46px; background:var(--lf-bg-canvas); color:var(--lf-text-primary); }
+.amountInput { display:flex; gap:.75rem; align-items:center; border:1px solid var(--lf-border-glass); background:var(--lf-bg-canvas); border-radius:var(--lf-radius-sm); padding: .25rem 1rem; min-width:0; }
+.amountInput:focus-within { outline:2px solid var(--lf-accent-cyan); outline-offset:2px; }
+.amountInput input { width:100%; min-width:0; padding:.7rem 0; background:transparent; border:0; outline:none; box-shadow:none; font-size:1.55rem; font-weight:650; font-variant-numeric:tabular-nums; color:var(--lf-text-primary); }
+.amountInput > span { color:var(--lf-text-muted); font-size:.875rem; }
+.hint { display:flex; gap:.5rem; align-items:start; margin:0; color:var(--lf-text-muted); font-size:.8125rem; line-height:1.55; }
+.sideColumn { display:grid; gap:1.5rem; min-width:0; }
+.guardrails { padding:1.5rem; border-left:1px solid var(--lf-border-glass); }
+.guardrails h3 { font-size:1.6rem; line-height:1.25; letter-spacing:-.04em; margin:.75rem 0 1.25rem; }
+.guardrails ol { margin:0; padding-left:1.25rem; display:grid; gap:1.15rem; color:var(--lf-text-muted); }
+.guardrails li { padding-left:.4rem; font-size:.8125rem; }
+.guardrails li b { display:block; color:var(--lf-text-secondary); margin-bottom:.25rem; }
+.inspect { min-height:44px; display:flex; justify-content:center; align-items:center; gap:.6rem; color:var(--lf-accent-cyan); border:1px solid var(--lf-border-subtle); border-radius:var(--lf-radius-pill); }
+.srOnly { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+@media(max-width:900px) { .columns { grid-template-columns:minmax(0,1fr); } .sideColumn { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; } }
+@media(max-width:600px) { .sideColumn { grid-template-columns:minmax(0,1fr); } .accountFields { grid-template-columns:minmax(0,1fr); } .direction { display:none; } .balances { gap:.65rem; } .balances .miniBalance { padding:.85rem; } .miniBalance strong { font-size:1.2rem; } .miniBalance strong small { display:block; } .guardrails { border-left:0; border-top:1px solid var(--lf-border-glass); } }
+
+.amountInput input { border:0 !important; background:transparent !important; box-shadow:none !important; }

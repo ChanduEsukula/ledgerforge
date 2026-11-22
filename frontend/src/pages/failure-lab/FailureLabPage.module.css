@@ -1,1 +1,6 @@
 .pageContainer { width: 100%; }
+.pageContainer { min-width:0; }
+.pageContainer :global(.code-block) { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.8125rem; line-height:1.7; }
+.pageContainer :global(.scenario-steps li) { line-height:1.65; padding-block:.4rem; }
+.pageContainer :global(.simulation-action-bar) { display:grid; gap:1rem; }
+.pageContainer :global(.sim-success-badge) { color:var(--lf-warning); background:rgba(245,158,11,.08); border:1px solid rgba(252,211,77,.25); padding:1rem; border-radius:var(--lf-radius-sm); line-height:1.6; }

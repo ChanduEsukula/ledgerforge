@@ -9,17 +9,35 @@ public sealed class DatabaseReadinessHealthCheck(BankingDbContext dbContext) : I
         HealthCheckContext context,
         CancellationToken cancellationToken = default)
     {
-        try
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            var canConnect = await dbContext.Database.CanConnectAsync(cancellationToken);
+            try
+            {
+                var canConnect = await dbContext.Database.CanConnectAsync(cancellationToken);
 
-            return canConnect
-                ? HealthCheckResult.Healthy("PostgreSQL database is reachable.")
-                : HealthCheckResult.Unhealthy("PostgreSQL database connection check returned false.");
+                if (canConnect)
+                {
+                    return HealthCheckResult.Healthy("PostgreSQL database is reachable.");
+                }
+
+                if (attempt == 0)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+                    continue;
+                }
+
+                return HealthCheckResult.Unhealthy("PostgreSQL database connection check returned false.");
+            }
+            catch (Exception ex) when (attempt == 0 && PostgresConnectionResilience.IsTransientConnectionFailure(ex))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                return HealthCheckResult.Unhealthy("PostgreSQL database connection check failed.", ex);
+            }
         }
-        catch (Exception ex)
-        {
-            return HealthCheckResult.Unhealthy("PostgreSQL database connection check failed.", ex);
-        }
+
+        return HealthCheckResult.Unhealthy("PostgreSQL database connection check failed.");
     }
 }

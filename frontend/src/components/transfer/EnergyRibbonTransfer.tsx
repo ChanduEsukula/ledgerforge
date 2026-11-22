@@ -1,282 +1,80 @@
-import { type ReactNode } from "react"
-import { motion, useReducedMotion } from "motion/react"
+import { useEffect, useId } from 'react'
+import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react'
+import { Icon, formatCurrencyUsd } from '../ui/Primitives'
+import { useInViewport } from '../three/useWebGLSupport'
+import styles from './EnergyRibbonTransfer.module.css'
+import { ValueStream } from './ValueStream'
 
-export type TransferRibbonState =
-  | "idle"
-  | "submitting"
-  | "uncertain"
-  | "completed"
-  | "rejected"
-  | "unavailable_risk"
-
-interface EnergyRibbonTransferProps {
-  sourceName: string
-  destinationName: string
-  amountFormatted: string
-  state: TransferRibbonState
-  statusMessage?: string
-  receiptId?: string
+export type TransferRibbonState = 'idle' | 'submitting' | 'uncertain' | 'completed' | 'rejected' | 'unavailable_risk'
+export interface EnergyRibbonTransferProps {
+  sourceName: string; destinationName: string; amountFormatted: string; state: TransferRibbonState
+  statusMessage?: string; receiptId?: string; sourceBalance?: number; destinationBalance?: number; paused?: boolean
 }
+const rail = 'M120 150 C270 35 530 35 680 150'
+const point = (t: number, a: number, b: number, c: number, d: number) => (1-t)**3*a + 3*(1-t)**2*t*b + 3*(1-t)*t*t*c + t**3*d
 
-/**
- * Signature Money Transfer Visualization (Phase 6)
- * Inspired by luminous cyan-to-amber braided energy ribbons between two translucent glass account nodes.
- * Strictly synchronized with real backend states:
- * - State 1 (idle): Live amount connection preview.
- * - State 2 (submitting / uncertain): Animated braided energy wave + indeterminate progressbar (no premature success).
- * - State 3 (completed / unavailable_risk): Energy resolves into destination + synchronized DEBIT & CREDIT ledger signals.
- * - State 4 (rejected): Crimson fault indicator without success animation.
- */
-export function EnergyRibbonTransfer({
-  sourceName,
-  destinationName,
-  amountFormatted,
-  state,
-  statusMessage,
-  receiptId,
-}: EnergyRibbonTransferProps) {
-  const prefersReduced = useReducedMotion()
-  const isConfirmed = state === "completed" || state === "unavailable_risk"
-  const isInFlight = state === "submitting" || state === "uncertain"
-  const hasAmount = Boolean(amountFormatted && !amountFormatted.startsWith("0.00"))
+/** SVG corridor: pending motion stays inside the rail. Only a confirmed API state can reach the destination. */
+export function EnergyRibbonTransfer(p: EnergyRibbonTransferProps) {
+  const reduced = useReducedMotion()
+  const { ref, inView } = useInViewport<HTMLDivElement>()
+  const id = useId().replace(/:/g, '')
+  const progress = useMotionValue(0)
+  const confirmed = p.state === 'completed' || p.state === 'unavailable_risk'
+  const submitting = p.state === 'submitting'
+  const uncertain = p.state === 'uncertain'
+  const still = reduced || p.paused || !inView
+  const status = p.state === 'submitting' ? 'Submitting to ledger…' : uncertain ? 'Checking payment status…'
+    : p.state === 'unavailable_risk' ? 'Payment completed · Advisory unavailable' : confirmed ? 'Server-confirmed commit'
+    : p.state === 'rejected' ? 'Request rejected · No confirmed transfer' : 'Ready to submit'
 
-  const getStatusBadge = (): { text: string; className: string; icon: ReactNode } => {
-    switch (state) {
-      case "submitting":
-        return {
-          text: "Submitting to ledger...",
-          className: "payment-graphic__status-label--submitting",
-          icon: <span className="live-dot" style={{ background: "#38bdf8" }} />,
-        }
-      case "uncertain":
-        return {
-          text: "Checking payment status...",
-          className: "payment-graphic__status-label--uncertain",
-          icon: <span className="live-dot" style={{ background: "#fbbf24" }} />,
-        }
-      case "completed":
-        return {
-          text: "Server-confirmed commit",
-          className: "payment-graphic__status-label--completed",
-          icon: <span className="live-dot" style={{ background: "#34d399" }} />,
-        }
-      case "unavailable_risk":
-        return {
-          text: "Payment completed · Advisory unavailable",
-          className: "payment-graphic__status-label--uncertain",
-          icon: <span className="live-dot" style={{ background: "#fbbf24" }} />,
-        }
-      case "rejected":
-        return {
-          text: statusMessage || "Request rejected by ledger",
-          className: "payment-graphic__status-label--rejected",
-          icon: <span className="live-dot" style={{ background: "#fb7185" }} />,
-        }
-      case "idle":
-      default:
-        return {
-          text: hasAmount ? "Ready to transmit" : "Ready to submit",
-          className: "",
-          icon: null,
-        }
+  useEffect(() => {
+    if (still) { progress.set(confirmed ? 1 : submitting || uncertain ? .45 : 0); return }
+    if (submitting) {
+      const control = animate(progress, [0, .68, .68], { duration: 2.1, times: [0, .9, 1], repeat: Infinity, ease: 'easeInOut' })
+      return () => control.stop()
     }
-  }
-
-  const badge = getStatusBadge()
+    if (confirmed) {
+      const control = animate(progress, 1, { duration: .65, ease: [.22,1,.36,1] })
+      return () => control.stop()
+    }
+    if (p.state === 'idle') progress.set(0)
+  }, [p.state, confirmed, submitting, uncertain, still, progress])
 
   return (
-    <div
-      className="payment-graphic energy-ribbon-stage"
-      role="region"
-      aria-label="Payment transfer flow visualizer"
-    >
-      <div className="payment-graphic__nodes">
-        {/* Source Glass Node (Electric Cyan Accent) */}
-        <motion.div
-          className="payment-graphic__node energy-node--source"
-          animate={
-            prefersReduced
-              ? undefined
-              : {
-                  scale: isInFlight ? 1.03 : hasAmount ? 1.01 : 1,
-                  boxShadow: isInFlight
-                    ? "0 0 28px -4px rgba(56, 189, 248, 0.55)"
-                    : "0 0 18px -6px rgba(56, 189, 248, 0.25)",
-                }
-          }
-          transition={{ type: "spring", stiffness: 280, damping: 24 }}
-        >
-          <div className="payment-graphic__node-icon" style={{ color: "#38bdf8" }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect width="20" height="14" x="2" y="5" rx="2" />
-              <line x1="2" x2="22" y1="10" y2="10" />
-            </svg>
-          </div>
-          <div>
-            <small>Source Account</small>
-            <b title={sourceName}>{sourceName}</b>
-          </div>
-        </motion.div>
-
-        {/* Center Braided Luminous Energy Ribbon */}
-        <div className="payment-graphic__connector">
-          <motion.span
-            className="payment-graphic__amount-pill"
-            animate={prefersReduced ? undefined : { scale: isConfirmed ? [1, 1.09, 1] : 1 }}
-            transition={{ duration: 0.4 }}
-          >
-            {amountFormatted || "0.00 USD"}
-          </motion.span>
-
-          {/* Luminous Energy Wave SVG */}
-          <div
-            className={`payment-graphic__track payment-graphic__track--${state}`}
-            role={isInFlight ? "progressbar" : undefined}
-            aria-label={isInFlight ? badge.text : undefined}
-            aria-hidden={!isInFlight ? true : undefined}
-            style={{
-              height: "34px",
-              background: "transparent",
-              position: "relative",
-              overflow: "visible",
-            }}
-          >
-            <svg viewBox="0 0 260 34" width="100%" height="34" preserveAspectRatio="none" aria-hidden="true">
-              <defs>
-                <linearGradient id="lfEnergyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#38bdf8" />
-                  <stop offset="50%" stopColor="#e879f9" />
-                  <stop offset="100%" stopColor={state === "rejected" ? "#fb7185" : "#fb923c"} />
-                </linearGradient>
-                <linearGradient id="lfConfirmGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#38bdf8" />
-                  <stop offset="55%" stopColor="#34d399" />
-                  <stop offset="100%" stopColor="#fb923c" />
-                </linearGradient>
-              </defs>
-
-              {/* Base braided sine waves */}
-              <path
-                d="M 4 17 Q 48 3, 92 17 T 180 17 T 256 17"
-                fill="none"
-                stroke={isConfirmed ? "url(#lfConfirmGrad)" : "url(#lfEnergyGrad)"}
-                strokeWidth={isInFlight || isConfirmed ? 2.6 : hasAmount ? 1.8 : 1.1}
-                opacity={isInFlight || isConfirmed ? 0.95 : hasAmount ? 0.65 : 0.3}
-              />
-              <path
-                d="M 4 17 Q 48 31, 92 17 T 180 17 T 256 17"
-                fill="none"
-                stroke="#818cf8"
-                strokeWidth={isInFlight || isConfirmed ? 1.8 : 1}
-                opacity={isInFlight || isConfirmed ? 0.78 : 0.25}
-              />
-
-              {/* Animated luminous energy particles while submitting/uncertain */}
-              {!prefersReduced && isInFlight && (
-                <>
-                  <motion.circle
-                    r="4.5"
-                    fill="#38bdf8"
-                    initial={{ cx: 6, cy: 17 }}
-                    animate={{ cx: [6, 92, 180, 254], cy: [17, 7, 27, 17] }}
-                    transition={{ duration: 1.05, repeat: Infinity, ease: "easeInOut" }}
-                  />
-                  <motion.circle
-                    r="3.5"
-                    fill="#e879f9"
-                    initial={{ cx: 6, cy: 17 }}
-                    animate={{ cx: [6, 92, 180, 254], cy: [17, 27, 7, 17] }}
-                    transition={{ duration: 1.05, delay: 0.35, repeat: Infinity, ease: "easeInOut" }}
-                  />
-                  <motion.circle
-                    r="3.5"
-                    fill="#fb923c"
-                    initial={{ cx: 6, cy: 17 }}
-                    animate={{ cx: [6, 92, 180, 254], cy: [17, 10, 24, 17] }}
-                    transition={{ duration: 1.05, delay: 0.68, repeat: Infinity, ease: "easeInOut" }}
-                  />
-                </>
-              )}
-
-              {/* Resolved confirmation wave burst */}
-              {!prefersReduced && isConfirmed && (
-                <motion.circle
-                  r="5.5"
-                  fill="#34d399"
-                  initial={{ cx: 10, cy: 17, opacity: 1 }}
-                  animate={{ cx: 252, cy: 17, opacity: [1, 1, 0.85] }}
-                  transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                />
-              )}
-            </svg>
-          </div>
-
-          <span role="status" className={`payment-graphic__status-label ${badge.className}`}>
-            {badge.icon}
-            {badge.text}
-          </span>
+    <div ref={ref} className={`payment-graphic ${styles.stage}`} data-state={p.state} data-static={still ? 'true' : 'false'} role="region" aria-label="Payment transfer flow visualizer">
+      <div className={styles.stageHeader}><span>LEDGERFORGE / VALUE CORRIDOR</span><span className={styles.stateTag}>{confirmed ? 'CONFIRMED' : uncertain ? 'UNRESOLVED' : submitting ? 'AWAITING API' : p.state === 'rejected' ? 'NOT CONFIRMED' : 'PREVIEW'}</span></div>
+      <div className={styles.value}><strong>{p.amountFormatted.replace(/ USD$/, '')}</strong><span>FICTIONAL USD</span></div>
+      <div className={styles.scene} aria-hidden="true">
+        <svg className={styles.corridor} viewBox="0 0 800 260" fill="none" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <linearGradient id={`${id}-rail`}><stop stopColor="#38bdf8"/><stop offset=".55" stopColor="#a78bfa"/><stop offset="1" stopColor={confirmed ? '#6ee7b7' : '#818cf8'}/></linearGradient>
+          </defs>
+          <ellipse cx="400" cy="218" rx="265" ry="23" fill="#7c3aed" opacity=".06"/>
+          <path d={rail} stroke={`url(#${id}-rail)`} strokeWidth="18" opacity=".09"/>
+          <path d={rail} stroke={`url(#${id}-rail)`} strokeWidth="4" opacity=".65"/>
+          <path d="M120 166 C270 51 530 51 680 166" stroke="#818cf8" strokeWidth="1" opacity=".23"/>
+          {[.12,.28,.44,.60,.76,.90].map(t => <circle key={t} cx={point(t,120,270,530,680)} cy={point(t,150,35,35,150)} r="3" fill="#c4b5fd" opacity=".6"/>)}
+          {(submitting || uncertain || confirmed) && <ValueStream progress={progress} id={id}
+            submitting={submitting} confirmed={confirmed} uncertain={uncertain} still={Boolean(still)}/>}
+          {confirmed && <motion.g initial={still ? false : { opacity:0 }} animate={{opacity:1}} transition={{delay:still ? 0 : .6}}>
+            <motion.circle cx="680" cy="150" stroke="#6ee7b7" strokeWidth="2" initial={still ? false : { r:15, opacity:.9 }} animate={still ? { r:30, opacity:.25 } : { r:[15,48], opacity:[.65,0] }} transition={{delay:still ? 0 : .6, duration:still ? 0 : .5}}/>
+            <circle cx="680" cy="150" r="30" stroke="#6ee7b7" opacity=".3"/>
+          </motion.g>}
+        </svg>
+        <div className={styles.accountNodes}>
+          <div className={styles.accountNode}><Icon name="wallet" size={20}/><small>SOURCE ACCOUNT</small><b>{p.sourceName}</b>{p.sourceBalance !== undefined && <span>{formatCurrencyUsd(p.sourceBalance)}</span>}<i>DEBIT ORIGIN</i></div>
+          <div className={`${styles.accountNode} ${confirmed ? styles.arrived : ''}`}><Icon name={confirmed ? 'check' : 'wallet'} size={20}/><small>DESTINATION</small><b>{p.destinationName}</b>{p.destinationBalance !== undefined && <span>{formatCurrencyUsd(p.destinationBalance)}</span>}<i>{confirmed ? 'ARRIVAL CONFIRMED' : 'CREDIT DESTINATION'}</i></div>
         </div>
-
-        {/* Destination Glass Node (Warm Amber / Coral-Violet Accent) */}
-        <motion.div
-          className="payment-graphic__node energy-node--dest"
-          animate={
-            prefersReduced
-              ? undefined
-              : {
-                  scale: isConfirmed ? 1.04 : 1,
-                  boxShadow: isConfirmed
-                    ? "0 0 32px -4px rgba(52, 211, 153, 0.55)"
-                    : "0 0 18px -6px rgba(251, 146, 60, 0.28)",
-                }
-          }
-          transition={{ type: "spring", stiffness: 260, damping: 22 }}
-        >
-          <div className="payment-graphic__node-icon" style={{ color: isConfirmed ? "#34d399" : "#fb923c" }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-              <circle cx="12" cy="7" r="4" />
-            </svg>
-          </div>
-          <div>
-            <small>Destination</small>
-            <b title={destinationName}>{destinationName}</b>
-          </div>
-        </motion.div>
       </div>
-
-      {/* Synchronized Double-Entry Ledger Signals (ONLY on backend confirmation) */}
-      {isConfirmed && (
-        <motion.div
-          initial={prefersReduced ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35 }}
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "center",
-            alignItems: "center",
-            gap: "0.6rem",
-            marginTop: "0.65rem",
-            paddingTop: "0.6rem",
-            borderTop: "1px solid rgba(148, 163, 184, 0.16)",
-            fontSize: "0.76rem",
-          }}
-        >
-          <span className="pill-badge" style={{ borderColor: "rgba(56, 189, 248, 0.45)", color: "#7dd3fc" }}>
-            DEBIT −{amountFormatted}
-          </span>
-          <span style={{ color: "#34d399", fontWeight: 700 }}>⇌ Δ $0.00 Balanced</span>
-          <span className="pill-badge" style={{ borderColor: "rgba(251, 146, 60, 0.45)", color: "#fdba74" }}>
-            CREDIT +{amountFormatted}
-          </span>
-          {receiptId && (
-            <span style={{ color: "#94a3b8", fontVariantNumeric: "tabular-nums" }}>
-              Ref: <code style={{ color: "#38bdf8" }}>{receiptId}</code>
-            </span>
-          )}
-        </motion.div>
-      )}
+      <div className={styles.status} role="status"><Icon name={confirmed ? 'check' : p.state === 'rejected' || uncertain ? 'warning' : 'shield'} size={16}/>{status}</div>
+      {(submitting || uncertain) && <div className={styles.progress} role="progressbar" aria-label={status}><span/>{uncertain ? 'Outcome unknown. Retry the same action with its retained request key.' : 'Awaiting server confirmation. No balance is credited by this animation.'}</div>}
+      {p.state === 'rejected' && <p className={styles.guidance}>{p.statusMessage || 'Review the request before submitting again.'}</p>}
+      {confirmed && <div className={styles.receipt}>
+        <div className={styles.postings}><span>DEBIT −{p.amountFormatted}</span><Icon name="layers" size={18}/><span>CREDIT +{p.amountFormatted}</span></div>
+        <p>Balanced double-entry contract · server-confirmed transfer</p>
+        {p.receiptId && <p className={styles.reference}>Transaction reference <code>{p.receiptId}</code></p>}
+        <small>Journal signals illustrate the posting contract; inspect the transaction for returned statement evidence.</small>
+      </div>}
     </div>
   )
 }
