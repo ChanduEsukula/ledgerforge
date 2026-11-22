@@ -98,6 +98,8 @@ pip install --no-build-isolation --no-deps -e ml
 pytest ml/tests -v
 ```
 
+The complete suite requires upstream `cardsim` and its bundled DCPC CSV resources. `requirements.txt` now includes the exact existing research revision `eb8b73cf78a6f3267c219417a79b9d1e4d8c9c5e`; installing only the base `pyproject.toml` dependencies does not provide that simulator. The [upstream package definition](https://github.com/jeffallen13/cardsim/blob/eb8b73cf78a6f3267c219417a79b9d1e4d8c9c5e/pyproject.toml) includes those resources. Install the pinned requirements in an isolated environment before running the full suite. Missing upstream data is a prerequisite failure, not grounds to silently enable the synthetic fallback or skip scientific reproducibility tests. This preserves an existing research integration; it adds no LLM functionality.
+
 ### 4.3 Run Reproducible Training CLI
 ```bash
 python3 -m ledgerforge_ml.train \

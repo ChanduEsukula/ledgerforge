@@ -11,6 +11,7 @@ import {
   type PaymentRiskAssessment,
   type Transaction,
 } from "../services/bankingApi"
+import { PaymentTransferGraphic } from "./PaymentTransferGraphic"
 
 export const formatUsd = (value: number) =>
   new Intl.NumberFormat("en-US", {
@@ -405,6 +406,8 @@ export function PaymentRiskView({
     useState<PaymentRiskAssessment | null>(null)
   const [latestReceipt, setLatestReceipt] =
     useState<ConfirmedCardReceipt | null>(null)
+  const [receiptIsCurrentIntent, setReceiptIsCurrentIntent] = useState(false)
+  const receiptEpoch = useRef(0)
   const [explanation, setExplanation] = useState<AssistantResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -430,6 +433,7 @@ export function PaymentRiskView({
   const submitButtonRef = useRef<HTMLButtonElement | null>(null)
 
   const loadAssessments = useCallback(async () => {
+    const epoch = receiptEpoch.current
     setLoading(true)
     setRiskError("")
     try {
@@ -440,19 +444,14 @@ export function PaymentRiskView({
           (initialOperationId
             ? items.find((item) => item.operationId === initialOperationId)
             : undefined) ?? items[0]
-        setSelectedAssessment((current) => current ?? chosen)
-        setLatestReceipt((current) =>
-          current ?? {
-            operationId: chosen.operationId,
-            amount: chosen.amount,
-            status: "Completed",
-            description: chosen.features
-              ? `Simulated card purchase (${chosen.features.remote === 1 ? "CNP-Remote" : "POS-InPerson"}/${chosen.features.creditCard === 1 ? "Credit" : "Debit"}, ${String(chosen.features.hour).padStart(2, "0")}:00 UTC)`
-              : (chosen.description || `Simulated card purchase (${formatUsd(chosen.amount)} USD)`),
-            occurredOn: chosen.evaluatedAt ?? new Date().toISOString(),
-            assessment: chosen,
-          },
-        )
+        if (epoch === receiptEpoch.current) setSelectedAssessment((current) => current ?? chosen)
+        // Historical receipt data must come from the actual transfer, never an inferred assessment/timestamp.
+        const confirmed = await bankingApi.getConfirmedTransfer(chosen.operationId).catch(() => null)
+        if (confirmed?.status === "Completed" && epoch === receiptEpoch.current) {
+          setLatestReceipt(current => current ?? { operationId: confirmed.transferId, amount: confirmed.amount,
+            status: confirmed.status, description: confirmed.description, occurredOn: confirmed.occurredOn, assessment: chosen })
+        }
+
       }
     } catch (caught) {
       setRiskError(
@@ -479,7 +478,18 @@ export function PaymentRiskView({
     }
   }, [initialOperationId, assessments])
 
+  function clearPreviousOutcome() {
+    receiptEpoch.current++
+    setReceiptIsCurrentIntent(false)
+    setSelectedAssessment(null)
+    setLatestReceipt(null)
+    setExplanation(null)
+    setRiskNotice("")
+    setRiskError("")
+  }
+
   function applyPreset(preset: (typeof CARDSIM_SCENARIO_PRESETS)[number]) {
+    clearPreviousOutcome()
     setAmountInput(preset.amount)
     setCreditCardInput(preset.creditCard)
     setRemoteInput(preset.remote)
@@ -519,8 +529,7 @@ export function PaymentRiskView({
   }
 
   function beginReviewStep() {
-    setRiskError("")
-    setRiskNotice("")
+    clearPreviousOutcome()
     if (!validateInputs()) return
     setIsReviewing(true)
     window.requestAnimationFrame(() => {
@@ -541,7 +550,9 @@ export function PaymentRiskView({
     setRiskError("")
     setRiskNotice("")
     setExplanation(null)
-    // Never show an unconfirmed receipt while a submission is in flight.
+    // Never show a prior receipt as the result of this new intent.
+    receiptEpoch.current++
+    setReceiptIsCurrentIntent(false)
     setLatestReceipt(null)
 
     const validated = validateInputs()
@@ -556,6 +567,7 @@ export function PaymentRiskView({
 
       setHasUncertainOutcome(false)
       setIsReviewing(false)
+      setReceiptIsCurrentIntent(true)
       setLatestReceipt({
         operationId: result.transfer.transferId,
         amount: result.transfer.amount,
@@ -572,7 +584,9 @@ export function PaymentRiskView({
         ),
       ])
       setRiskNotice(
-        `Committed simulated card transaction (${formatUsd(result.transfer.amount)} USD, ref ${result.transfer.transferId.slice(0, 8)}…) and recorded ${result.riskAssessment.riskCategory} advisory risk assessment (${result.riskAssessment.advisoryDecision}).`,
+        result.riskAssessment.status === "evaluated"
+          ? `Committed simulated card transaction (${formatUsd(result.transfer.amount)} USD, ref ${result.transfer.transferId.slice(0, 8)}…) with ${result.riskAssessment.riskCategory} advisory risk.`
+          : `Payment completed (${formatUsd(result.transfer.amount)} USD). Advisory assessment unavailable; payment was not reversed.`,
       )
       onTransactionCreated?.()
     } catch (caught) {
@@ -597,6 +611,7 @@ export function PaymentRiskView({
       if (reconciled) {
         setHasUncertainOutcome(false)
         setIsReviewing(false)
+        setReceiptIsCurrentIntent(true)
         setLatestReceipt({
           operationId: reconciled.transfer.transferId,
           amount: reconciled.transfer.amount,
@@ -669,13 +684,8 @@ export function PaymentRiskView({
       <div className="section-bar">
         <div>
           <h2>Simulated Card Transaction &amp; Advisory Fraud-Risk AI</h2>
-          <p>
-            End-to-end educational workflow: Double-entry ledger transfer
-            committed first → Post-transaction advisory CardSim
-            HistGradientBoosting risk evaluation on CPU (fail-open, using 5
-            pre-authorization-compatible features) → Evidence-grounded AI
-            explanation.
-          </p>
+          <p>Review a fictional card payment, then inspect its receipt and advisory risk separately.</p>
+          <details><summary>How payment and risk work</summary><p>The ledger commits first. CardSim evaluates five scenario features on CPU afterwards; an unavailable assessment never reverses the payment. Explanations identify their evidence and provider mode.</p></details>
         </div>
         <span className="status-complete">
           <i />
@@ -735,7 +745,7 @@ export function PaymentRiskView({
         </div>
       )}
 
-      <form
+      <form onChange={clearPreviousOutcome}
         className="form-card"
         onSubmit={(event) => void submitSimulatedCardTransaction(event)}
         style={{ marginBottom: "1.25rem" }}
@@ -897,6 +907,15 @@ export function PaymentRiskView({
           </div>
         </div>
 
+        <PaymentTransferGraphic
+          sourceName="Demo Checking"
+          destinationName={merchantInput.trim() || "Simulated Card Merchant"}
+          amountFormatted={`${latestReceipt && receiptIsCurrentIntent ? formatUsd(latestReceipt.amount) : formattedPreviewAmount} USD`}
+          state={submitting ? "submitting" : hasUncertainOutcome ? "uncertain" : latestReceipt && receiptIsCurrentIntent ? latestReceipt.assessment.status === "evaluated" ? "completed" : "unavailable_risk" : riskError ? "rejected" : "idle"}
+          statusMessage={riskError}
+          receiptId={receiptIsCurrentIntent ? latestReceipt?.operationId : undefined}
+        />
+
         <div className="badge-row">
           <button
             className="button button--primary"
@@ -925,7 +944,7 @@ export function PaymentRiskView({
         >
           <div className="section-bar">
             <div>
-              <span className="kicker">SERVER-CONFIRMED PAYMENT RECEIPT</span>
+              <span className="kicker">{receiptIsCurrentIntent ? "SERVER-CONFIRMED PAYMENT RECEIPT" : "PREVIOUS SERVER-CONFIRMED PAYMENT RECEIPT"}</span>
               <h3>
                 {formatUsd(latestReceipt.amount)} USD ·{" "}
                 {latestReceipt.description}

@@ -104,7 +104,8 @@ internal sealed class TransferService(
 
     internal async Task<TransferResponse> PostAsync(
         TransferMoneyCommand command,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool authorizedReversal = false)
     {
         if (dbContext.Database.CurrentTransaction is null)
         {
@@ -126,10 +127,10 @@ internal sealed class TransferService(
         var sourceReadModel = locked[command.SourceAccountId];
         var destinationReadModel = locked[command.DestinationAccountId];
 
-        EnsureCanTransfer(
-            sourceReadModel,
-            command.RequesterUserId,
-            command.RequesterRole);
+        if (!(authorizedReversal && command.RequesterRole == UserRoles.Admin))
+        {
+            EnsureCanTransfer(sourceReadModel, command.RequesterUserId, command.RequesterRole);
+        }
 
         var sourceEvents = await eventStore.LoadAsync(
             new AccountId(command.SourceAccountId),

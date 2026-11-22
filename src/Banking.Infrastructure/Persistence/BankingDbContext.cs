@@ -18,6 +18,9 @@ namespace Banking.Infrastructure.Persistence;
 
 public sealed class BankingDbContext(DbContextOptions<BankingDbContext> options) : DbContext(options)
 {
+    public DbSet<TransferReversalRecord> TransferReversals => Set<TransferReversalRecord>();
+    public DbSet<ReconciliationRunRecord> ReconciliationRuns => Set<ReconciliationRunRecord>();
+
     public DbSet<InboxMessageRecord> InboxMessages => Set<InboxMessageRecord>();
 
     public DbSet<TransferAuditReceiptRecord> TransferAuditReceipts => Set<TransferAuditReceiptRecord>();

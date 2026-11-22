@@ -1,0 +1,157 @@
+{
+  "environment": "local-docker-only",
+  "observedAt": "2026-11-10T18:07:27.700649+00:00",
+  "transferA": "d07885b0-9496-4790-805e-d8207c3759ec",
+  "transferB": "19a88b49-e3ae-46c4-adc0-2adcd91bb7c4",
+  "responseLoss": "controlled suppression after receiving HTTP response; not a physical network fault",
+  "checks": [
+    "exact-key-recovery",
+    "replay",
+    "conflict",
+    "local-journal",
+    "pending-before-resume",
+    "receipt-after-resume",
+    "authorization",
+    "global-reconciliation"
+  ],
+  "checkingBalance": "943.00",
+  "savingsBalance": "0.00",
+  "journal": {
+    "entryCount": 1,
+    "debitMinorUnits": 2850,
+    "creditMinorUnits": 2850,
+    "balanced": true
+  },
+  "outboxBefore": "Pending",
+  "receiptBefore": null,
+  "receiptAfter": {
+    "transferId": "19a88b49-e3ae-46c4-adc0-2adcd91bb7c4",
+    "messageId": "8a57c495-141e-49cb-b257-21c9de59d81c",
+    "journalEntryId": "d2f71906-b5e5-4974-a8a1-f9d9d14795b8",
+    "verifiedAt": "2026-11-10T18:07:27.441782+00:00"
+  },
+  "recoverySecondsIncludingComposeStart": 2.742,
+  "evidenceSummaryBefore": "Transfer 19a88b49-e3ae-46c4-adc0-2adcd91bb7c4 is recorded Completed for 28.50 USD in the committed projection. The operation-local journal check reports equal USD debit and credit totals (28.50 USD) and matching transfer amount. No audit receipt was observed. Outbox state is Pending (delivery work queued/recoverable). Inspect worker connectivity; this evidence does not show current broker state. Linked idempotency records observed: 1. Reconcile or retry only using the retained original request identity (Idempotency-Key); never match by payload similarity. Advisory CardSim risk assessment evaluated by model cardsim-hgb-baseline-sigmoid-v1 (Low risk, calibrated score 0.0003). Advisory only; never alters ledger postings.",
+  "evidenceSummaryAfter": "Transfer 19a88b49-e3ae-46c4-adc0-2adcd91bb7c4 is recorded Completed for 28.50 USD in the committed projection. The operation-local journal check reports equal USD debit and credit totals (28.50 USD) and matching transfer amount. One durable audit receipt was observed (verified 2026-11-10T18:07:27.441782+00:00). Linked idempotency records observed: 1. Reconcile or retry only using the retained original request identity (Idempotency-Key); never match by payload similarity. Advisory CardSim risk assessment evaluated by model cardsim-hgb-baseline-sigmoid-v1 (Low risk, calibrated score 0.0003). Advisory only; never alters ledger postings.",
+  "evidenceObservations": [
+    {
+      "tool": "inspect_payment",
+      "observedAt": "2026-11-10T18:07:27.6781117+00:00"
+    },
+    {
+      "tool": "inspect_delivery",
+      "observedAt": "2026-11-10T18:07:27.6805194+00:00"
+    },
+    {
+      "tool": "inspect_journal",
+      "observedAt": "2026-11-10T18:07:27.6825195+00:00"
+    },
+    {
+      "tool": "inspect_idempotency",
+      "observedAt": "2026-11-10T18:07:27.6840895+00:00"
+    },
+    {
+      "tool": "inspect_risk_assessment",
+      "observedAt": "2026-11-10T18:07:27.6852273+00:00"
+    }
+  ],
+  "authorization": {
+    "anonymous": 401,
+    "demo": 403,
+    "admin": 200
+  },
+  "globalReconciliation": {
+    "isFullyReconciled": true,
+    "totalJournalEntries": 6,
+    "totalJournalPostings": 12,
+    "unbalancedJournalEntries": 0,
+    "totalDebitsMinorUnits": 211400,
+    "totalCreditsMinorUnits": 211400
+  },
+  "azureValidated": false,
+  "independentReadOnlyDatabaseCounts": {
+    "transferCount": 1,
+    "journalCount": 1,
+    "receiptCount": 1
+  },
+  "sourceCommit": "fa293a0f0fadcc9b7a0256a343760c2cc142ccb6",
+  "applicationSourceDiff": [],
+  "services": [
+    {
+      "service": "api",
+      "imageId": "sha256:724f979e4d6891e0390038eefba4ef9bde262854b0a028ede5a49abdedab6c57",
+      "state": "running",
+      "exitCode": 0,
+      "health": "healthy"
+    },
+    {
+      "service": "operator",
+      "imageId": "sha256:724f979e4d6891e0390038eefba4ef9bde262854b0a028ede5a49abdedab6c57",
+      "state": "running",
+      "exitCode": 0,
+      "health": null
+    },
+    {
+      "service": "worker",
+      "imageId": "sha256:00ef1c0bd0d6e1dbf985647b8d714269861bbf02670841a2069b11c2769d274b",
+      "state": "running",
+      "exitCode": 0,
+      "health": null
+    },
+    {
+      "service": "migrate",
+      "imageId": "sha256:724f979e4d6891e0390038eefba4ef9bde262854b0a028ede5a49abdedab6c57",
+      "state": "exited",
+      "exitCode": 0,
+      "health": null
+    },
+    {
+      "service": "postgres",
+      "imageId": "sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea",
+      "state": "running",
+      "exitCode": 0,
+      "health": "healthy"
+    },
+    {
+      "service": "rabbitmq",
+      "imageId": "sha256:606d8c0d6b3c18d1da9afc53bc7cdb2a8d5486df91b5a9830e9e07626c9ae281",
+      "state": "running",
+      "exitCode": 0,
+      "health": "healthy"
+    }
+  ],
+  "runtimeAssembliesMatchNoRestorePublish": {
+    "api": {
+      "Banking.Api.dll": "829535ea06c963232e29355cb75ee83b86397458cbb01698f1ffdeb862811f6f",
+      "Banking.Application.dll": "913c64375683aa604061f8ab87a46b87aa3da099968e2565edec0166b0aafebb",
+      "Banking.Infrastructure.dll": "226e853eb187f37cec1a8fc2428e41365e4fbed62bda35b2fac822f3e7ac5c18"
+    },
+    "worker": {
+      "Banking.Worker.dll": "2097c901542a4b797c151312529caf10711cc4980cf653116892f086e20907fa",
+      "Banking.Application.dll": "913c64375683aa604061f8ab87a46b87aa3da099968e2565edec0166b0aafebb",
+      "Banking.Infrastructure.dll": "226e853eb187f37cec1a8fc2428e41365e4fbed62bda35b2fac822f3e7ac5c18"
+    }
+  },
+  "httpChecks": {
+    "/": 200,
+    "/health/live": 200,
+    "/health/ready": 200
+  },
+  "buildMethod": "Installed .NET SDK 10.0.402 publish --no-restore (shared compilation disabled), existing TypeScript/Vite, then network-disabled packaging on cached runtime images; not the canonical multistage Dockerfiles.",
+  "downloadsOrImagePullsPerformed": false,
+  "bicepCompiled": false,
+  "limitations": [
+    "Controlled response suppression, not physical packet loss",
+    "No forced transport duplicate or stale lease drill in this run",
+    "No rendered-browser/UI test or video recorded",
+    "No broker volume restart/restore drill",
+    "No Azure subscription, deployment or runtime validation"
+  ],
+  "hostedModelsDisabledInContainerConfiguration": {
+    "api": true,
+    "operator": true,
+    "worker": true,
+    "migrate": true
+  },
+  "dataVolumesVerifiedProjectOwned": true
+}

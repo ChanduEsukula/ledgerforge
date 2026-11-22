@@ -506,6 +506,41 @@ namespace Banking.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Banking.Infrastructure.Ledger.ReconciliationRunRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsFullyReconciled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_fully_reconciled");
+
+                    b.Property<int>("ResolvedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("resolved_count");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result_json");
+
+                    b.Property<int>("UnresolvedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("unresolved_count");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt", "Id");
+
+                    b.ToTable("reconciliation_runs", (string)null);
+                });
+
             modelBuilder.Entity("Banking.Infrastructure.Outbox.OutboxMessageRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1327,6 +1362,45 @@ namespace Banking.Infrastructure.Persistence.Migrations
                     b.ToTable("transfers_read_model", (string)null);
                 });
 
+            modelBuilder.Entity("Banking.Infrastructure.Transfers.TransferReversalRecord", b =>
+                {
+                    b.Property<Guid>("OriginalTransferId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("original_transfer_id");
+
+                    b.Property<Guid>("CompensatingTransferId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("compensating_transfer_id");
+
+                    b.Property<Guid>("CorrelationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(280)
+                        .HasColumnType("character varying(280)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.HasKey("OriginalTransferId");
+
+                    b.HasIndex("CompensatingTransferId")
+                        .IsUnique();
+
+                    b.ToTable("transfer_reversals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_transfer_reversal_distinct", "original_transfer_id <> compensating_transfer_id");
+                        });
+                });
+
             modelBuilder.Entity("Banking.Infrastructure.Auth.RefreshTokenRecord", b =>
                 {
                     b.HasOne("Banking.Infrastructure.Auth.UserRecord", "User")
@@ -1403,6 +1477,21 @@ namespace Banking.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("JournalEntryId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Banking.Infrastructure.Transfers.TransferReversalRecord", b =>
+                {
+                    b.HasOne("Banking.Infrastructure.Transfers.TransferReadModel", null)
+                        .WithMany()
+                        .HasForeignKey("CompensatingTransferId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Banking.Infrastructure.Transfers.TransferReadModel", null)
+                        .WithMany()
+                        .HasForeignKey("OriginalTransferId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Banking.Infrastructure.Auth.UserRecord", b =>

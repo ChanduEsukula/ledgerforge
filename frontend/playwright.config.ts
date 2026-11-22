@@ -9,7 +9,7 @@ export default defineConfig({
   use: { baseURL: 'http://127.0.0.1:15173', trace: 'off', screenshot: 'only-on-failure' },
   webServer: [
     {
-      command: 'dotnet run --project tests/BackendHost/BackendHost.csproj --disable-build-servers -p:BuildInParallel=false',
+      command: 'dotnet tests/BackendHost/bin/Debug/net10.0/BackendHost.dll',
       url: 'http://localhost:15001/health/ready', timeout: 120_000, reuseExistingServer: false,
       gracefulShutdown: { signal: 'SIGTERM', timeout: 15_000 },
     },

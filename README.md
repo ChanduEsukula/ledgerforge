@@ -10,7 +10,13 @@ Its architecture combines event-sourced account movements, PostgreSQL transactio
 
 **Project status:** Working local Docker demonstration. The October 31, 2026 local verification passed 333 .NET tests (110 unit, 5 architecture, 218 integration) and 95 Python ML `pytest` tests, with zero failures and zero skipped tests. This is an educational system, not a production banking platform.
 
+**Azure portfolio scope (2026-11-10): strict zero cloud spending.** The Azure work is an undeployed Bicep engineering design, not a hosted backend or verified subscription. No trials, credits, billing activation, image publication or paid AI are required. Use the [local Docker recording guide](docs/portfolio-demo-guide.md) and [offline Azure design/validation plan](docs/engineering/azure-demo-plan.md). The isolated Docker/HTTP recording scenario passed local runtime verification on November 10; [sanitized evidence](docs/engineering/evidence/local-portfolio-2026-11-10.json) records payment recovery, accounting, worker recovery and authorized evidence. Bicep remains uncompiled and Azure behavior remains untested. Test counts above are the dated historical checkpoint.
+
 **Interactive React frontend:** [Run the complete local demo and browser tests](frontend/README.md). Demo mode is opt-in; visitor sessions use fictional funds and the existing API.
+
+**Core ledger workflows:** [Local setup, API reference, compensating reversals, reconciliation history and deterministic failure demonstration](docs/engineering/core-ledger-workflows.md). This phase completes core backend workflows without adding AI infrastructure. The [dated audit](docs/audits/core-completion-2026-11-21.md) records the actual verification results and remaining limits.
+
+**2026-11-21 verification:** 464 .NET tests (201 unit, 258 integration, 5 architecture), 123 Python research tests and 58 Playwright tests passed. Release build/format checks and the fresh Docker Compose core workflow, real broker outage and worker backlog recovery passed. These are local educational-system results, not production certification.
 
 PIX is simulated locally and does not connect to Banco Central or any real payment network.
 
@@ -32,7 +38,7 @@ LedgerForge is a local educational banking backend, not a production-certified f
 **Known limitations:**
 
 - PIX is an internal simulation; no external payment network is connected.
-- Double-entry posting and internal reconciliation are implemented for supported financial operations. The ledger is not a general-purpose, multi-currency accounting system. Reversal domain primitives exist, but an operational reversal API and persistence workflow are not yet implemented.
+- Double-entry posting and internal reconciliation are implemented for supported financial operations. Admin-authorized full transfer reversals post linked, immutable compensating transfers with the existing balance and idempotency safeguards. Reconciliation runs preserve discrepancy and resolution history. The ledger is not a general-purpose, multi-currency accounting system; deposit/partial reversals and external settlement are not implemented.
 - Deposit and transfer idempotency and concurrent replay protections are implemented; broader ambiguous-outcome and process-restart verification remains planned.
 - The outbox publisher includes lease-based recovery and retries. A durable inbox-backed transfer audit consumer verifies committed transfer journals without changing balances. Other notification consumers and monetary consumer workflows remain unimplemented.
 - `/health/ready` verifies PostgreSQL database connectivity; RabbitMQ broker readiness is not separately probed on the API health endpoint.

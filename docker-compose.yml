@@ -72,6 +72,9 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
+    hostname: ledgerforge-rabbitmq
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
     ports:
       - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
@@ -83,3 +86,4 @@ services:
 
 volumes:
   postgres_data:
+  rabbitmq_data:

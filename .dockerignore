@@ -20,3 +20,15 @@ ml/.venv/
 ml/.pytest_cache/
 **/__pycache__/
 artifacts/
+
+# Exclude local operator state and private runtime output from build contexts.
+.aws/
+.codex/
+.agents/
+.local-logs/
+.local-pids/
+
+# Exclude nested dotenv files (including frontend build-time secrets).
+**/.env
+**/.env.*
+!**/.env.example

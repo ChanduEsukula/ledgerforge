@@ -381,6 +381,8 @@ class BankingApi {
     } finally { this.busy = false }
   }
 
+  hasPendingWrite() { return this.intent !== null }
+
   transfer(source: AccountId, destination: AccountId, amount: number) {
     const session = this.activeSession()
     if (source === destination) throw new ApiError(400, 'Choose different source and destination accounts.')
@@ -440,6 +442,10 @@ class BankingApi {
       undefined,
       'POST',
     )
+  }
+
+  getConfirmedTransfer(transferId: string): Promise<SimulatedCardTransactionResult['transfer']> {
+    return this.request(`transfers/${encodeURIComponent(transferId)}`, this.activeSession())
   }
 
   async simulateCardTransaction(input: {

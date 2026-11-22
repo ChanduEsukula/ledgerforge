@@ -1,0 +1,10 @@
+# Local-only core API development. Use with the root docker-compose.yml.
+# Development seeds fictional customer/admin fixtures; never expose this configuration publicly.
+services:
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Demo__Enabled: "false"
+      MoneyAssistant__Enabled: "false"
+      Investigations__Enabled: "false"
+      Investigations__PermitLimitPerMinute: ${CORE_EVIDENCE_PER_MINUTE:-10}

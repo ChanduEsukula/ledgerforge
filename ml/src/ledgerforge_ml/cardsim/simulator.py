@@ -51,7 +51,9 @@ def resolve_cardsim_dcpc_folder(explicit_folder: str | None = None) -> str:
     try:
         from importlib import resources
 
-        p = Path(str(resources.files("cardsim.dcpc"))).resolve()
+        # dcpc is bundled package data, not a regular Python package. Resolving
+        # the parent avoids converting a namespace MultiplexedPath repr into a path.
+        p = Path(str(resources.files("cardsim").joinpath("dcpc"))).resolve()
         if p.exists() and list(p.glob("dcpc_*.csv")):
             return str(p)
     except Exception as exc:

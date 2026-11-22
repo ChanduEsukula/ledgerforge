@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openPayments, openMore } from './navigation'
 
 type Session = { sessionId: string; accessToken: string; expiresAt: string; accounts: { accountId: string }[] }
 async function launch(page: Page): Promise<Session> {
@@ -8,6 +9,7 @@ async function launch(page: Page): Promise<Session> {
   const provision = await response
   expect(provision.status()).toBe(201)
   await expect(page.locator('.account-card').filter({ hasText: 'Demo Checking' })).toContainText('1,000')
+  await openPayments(page)
   return provision.json()
 }
 const checking = (page: Page) => page.locator('.account-card').filter({ hasText: 'Demo Checking' })
@@ -32,7 +34,7 @@ test('real API: launch, deposit, transfer, statements, navigation, and fresh ses
   const accounts = await balances.json() as { accountId: string; balance: number }[]
   expect(accounts.find(account => account.accountId === session.accounts[0].accountId)?.balance).toBe(985)
   expect(accounts.find(account => account.accountId === session.accounts[1].accountId)?.balance).toBe(40)
-  await page.getByRole('button', { name: 'Architecture', exact: true }).click()
+  await openMore(page, 'Architecture')
   await expect(page.getByRole('heading', { name: /Correctness, from request/ })).toBeVisible()
   await page.getByRole('button', { name: 'Open demo', exact: true }).click()
   await expect(checking(page)).toContainText('985')
@@ -86,7 +88,7 @@ test('server 401 ends the client session and fresh-session provisioning still wo
 test('countdown follows elapsed wall time through architecture navigation', async ({ page }) => {
   await page.clock.install()
   await launch(page)
-  await page.getByRole('button', { name: 'Architecture', exact: true }).click()
+  await openMore(page, 'Architecture')
   await page.clock.fastForward(16 * 60 * 1000)
   await page.getByRole('button', { name: 'Open demo', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Your session has expired.' })).toBeVisible()
@@ -303,7 +305,7 @@ test('money assistant view: displays chat, evidence cards, and handles failure s
 
 test('spending & budgets view: loads fictional spending scenario, excludes own-account transfers, and saves monthly category budgets', async ({ page }) => {
   await launch(page)
-  await page.getByRole('button', { name: 'Spending & Budgets', exact: true }).click()
+  await openMore(page, 'Spending & Budgets')
   await expect(page.getByRole('heading', { name: 'Monthly Spending & Category Budgets' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Load fictional spending scenario', exact: true }).click()
@@ -319,12 +321,12 @@ test('spending & budgets view: loads fictional spending scenario, excludes own-a
   await expect(groceriesRow).toContainText('Within budget')
 
   // Verify an additional own-account transfer does not change spending total (remains 155 USD)
-  await page.getByRole('button', { name: 'Simulated Transfer', exact: true }).click()
+  await openPayments(page)
   await page.getByLabel('Transfer amount').fill('25')
   await transferButton(page).click()
   await expect(page.getByRole('status').filter({ hasText: 'Simulated transfer completed' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Spending & Budgets', exact: true }).click()
+  await openMore(page, 'Spending & Budgets')
   await expect(page.getByLabel('Spending and budgets')).toContainText('155 USD')
   await expect(page.getByLabel('Spending and budgets')).toContainText('75 USD excluded')
 
@@ -382,7 +384,7 @@ test('spending & budgets view: incomplete monthly coverage labels spending as pa
       }),
     }))
 
-  await page.getByRole('button', { name: 'Spending & Budgets', exact: true }).click()
+  await openMore(page, 'Spending & Budgets')
   await expect(page.getByLabel('Spending and budgets')).toContainText('Partial period coverage')
   await expect(page.getByLabel('Spending and budgets')).toContainText('95 USD (partial)')
   await expect(page.getByLabel('Spending and budgets')).toContainText('55 USD (provisional)')
@@ -392,7 +394,7 @@ test('spending & budgets view: incomplete monthly coverage labels spending as pa
 
 test('payment risk AI view: evaluates low, medium, and high CardSim transactions, matches API scores, and generates cited evidence explanations', async ({ page }, testInfo) => {
   await launch(page)
-  await page.getByRole('button', { name: 'Payment Risk AI', exact: true }).click()
+  await openPayments(page, true)
   await expect(page.getByRole('heading', { name: 'Simulated Card Transaction & Advisory Fraud-Risk AI' })).toBeVisible()
 
   const submitBtn = page.getByRole('button', { name: 'Submit simulated card transaction', exact: true })
@@ -469,7 +471,7 @@ test('payment risk AI view: lost-response retry reuses the same Idempotency-Key 
     await route.continue()
   })
 
-  await page.getByRole('button', { name: 'Payment Risk AI', exact: true }).click()
+  await openPayments(page, true)
   const submitBtn = page.getByRole('button', { name: 'Submit simulated card transaction', exact: true })
 
   // Attempt 1 commits on the server, but the response is lost in transit.
@@ -484,7 +486,7 @@ test('payment risk AI view: lost-response retry reuses the same Idempotency-Key 
   expect(keys[1]).toBe(keys[0])
 
   // Verify Demo Checking was debited only once (1,000 - 240 = 760)
-  await page.getByRole('button', { name: 'Overview', exact: true }).click()
+  await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(checking(page)).toContainText('760')
 })
 
@@ -492,7 +494,8 @@ test('complete journey: Overview -> simulated card payment -> review step -> con
   await page.setViewportSize({ width: 1440, height: 900 })
   await launch(page)
 
-  // 1. Entry from Overview journey card
+  await page.getByRole('button', { name: 'Home', exact: true }).click()
+  // 1. Entry from Home compact payment actions
   const journeyCard = page.getByLabel('Simulated card payment journey entry')
   await expect(journeyCard).toBeVisible()
   await journeyCard.getByRole('button', { name: 'Launch simulated card payment', exact: true }).click()
@@ -545,7 +548,7 @@ test('complete journey: Overview -> simulated card payment -> review step -> con
   await page.screenshot({ path: '/tmp/ledgerforge-risk-journey-desktop.png', fullPage: true })
 
   // 5. Return to Overview, verify linked Risk Status badge on Recent transactions, and inspect Transaction Detail Panel
-  await page.getByRole('button', { name: 'Overview', exact: true }).click()
+  await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(checking(page)).toContainText('760')
   const inspectBtn = page.getByRole('button', { name: `Inspect transaction ${created.transfer.transferId}`, exact: true })
   await expect(inspectBtn).toBeVisible()
@@ -563,7 +566,7 @@ test('complete journey: Overview -> simulated card payment -> review step -> con
 
   // Verify narrow mobile viewport (390x844) on Payment Risk AI has zero horizontal overflow
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.getByRole('button', { name: 'Payment Risk AI', exact: true }).click()
+  await openPayments(page, true)
   await expect(receipt).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('refined-risk-journey-mobile.png'), fullPage: true })
@@ -572,7 +575,7 @@ test('complete journey: Overview -> simulated card payment -> review step -> con
 
 test('payment risk AI view: completed payment with unavailable (failed_open) risk assessment displays separate settlement and fail-open risk statuses, and distinguishes deterministic explanation provenance', async ({ page }) => {
   await launch(page)
-  await page.getByRole('button', { name: 'Payment Risk AI', exact: true }).click()
+  await openPayments(page, true)
 
   const fakeOpId = '99999999-8888-4777-a666-555555555555'
   await page.route('**/api/v1/risk/simulated-card-transactions', route =>
@@ -671,7 +674,7 @@ test('payment risk AI view: completed payment with unavailable (failed_open) ris
 
 test('payment risk AI view: authoritative reconciliation by Idempotency-Key never matches an earlier identical payment and preserves retry identity', async ({ page }) => {
   await launch(page)
-  await page.getByRole('button', { name: 'Payment Risk AI', exact: true }).click()
+  await openPayments(page, true)
 
   // 1. Payment A succeeds with Routine Local POS (Low Risk) preset ($28.50)
   await page.getByRole('button', { name: 'Routine Local POS (Low Risk)', exact: true }).click()
@@ -741,7 +744,7 @@ test('payment risk AI view: authoritative reconciliation by Idempotency-Key neve
   await expect(receipt).toContainText('28.50 USD')
 
   // 5. Verify total financial operations: A ($28.50) + B ($28.50) = $57.00 -> Demo Checking is 943.00 (at most 1 operation for B)
-  await page.getByRole('button', { name: 'Overview', exact: true }).click()
+  await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(checking(page)).toContainText('943')
 })
 
@@ -756,7 +759,7 @@ test('overview & transaction detail inspector: committed card payment remains re
       body: '[]',
     }))
 
-  await page.getByRole('button', { name: 'Payment Risk AI', exact: true }).click()
+  await openPayments(page, true)
 
   // Create a committed simulated card transaction
   await page.getByRole('button', { name: 'Routine Local POS (Low Risk)', exact: true }).click()
@@ -768,7 +771,7 @@ test('overview & transaction detail inspector: committed card payment remains re
   }
   const opId = created.transfer.transferId
 
-  await page.getByRole('button', { name: 'Overview', exact: true }).click()
+  await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(checking(page)).toContainText('971.5')
 
   // Even with no risk assessment returned, the committed card payment in Recent transactions
@@ -786,7 +789,7 @@ test('overview & transaction detail inspector: committed card payment remains re
 
 test('reconciliation with missing advisory risk assessment preserves confirmed payment and displays original scenario details unavailable without fabricated defaults', async ({ page }) => {
   await launch(page)
-  await page.getByRole('button', { name: 'Payment Risk AI', exact: true }).click()
+  await openPayments(page, true)
 
   // Select non-default preset (High Risk: $240.00, Credit Card (1), Remote (1), Hour 2, Distance 45 km)
   await page.getByRole('button', { name: 'High-Amount Nocturnal CNP (High Risk)', exact: true }).click()

@@ -88,7 +88,7 @@ internal sealed class PostgresEventStore(BankingDbContext dbContext, OperationCo
         }
     }
 
-    private static EventEnvelope ToEnvelope(EventStoreRecord record)
+    internal static EventEnvelope ToEnvelope(EventStoreRecord record)
     {
         var eventType = Type.GetType(record.EventType, throwOnError: true)
             ?? throw new InvalidOperationException($"Event type '{record.EventType}' could not be resolved.");

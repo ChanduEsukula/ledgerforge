@@ -1,0 +1,105 @@
+{
+  "date_local": "2026-11-21",
+  "timezone": "America/Chicago",
+  "scope": "Local core ledger completion; AI deferred",
+  "baseline_dotnet": {
+    "unit": 189,
+    "integration": 238,
+    "architecture": 5,
+    "passed": 432
+  },
+  "final_dotnet": {
+    "status": "passed",
+    "verification_exit_code": 0,
+    "stages": {
+      "sdk": 0,
+      "docker": 0,
+      "restore": 0,
+      "build": 0,
+      "format": 0,
+      "unit": 0,
+      "architecture": 0,
+      "integration": 0
+    },
+    "projects": {
+      "unit": {
+        "status": "passed",
+        "total": 201,
+        "executed": 201,
+        "passed": 201,
+        "failed": 0,
+        "not_executed": 0
+      },
+      "architecture": {
+        "status": "passed",
+        "total": 5,
+        "executed": 5,
+        "passed": 5,
+        "failed": 0,
+        "not_executed": 0
+      },
+      "integration": {
+        "status": "passed",
+        "total": 258,
+        "executed": 258,
+        "passed": 258,
+        "failed": 0,
+        "not_executed": 0
+      }
+    },
+    "totals": {
+      "total": 464,
+      "executed": 464,
+      "passed": 464,
+      "failed": 0,
+      "not_executed": 0
+    },
+    "evidence_errors": []
+  },
+  "release_evidence": "TestResults/release-core-20261121-clock-verified/summary.json",
+  "python": {
+    "tests": 123,
+    "passed": 123,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "evidence": "TestResults/core-completion/ml-final.xml",
+    "cardsim_revision": "eb8b73cf78a6f3267c219417a79b9d1e4d8c9c5e",
+    "setup": "Approved temporary environment; no global dependency changes"
+  },
+  "frontend": {
+    "build": "passed",
+    "playwright_passed": 58,
+    "source_edits": "Existing user changes preserved"
+  },
+  "compose": {
+    "build_startup_migrations_http": "passed",
+    "broker_outage_posting": "passed",
+    "worker_restart_audit_backlog_recovery": "passed",
+    "cleanup": "Only uniquely named verification project/volumes"
+  },
+  "demo": {
+    "command": "bash scripts/run-core-demo.sh",
+    "passed": 1,
+    "evidence": "TestResults/core-demo-20261122T003537Z-25117/core-demo.trx"
+  },
+  "dependency_advisories": {
+    "dotnet_known_vulnerable_packages": 0,
+    "npm_known_vulnerabilities": 0,
+    "container_scan": "not performed"
+  },
+  "verification_script_regressions": {
+    "passed": 9
+  },
+  "ai_functionality_added": false,
+  "commits_or_pushes": false,
+  "existing_user_databases_migrated_or_reset": false,
+  "limitations": [
+    "USD internal simulation only",
+    "Full transfer reversals only; no deposit/partial reversal or reversal chains",
+    "Bounded in-memory internal reconciliation; no external settlement integration",
+    "No public terminal-outbox remediation API",
+    "Production backup/security/load certification and worker health/metrics remain unverified",
+    "Future AI requires dedicated read-only identity/policy; Admin credentials must not be given to an assistant"
+  ]
+}

@@ -1,5 +1,6 @@
 using Banking.Application.Auth;
 using Banking.Application.Exceptions;
+using Banking.Application.Observability;
 using Banking.Application.Statements;
 using Banking.Infrastructure.Persistence;
 using Dapper;
@@ -19,6 +20,8 @@ internal sealed class StatementService(
     {
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
+        PageRequest.Validate(page, pageSize);
+        if (query.From > query.To) throw new ArgumentException("from must be before to.");
 
         var account = await dbContext.AccountsReadModel
             .AsNoTracking()
@@ -51,7 +54,7 @@ internal sealed class StatementService(
                 where account_id = @AccountId
                   and (@From is null or occurred_on >= @From)
                   and (@To is null or occurred_on <= @To)
-                order by occurred_on desc
+                order by occurred_on desc, id desc
                 limit @PageSize offset @Offset;
                 """,
                 new

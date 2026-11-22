@@ -160,8 +160,10 @@ public sealed class OutboxWorkerTests(BankingApiFactory factory, ITestOutputHelp
             }
 
             // Expire only this test record's lease, avoiding a wall-clock 60-second wait.
-            await factory.ExecuteDbContextAsync(db => db.OutboxMessages.Where(message => message.Id == setup.MessageId)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(message => message.LeaseExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+            // Expire in the same clock domain as the database lease predicate (Docker VM and host may drift).
+            await factory.ExecuteDbContextAsync(db => db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE outbox_messages SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE id = {setup.MessageId}
+                """));
             using (var scope = factory.Services.CreateScope())
             {
                 var completion = scope.ServiceProvider.GetRequiredService<OutboxMessageCompletion>();
@@ -253,8 +255,9 @@ public sealed class OutboxWorkerTests(BankingApiFactory factory, ITestOutputHelp
                 Assert.Equal(OutboxStatus.Pending, saved.Status);
                 Assert.NotNull(saved.NextAttemptAt);
                 // Advance eligibility only in this disposable fixture; production backoff is unchanged.
-                await factory.ExecuteDbContextAsync(db => db.OutboxMessages.Where(message => message.Id == id)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(message => message.NextAttemptAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+                await factory.ExecuteDbContextAsync(db => db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE outbox_messages SET next_attempt_at = NOW() - INTERVAL '1 minute' WHERE id = {id}
+                    """));
             }
             else
             {

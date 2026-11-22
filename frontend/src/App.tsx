@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useState,
+  useRef,
   useSyncExternalStore,
   type FormEvent,
   type ReactNode,
@@ -23,6 +24,10 @@ import {
   RiskStatusBadge,
   TransactionDetailInspector,
 } from "./components/PaymentRiskWorkspace"
+import { PaymentTransferGraphic } from "./components/PaymentTransferGraphic"
+import { FaqSection } from "./components/FaqSection"
+import { ArchitectureDiagram } from "./components/ArchitectureDiagram"
+import "./Landing.css"
 
 type Page = "home" | "dashboard" | "architecture"
 type DashboardView =
@@ -163,16 +168,48 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
   )
 }
 
+function NavDisclosure({ label, children, active = false }: { label: string; children: ReactNode; active?: boolean }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  return <details className={`nav-disclosure ${active ? "active" : ""}`} ref={ref}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) event.currentTarget.removeAttribute("open") }}
+    onKeyDown={event => {
+      if (event.key === "Escape") {
+        event.preventDefault()
+        ref.current?.removeAttribute("open")
+        ref.current?.querySelector("summary")?.focus()
+      }
+    }}>
+    <summary>{label}<span aria-hidden="true">⌄</span></summary>
+    <div className="nav-disclosure__panel" onClick={event => {
+      if ((event.target as HTMLElement).closest("button, a")) {
+        ref.current?.removeAttribute("open")
+        ref.current?.querySelector("summary")?.focus()
+      }
+    }}>{children}</div>
+  </details>
+}
+
 function Brand({ inverse = false }: { inverse?: boolean }) {
   return (
     <button
       className={`brand ${inverse ? "brand--inverse" : ""}`}
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
     >
-      <span className="brand__mark">
-        <span />
-        <span />
-        <span />
+      <span className="brand__mark" aria-hidden="true">
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <polygon points="12 2 2 7 12 12 22 7 12 2" />
+          <polyline points="2 17 12 22 22 17" />
+          <polyline points="2 12 12 17 22 12" />
+        </svg>
       </span>
       <span>LedgerForge</span>
     </button>
@@ -197,325 +234,83 @@ function Button({
 }
 
 function Landing({ navigate }: { navigate: (page: Page) => void }) {
-  const challenges = [
-    {
-      icon: "shield",
-      title: "Transaction boundaries",
-      text: "The project explores how a simulated transfer can update both accounts inside one database transaction.",
-    },
-    {
-      icon: "transfer",
-      title: "Concurrency strategies",
-      text: "The backend design evaluates how conflicting requests can be detected instead of silently overwriting changes.",
-    },
-    {
-      icon: "layers",
-      title: "Outbox processing",
-      text: "A transactional outbox demonstrates how committed data and pending messages can be recorded together.",
-    },
-  ]
-
+  const scrollToSection = (id: string) => {
+    const section = document.getElementById(id)
+    section?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })
+    section?.focus({ preventScroll: true })
+  }
   return (
     <div className="landing">
       <header className="marketing-nav">
         <Brand />
         <nav aria-label="Main navigation">
-          <button
-            onClick={() =>
-              document
-                .querySelector("#about")
-                ?.scrollIntoView({ behavior: "smooth" })
-            }
-          >
-            About
-          </button>
+          <button onClick={() => scrollToSection("about")}>About</button>
           <button onClick={() => navigate("architecture")}>Architecture</button>
-          <button
-            onClick={() =>
-              document
-                .querySelector("#stack")
-                ?.scrollIntoView({ behavior: "smooth" })
-            }
-          >
-            Technology
-          </button>
+          <button onClick={() => scrollToSection("stack")}>Technology</button>
         </nav>
         <Button onClick={() => navigate("dashboard")} variant="secondary">
           Open demo <Icon name="arrow" size={17} />
         </Button>
       </header>
 
-      <main>
-        <section className="hero">
+      <main id="main-content" tabIndex={-1}>
+        <section className="hero" aria-labelledby="landing-title">
           <div className="hero__content">
-            <div className="eyebrow">
-              <span className="eyebrow__dot" /> Engineering portfolio project
-            </div>
-            <h1>
-              Banking Systems,
-              <br />
-              <span>Built for Reliability.</span>
-            </h1>
-            <p>
-              Explore an interactive banking simulation that demonstrates
-              transaction consistency, concurrency control, outbox messaging,
-              and background processing concepts.
-            </p>
+            <span className="kicker">A GRADUATE ENGINEERING PORTFOLIO</span>
+            <h1 id="landing-title">Move money.<br /><span>Explore reliability.</span></h1>
+            <p>Follow a fictional payment from account to ledger, then explore how the system handles an uncertain outcome.</p>
             <div className="hero__actions">
-              <Button icon="arrow" onClick={() => navigate("dashboard")}>
-                Launch Interactive Demo
-              </Button>
-              <Button
-                onClick={() => navigate("architecture")}
-                variant="secondary"
-              >
-                Explore Architecture
-              </Button>
+              <Button icon="arrow" onClick={() => navigate("dashboard")}>Launch Interactive Demo</Button>
+              <Button onClick={() => navigate("architecture")} variant="secondary">Explore Architecture</Button>
             </div>
-            <div className="safety-note">
-              <Icon name="shield" size={16} /> Educational simulation. No real
-              money.
-            </div>
+            <div className="safety-note"><Icon name="shield" size={16} /> Educational simulation. No real money.</div>
           </div>
-          <div
-            className="hero__visual"
-            aria-label="LedgerForge demo interface preview"
-          >
-            <div className="preview-glow" />
-            <div className="preview-shell">
-              <div className="preview-top">
-                <Brand />
-                <span className="status-pill">
-                  <i /> Demo live
-                </span>
-              </div>
-              <div className="preview-body">
-                <div className="preview-side">
-                  <span className="preview-side__active">
-                    <Icon name="home" size={17} />
-                  </span>
-                  <span>
-                    <Icon name="wallet" size={17} />
-                  </span>
-                  <span>
-                    <Icon name="transfer" size={17} />
-                  </span>
-                  <span>
-                    <Icon name="layers" size={17} />
-                  </span>
+
+          <figure className="landing-payment">
+            <div className="landing-payment__art" aria-hidden="true">
+              <div className="landing-payment__glass">
+                <div className="landing-payment__heading"><Icon name="transfer" size={22} /><span>Payment flow</span><Icon name="shield" size={22} /></div>
+                <div className="landing-payment__symbol"><Icon name="wallet" size={64} /></div>
+                <div className="landing-payment__route">
+                  <span>Account</span><span className="landing-payment__line"><Icon name="arrow" size={22} /></span><span>Ledger</span>
                 </div>
-                <div className="preview-main">
-                  <small>Total simulated balance</small>
-                  <strong>
-                    1,000 <em>units</em>
-                  </strong>
-                  <div className="preview-accounts">
-                    <div>
-                      <span>Demo Checking</span>
-                      <b>1,000.00</b>
-                      <small>LF • 1048</small>
-                    </div>
-                    <div>
-                      <span>Demo Savings</span>
-                      <b>0.00</b>
-                      <small>LF • 2093</small>
-                    </div>
-                  </div>
-                  <div className="preview-summary">
-                    <span>
-                      <Icon name="shield" size={14} /> Fictional funds only
-                    </span>
-                    <span>
-                      <Icon name="clock" size={14} /> 15-minute demo session
-                    </span>
-                  </div>
-                </div>
+                <div className="landing-payment__foot"><Icon name="layers" size={18} /><span>One payment. A traceable path.</span></div>
               </div>
             </div>
-            <div className="floating-card floating-card--top">
-              <span>
-                <Icon name="check" size={16} />
-              </span>
-              <div>
-                <b>Simulated transfer recorded</b>
-                <small>Fictional funds only</small>
-              </div>
-            </div>
-            <div className="floating-card floating-card--bottom">
-              <span>
-                <Icon name="shield" size={16} />
-              </span>
-              <div>
-                <b>Educational workflow</b>
-                <small>Designed for backend exploration</small>
-              </div>
-            </div>
-          </div>
+            <figcaption>Decorative payment illustration · not live activity</figcaption>
+          </figure>
         </section>
 
-        <section className="trust-strip" aria-label="Technology stack summary">
-          <span>ENGINEERED WITH</span>
-          {["C# / .NET 10", "PostgreSQL", "RabbitMQ", "Docker", "React"].map(
-            (item) => (
-              <b key={item}>{item}</b>
-            ),
-          )}
+        <section className="landing-stack" id="stack" tabIndex={-1} aria-labelledby="landing-stack-title">
+          <h2 id="landing-stack-title">Built with</h2>
+          <ul>{["C# / .NET 10", "PostgreSQL", "RabbitMQ", "Docker", "React + TypeScript"].map(item => <li key={item}>{item}</li>)}</ul>
         </section>
 
-        <section className="section intro-section" id="about">
-          <div className="section-heading section-heading--center">
-            <span className="kicker">BEHIND THE SIMULATION</span>
-            <h2>
-              A banking sandbox built to explore
-              <br />
-              serious engineering.
-            </h2>
-            <p>
-              LedgerForge makes backend engineering concepts tangible through a
-              safe, interactive simulation using fictional funds.
-            </p>
+        <section className="landing-about" id="about" tabIndex={-1} aria-labelledby="landing-about-title">
+          <div className="landing-section-heading">
+            <span className="kicker">INSIDE THE DEMO</span>
+            <h2 id="landing-about-title">A small sandbox.<br />Real engineering questions.</h2>
+            <p>Two accounts. A 15-minute session. No signup.</p>
           </div>
-          <div className="process-grid">
+          <div className="landing-steps">
             {[
-              [
-                "01",
-                "Create a demo session",
-                "Start with two fictional accounts and a 15-minute isolated workspace.",
-              ],
-              [
-                "02",
-                "Move simulated funds",
-                "Make simulated deposits and transfers with fictional units and clear feedback.",
-              ],
-              [
-                "03",
-                "Inspect the design",
-                "See how transactions, events, and tests are intended to support correctness behind the scenes.",
-              ],
-            ].map(([number, title, text], index) => (
-              <article className="process-card" key={number}>
-                <span className="process-card__number">{number}</span>
-                <div className="process-card__icon">
-                  <Icon
-                    name={
-                      index === 0 ? "clock" : index === 1 ? "transfer" : "code"
-                    }
-                  />
-                </div>
-                <h3>{title}</h3>
-                <p>{text}</p>
-                {index < 2 && (
-                  <span className="process-arrow">
-                    <Icon name="chevron" />
-                  </span>
-                )}
+              ["01", "transfer", "Move fictional funds", "Use isolated accounts to try a simulated deposit, transfer or card payment."],
+              ["02", "database", "Inspect the ledger", "Compare account activity with the server-confirmed payment receipt."],
+              ["03", "shield", "Explore recovery", "See how an original request key resolves uncertainty without posting a second payment."],
+            ].map(([number, icon, title, text]) => (
+              <article key={number}>
+                <div className="landing-steps__label"><span>{number}</span><Icon name={icon} size={22} /></div>
+                <h3>{title}</h3><p>{text}</p>
               </article>
             ))}
           </div>
-        </section>
-
-        <section className="dark-section">
-          <div className="section">
-            <div className="section-heading section-heading--light">
-              <span className="kicker">ENGINEERING CHALLENGES</span>
-              <h2>Reliability is the subject.</h2>
-              <p>
-                The project focuses on the failure modes that make financial
-                systems technically demanding.
-              </p>
-            </div>
-            <div className="challenge-grid">
-              {challenges.map((item) => (
-                <article className="challenge-card" key={item.title}>
-                  <span>
-                    <Icon name={item.icon} />
-                  </span>
-                  <h3>{item.title}</h3>
-                  <p>{item.text}</p>
-                  <i>
-                    <Icon name="check" size={15} /> Designed for automated
-                    verification
-                  </i>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="section split-section" id="stack">
-          <div>
-            <span className="kicker">TECHNOLOGY STACK</span>
-            <h2>
-              Modern tools.
-              <br />
-              Deliberate choices.
-            </h2>
-            <p>
-              Each technology has a focused role in a system designed to be
-              understandable, testable, and ready to evolve.
-            </p>
-            <Button
-              onClick={() => navigate("architecture")}
-              variant="secondary"
-            >
-              View system architecture <Icon name="arrow" size={17} />
-            </Button>
-          </div>
-          <div className="stack-list">
-            {[
-              ["code", "React + TypeScript", "Responsive interactive client"],
-              ["layers", ".NET 10", "REST API and application logic"],
-              ["database", "PostgreSQL", "Transactional source of truth"],
-              ["transfer", "RabbitMQ", "Asynchronous event delivery"],
-              [
-                "shield",
-                "Docker + automated tests",
-                "Repeatable development environments",
-              ],
-            ].map(([icon, title, text]) => (
-              <div className="stack-item" key={title}>
-                <span>
-                  <Icon name={icon} />
-                </span>
-                <div>
-                  <b>{title}</b>
-                  <small>{text}</small>
-                </div>
-                <Icon name="check" size={18} />
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="cta-section">
-          <div>
-            <span className="kicker">TRY IT YOURSELF</span>
-            <h2>
-              Explore backend concepts
-              <br />
-              in motion.
-            </h2>
-            <p>
-              Launch an isolated demo session. No signup, no real money, just
-              the engineering.
-            </p>
-          </div>
-          <Button
-            icon="arrow"
-            onClick={() => navigate("dashboard")}
-            variant="light"
-          >
-            Launch Interactive Demo
-          </Button>
+          <div className="landing-boundary"><Icon name="code" size={20} /><p>Independent, non-commercial student project. Fictional funds only; no connection to real bank accounts.</p></div>
         </section>
       </main>
       <footer>
-        <Brand inverse />
-        <p>Independent graduate engineering project.</p>
-        <button onClick={() => navigate("architecture")}>Architecture</button>
-        <a href={GITHUB_REPOSITORY} rel="noreferrer" target="_blank">
-          <Icon name="github" size={18} /> View on GitHub
-        </a>
+        <Brand />
+        <p>Built by Chandu Esukula · Graduate portfolio</p>
+        <a href={GITHUB_REPOSITORY} rel="noreferrer" target="_blank"><Icon name="github" size={18} /> View on GitHub <span className="sr-only">(opens in a new tab)</span><span aria-hidden="true">↗</span></a>
       </footer>
     </div>
   )
@@ -544,7 +339,7 @@ function SessionTimer({
         {minutes}:{remainder}
       </b>
       {seconds < 120 && seconds > 0 && (
-        <button onClick={onReset}>Start Fresh</button>
+        <button aria-label="Reset expiring demo session" onClick={onReset}>Start Fresh</button>
       )}
     </div>
   )
@@ -600,6 +395,10 @@ function Dashboard({
     amount: "",
   })
   const [page, setPage] = useState(1)
+  const [motionPaused, setMotionPaused] = useState(false)
+  const [activeAccountIndex, setActiveAccountIndex] = useState(0)
+  const [transferOutcome, setTransferOutcome] = useState<"idle" | "completed" | "rejected" | "uncertain">("idle")
+  const [confirmedTransfer, setConfirmedTransfer] = useState<{ amount: string; source: AccountId; destination: AccountId } | null>(null)
   const pageSize = 5
 
   const load = useCallback(async () => {
@@ -654,6 +453,8 @@ function Dashboard({
       setError("No other account is available for this transfer.")
       return
     }
+    setTransferOutcome("idle")
+    setConfirmedTransfer(null)
     setSubmitting("transfer")
     try {
       const updated = await bankingApi.transfer(
@@ -663,9 +464,11 @@ function Dashboard({
       )
       setSnapshot(updated)
       setTransfer((current) => ({ ...current, amount: "" }))
+      setConfirmedTransfer({ amount: transfer.amount, source, destination })
+      setTransferOutcome("completed")
       setNotice("Simulated transfer completed with fictional funds.")
-      setView("overview")
     } catch (caught) {
+      setTransferOutcome(bankingApi.hasPendingWrite() ? "uncertain" : "rejected")
       setError(
         caught instanceof Error
           ? caught.message
@@ -712,6 +515,9 @@ function Dashboard({
     setRiskAssessments([])
     setInspectedTransactionId(null)
     setFocusedRiskOperationId(null)
+    setTransferOutcome("idle")
+    setConfirmedTransfer(null)
+    setActiveAccountIndex(0)
     try {
       setSnapshot(await bankingApi.startFresh())
       setPage(1)
@@ -758,91 +564,75 @@ function Dashboard({
     : null
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="sidebar__brand">
-          <Brand inverse />
+    <div className="app-shell" data-motion={motionPaused ? "paused" : "normal"}>
+      <div className="decorative-backdrop" aria-hidden="true">
+        <div className="decorative-orb decorative-orb--1" />
+        <div className="decorative-orb decorative-orb--2" />
+        <div className="decorative-orb decorative-orb--3" />
+      </div>
 
-        </div>
-        <nav aria-label="Dashboard navigation">
-          {[
-            ["overview", "home", "Overview"],
-            ["accounts", "wallet", "Accounts"],
-            ["transfer", "transfer", "Simulated Transfer"],
-            ["history", "layers", "Transaction History"],
-            ["spending", "database", "Spending & Budgets"],
-            ["risk", "shield", "Payment Risk AI"],
-            ["assistant", "spark", "Money Assistant"],
-          ].map(([id, icon, label]) => (
-            <button
-              className={view === id ? "active" : ""}
-              key={id}
-              onClick={() => setView(id as DashboardView)}
-            >
-              <Icon name={icon} />
-              <span>{label}</span>
-            </button>
-          ))}
-          <span className="sidebar__label">PROJECT</span>
-          <button onClick={() => navigate("architecture")}>
-            <Icon name="code" />
-            <span>Architecture</span>
-          </button>
-        </nav>
-        <div className="sidebar__footer">
-          <button disabled={loading || !!submitting} onClick={() => void startFresh()}>
-            <Icon name="refresh" />
-            <span>Start Fresh</span>
-          </button>
-          <div className="simulation-label">
-            <Icon name="shield" size={16} />
-            <span>
-              <b>Educational simulation</b>
-              <small>No real money</small>
-            </span>
-          </div>
-        </div>
-      </aside>
-
-      <div className="dashboard-area">
-        <header className="dashboard-topbar">
-          <div className="mobile-brand">
+      {/* Horizontal Glass Navigation Bar (Option 03) */}
+      <header className="horizontal-nav-shell">
+        <nav className="horizontal-nav-bar" aria-label="Primary navigation">
+          <div className="horizontal-nav-bar__brand">
             <Brand />
           </div>
-          <div className="breadcrumbs">
-            <span>LedgerForge</span>
-            <Icon name="chevron" size={14} />
-            <b>
-              {view === "history"
-                ? "Transaction History"
-                : view === "spending"
-                  ? "Spending & Budgets"
-                  : view === "risk"
-                    ? "Payment Risk AI"
-                    : view === "assistant"
-                      ? "Money Assistant"
-                      : view[0].toUpperCase() + view.slice(1)}
-            </b>
+
+          <div className="horizontal-nav-tabs" aria-label="Dashboard views">
+            <button className={`nav-tab ${view === "overview" ? "active" : ""}`} aria-current={view === "overview" ? "page" : undefined} onClick={() => setView("overview")}><Icon name="home" size={16} />Home</button>
+            <button className={`nav-tab ${view === "accounts" ? "active" : ""}`} aria-current={view === "accounts" ? "page" : undefined} onClick={() => setView("accounts")}>Accounts</button>
+            <NavDisclosure label="Payments" active={view === "transfer" || view === "risk"}>
+              <button onClick={() => setView("risk")}>Payment Risk AI</button>
+              <button onClick={() => setView("transfer")}>Simulated Transfer</button>
+            </NavDisclosure>
+            <button className={`nav-tab ${view === "history" ? "active" : ""}`} aria-current={view === "history" ? "page" : undefined} onClick={() => setView("history")}>Activity</button>
+            <button className={`nav-tab ${view === "assistant" ? "active" : ""}`} aria-current={view === "assistant" ? "page" : undefined} onClick={() => setView("assistant")}>Money Assistant</button>
+            <NavDisclosure label="More" active={view === "spending"}>
+              <button onClick={() => setView("spending")}>Spending &amp; Budgets</button>
+              <button onClick={() => navigate("architecture")}>Architecture</button>
+              <button onClick={() => { navigate("architecture"); window.setTimeout(() => document.getElementById("faq")?.scrollIntoView(), 0) }}>FAQ</button>
+              <a href={GITHUB_REPOSITORY} target="_blank" rel="noreferrer">GitHub ↗</a>
+            </NavDisclosure>
           </div>
-          <div className="topbar-actions">
-            <SessionTimer seconds={seconds} onReset={() => { if (!loading && !submitting) void startFresh() }} />
+
+          <div className="nav-actions">
+            <span className="nav-fictional-pill">
+              <i className="live-dot" /> Demo · No real money
+            </span>
+            <SessionTimer
+              seconds={seconds}
+              onReset={() => {
+                if (!loading && !submitting) void startFresh()
+              }}
+            />
             <button
-              aria-label="Start a fresh demo session"
               className="topbar-reset"
               disabled={loading || !!submitting}
               onClick={() => void startFresh()}
+              title="Start a fresh demo session"
             >
-              <Icon name="refresh" size={18} />
+              <Icon name="refresh" size={16} />
               <span>Start Fresh</span>
             </button>
-            <a href={GITHUB_REPOSITORY} target="_blank" rel="noreferrer">
-              <Icon name="github" size={18} />
-              <span>GitHub</span>
-            </a>
-            <span className="avatar">LF</span>
           </div>
-        </header>
-        <main className="dashboard-main">
+        </nav>
+      </header>
+
+      <div className="sub-nav-shell">
+        <p className="workspace-context">Fictional USD · Your session stays in this tab</p>
+        <button
+          type="button"
+          className="motion-toggle"
+          onClick={() => setMotionPaused((p) => !p)}
+          title="Toggle decorative floating background motion"
+          aria-pressed={motionPaused}
+        >
+          <span>{motionPaused ? "▶ Resume motion" : "⏸ Pause motion"}</span>
+        </button>
+      </div>
+
+      <div className="dashboard-area">
+        <main id="main-content" tabIndex={-1} className="dashboard-main">
           {seconds < 120 && (
             <div className="warning-banner" role="alert">
               <Icon name="warning" size={18} />
@@ -862,11 +652,11 @@ function Dashboard({
               </span>
               <h1>
                 {view === "overview"
-                  ? "Good morning, explorer."
+                  ? "Your money, at a glance."
                   : view === "history"
                     ? "Transaction history"
                     : view === "transfer"
-                      ? "Simulated transfer"
+                      ? "Payments"
                       : view === "spending"
                         ? "Spending & Budgets"
                         : view === "risk"
@@ -887,14 +677,14 @@ function Dashboard({
                         : "Explore the simulation with safe, fictional units."}
               </p>
             </div>
-            <div className="dashboard-heading__actions">
+            {view !== "overview" && <div className="dashboard-heading__actions">
               <Button onClick={() => setView("risk")} variant="secondary">
                 <Icon name="shield" size={18} /> Simulate card payment &amp; risk check
               </Button>
               <Button onClick={() => setView("transfer")}>
                 <Icon name="transfer" size={18} /> New simulated transfer
               </Button>
-            </div>
+            </div>}
           </div>
 
           {error && (
@@ -918,14 +708,14 @@ function Dashboard({
           ) : !snapshot ? (
             <p role="status">Account data is unavailable. Use Reload account data to try again.</p>
           ) : (
-            <>
-              {(view === "overview" || view === "accounts") && (
+            <div className={view === "overview" ? "home-flow" : "workspace-flow"}>
+              {(view === "overview" || view === "accounts" || view === "transfer") && (
                 <section className="balance-section">
                   <div className="total-balance">
                     <div>
                       <span>TOTAL SIMULATED BALANCE</span>
                       <strong>
-                        {formatUnits(total)} <small>units</small>
+                        {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(total)} <small>USD</small>
                       </strong>
                       <p>Across {accounts.length} fictional accounts</p>
                     </div>
@@ -940,6 +730,8 @@ function Dashboard({
                       <AccountCard
                         account={account}
                         key={account.id}
+                        selected={view === "overview" ? activeAccountIndex === accounts.indexOf(account) : undefined}
+                        onSelect={view === "overview" ? () => setActiveAccountIndex(accounts.indexOf(account)) : undefined}
                         onTransfer={() => {
                           setTransfer((current) => ({
                             ...current,
@@ -954,39 +746,24 @@ function Dashboard({
                 </section>
               )}
 
-              {view === "overview" && (
-                <section
-                  aria-label="Simulated card payment journey entry"
-                  className="overview-journey-card"
-                >
-                  <div className="overview-journey-card__body">
-                    <span className="kicker">
-                      FEATURED PAYMENT RELIABILITY &amp; AI RISK JOURNEY
-                    </span>
-                    <h2>
-                      Simulate a Card Payment, Inspect its Advisory Risk Score,
-                      and Verify Cited Evidence
-                    </h2>
-                    <p>
-                      Execute an idempotent double-entry card debit from Demo
-                      Checking, review the post-transaction CardSim
-                      HistGradientBoosting risk assessment (fail-open), and
-                      inspect a tool-grounded explanation.
-                    </p>
-                    <div className="overview-journey-steps">
-                      <span>1. Scenario &amp; Review</span>
-                      <span>2. Server-Confirmed Receipt</span>
-                      <span>3. Advisory Risk Assessment</span>
-                      <span>4. Evidence-Backed Explanation</span>
-                    </div>
-                  </div>
-                  <Button icon="shield" onClick={() => setView("risk")}>
-                    Launch simulated card payment
-                  </Button>
+              {view === "overview" && <>
+                <aside className="home-assistant glass-panel" aria-label="Contextual Money Assistant">
+                  <span className="kicker"><Icon name="spark" size={18} /> MONEY ASSISTANT</span>
+                  <h2>A little clarity for your day.</h2>
+                  <p>Your selected account: <b>{accounts[activeAccountIndex]?.name ?? "No account selected"}</b>.</p>
+                  <p>Explore your balances, activity and budgets with account-scoped questions.</p>
+                  <Button variant="secondary" onClick={() => setView("assistant")}>Open Money Assistant <Icon name="arrow" size={16} /></Button>
+                  <small>Hosted chat may be unavailable. Transaction evidence and explanations have a separate model-free path.</small>
+                </aside>
+                <section className="home-actions glass-panel" aria-label="Simulated card payment journey entry">
+                  <span className="kicker">MAKE A MOVE · FICTIONAL USD</span>
+                  <Button icon="shield" onClick={() => setView("risk")}>Launch simulated card payment</Button>
+                  <Button variant="secondary" onClick={() => setView("transfer")}>Transfer or deposit</Button>
+                  <button className="text-link" onClick={() => navigate("architecture")}>How payments stay reliable <Icon name="arrow" size={16} /></button>
                 </section>
-              )}
+              </>}
 
-              {(view === "overview" || view === "transfer") && (
+              {view === "transfer" && (
                 <section
                   className={`forms-grid ${
                     view === "transfer" ? "forms-grid--focused" : ""
@@ -1007,11 +784,11 @@ function Dashboard({
                         <select
                           value={source}
                           onChange={(e) =>
-                            setTransfer(current => {
+                            { setTransferOutcome("idle"); setConfirmedTransfer(null); setTransfer(current => {
                               const source = e.target.value as AccountId
                               return { ...current, source,
                                 destination: accounts.find(account => account.id !== source)?.id ?? current.destination }
-                            })
+                            }) }
                           }
                         >
                           {accounts.map((account) => (
@@ -1029,10 +806,10 @@ function Dashboard({
                           value={destination}
                           disabled={!destinations.length}
                           onChange={(e) =>
-                            setTransfer({
+                            { setTransferOutcome("idle"); setConfirmedTransfer(null); setTransfer({
                               ...transfer,
                               destination: e.target.value as AccountId,
-                            })
+                            }) }
                           }
                         >
                           {!destinations.length && <option value="">No other account available</option>}
@@ -1056,12 +833,19 @@ function Dashboard({
                           type="number"
                           value={transfer.amount}
                           onChange={(e) =>
-                            setTransfer({ ...transfer, amount: e.target.value })
+                            { setTransferOutcome("idle"); setConfirmedTransfer(null); setTransfer({ ...transfer, amount: e.target.value }) }
                           }
                         />
                         <span>units</span>
                       </div>
                     </Field>
+                    <PaymentTransferGraphic
+                      sourceName={accounts.find(a => a.id === (confirmedTransfer?.source ?? source))?.name ?? "Source account"}
+                      destinationName={accounts.find(a => a.id === (confirmedTransfer?.destination ?? destination))?.name ?? "Destination account"}
+                      amountFormatted={`${Number(confirmedTransfer?.amount ?? transfer.amount ?? 0).toFixed(2)} USD`}
+                      state={submitting === "transfer" ? "submitting" : transferOutcome}
+                      statusMessage={error}
+                    />
                     {!destination && <p role="status">No other account is available for this transfer.</p>}
                     <Button disabled={!!submitting || loading || !destination} type="submit">
                       {submitting === "transfer"
@@ -1140,7 +924,7 @@ function Dashboard({
                 </section>
               )}
 
-              {(view === "overview" || view === "history") && (
+              {(view === "overview" || view === "history" || view === "transfer") && (
                 <section className="transactions-card">
                   <div className="transactions-heading">
                     <div>
@@ -1151,13 +935,14 @@ function Dashboard({
                       </h2>
                       <p>Activity from this demo session</p>
                     </div>
-                    {view === "overview" && (
+                    {view !== "history" && (
                       <button onClick={() => setView("history")}>
                         View all <Icon name="arrow" size={16} />
                       </button>
                     )}
                   </div>
                   <TransactionTable
+                    compact={view === "overview"}
                     assessmentsByOperationId={assessmentsByOperationId}
                     inspectedTransactionId={inspectedTransactionId}
                     onInspectTransaction={(tx) =>
@@ -1236,7 +1021,7 @@ function Dashboard({
                   key={accounts.map((a) => a.number).join(":")}
                 />
               )}
-            </>
+            </div>
           )}
         </main>
       </div>
@@ -1916,22 +1701,24 @@ function MoneyAssistantView() {
 function AccountCard({
   account,
   onTransfer,
+  onSelect,
+  selected,
 }: {
   account: Account
+  onSelect?: () => void
+  selected?: boolean
   onTransfer: () => void
 }) {
   return (
-    <article className={`account-card account-card--${account.accent}`}>
+    <article className={`account-card account-card--${account.accent} ${selected ? "account-card--selected" : ""}`}>
       <div className="account-card__top">
         <span>
           <Icon name="wallet" size={19} />
         </span>
 
       </div>
-      <small>{account.name}</small>
-      <strong>
-        {formatUnits(account.balance)} <em>units</em>
-      </strong>
+      {onSelect ? <button className="account-select" aria-pressed={selected} onClick={onSelect}>Select {account.name}</button> : <small>{account.name}</small>}
+      <strong>{new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(account.balance)} <em>USD</em></strong>
       <div>
         <span>{account.number}</span>
         <button onClick={onTransfer}>
@@ -1960,11 +1747,13 @@ function DashboardSkeleton() {
 }
 
 function TransactionTable({
+  compact = false,
   transactions,
   assessmentsByOperationId,
   inspectedTransactionId,
   onInspectTransaction,
 }: {
+  compact?: boolean
   transactions: Transaction[]
   assessmentsByOperationId: Map<string, PaymentRiskAssessment>
   inspectedTransactionId: string | null
@@ -1981,16 +1770,14 @@ function TransactionTable({
       </div>
     )
   return (
-    <div className="table-scroll">
+    <div className={`table-scroll ${compact ? "compact-activity" : ""}`}>
       <table>
         <thead>
           <tr>
             <th>Transaction type</th>
-            <th>Date &amp; time</th>
-            <th>Source account</th>
-            <th>Destination account</th>
-            <th>Amount</th>
-            <th>Payment &amp; Risk Status</th>
+            {!compact && <><th>Date &amp; time</th><th>Source account</th><th>Destination account</th></>}
+            <th>Amount (USD)</th>
+            {!compact && <th>Payment &amp; Risk Status</th>}
             <th>Details</th>
           </tr>
         </thead>
@@ -1998,6 +1785,25 @@ function TransactionTable({
           {transactions.map((transaction) => {
             const linkedAssessment = assessmentsByOperationId.get(
               transaction.id,
+            )
+            const badges = (
+                  <div className="badge-row">
+                    <span className="status-complete">
+                      <i />
+                      {transaction.status}
+                    </span>
+                    {linkedAssessment ? (
+                      <RiskStatusBadge assessment={linkedAssessment} />
+                    ) : transaction.destination === null ? (
+                      <span
+                        aria-label="Risk assessment status"
+                        className="status-badge status-badge--failopen"
+                      >
+                        <i />
+                        Risk Status: Unavailable (Fail-Open) · UnavailableFailOpen
+                      </span>
+                    ) : null}
+                  </div>
             )
             return (
               <tr key={transaction.id}>
@@ -2013,13 +1819,14 @@ function TransactionTable({
                     />
                   </span>
                   <div>
-                    <b>Simulated {transaction.type}</b>
+                    <b>{transaction.type === "Transfer" && transaction.destination === null ? "Card payment" : `Simulated ${transaction.type}`}</b>
                     <small>
                       Ref: <code>{transaction.id.slice(0, 8)}…</code>
                     </small>
+                    {compact && badges}
                   </div>
                 </td>
-                <td>
+                {!compact && <><td>
                   {new Date(transaction.createdAt).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
@@ -2039,7 +1846,7 @@ function TransactionTable({
                   {transaction.destination === null
                     ? "Fictional demo counterparty"
                     : accountName(transaction.destination)}
-                </td>
+                </td></>}
                 <td
                   className={
                     transaction.type === "Deposit"
@@ -2048,27 +1855,9 @@ function TransactionTable({
                   }
                 >
                   {transaction.type === "Deposit" ? "+" : "−"}
-                  {formatUnits(transaction.amount)} units
+                  {transaction.amount.toFixed(2)}
                 </td>
-                <td>
-                  <div className="badge-row">
-                    <span className="status-complete">
-                      <i />
-                      {transaction.status}
-                    </span>
-                    {linkedAssessment ? (
-                      <RiskStatusBadge assessment={linkedAssessment} />
-                    ) : transaction.destination === null ? (
-                      <span
-                        aria-label="Risk assessment status"
-                        className="status-badge status-badge--failopen"
-                      >
-                        <i />
-                        Risk Status: Unavailable (Fail-Open) · UnavailableFailOpen
-                      </span>
-                    ) : null}
-                  </div>
-                </td>
+                {!compact && <td>{badges}</td>}
                 <td>
                   <button
                     aria-expanded={inspectedTransactionId === transaction.id}
@@ -2094,6 +1883,11 @@ function TransactionTable({
 function Architecture({ navigate }: { navigate: (page: Page) => void }) {
   return (
     <div className="architecture-page">
+      <div className="decorative-backdrop" aria-hidden="true">
+        <div className="decorative-orb decorative-orb--1" />
+        <div className="decorative-orb decorative-orb--2" />
+        <div className="decorative-orb decorative-orb--3" />
+      </div>
       <header className="marketing-nav">
         <Brand />
         <nav>
@@ -2105,7 +1899,7 @@ function Architecture({ navigate }: { navigate: (page: Page) => void }) {
           Open demo <Icon name="arrow" size={17} />
         </Button>
       </header>
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <section className="architecture-hero">
           <span className="kicker">SYSTEM ARCHITECTURE</span>
           <h1>
@@ -2123,82 +1917,7 @@ function Architecture({ navigate }: { navigate: (page: Page) => void }) {
             production banking platform.
           </div>
         </section>
-        <section className="diagram-section">
-          <div
-            className="architecture-diagram"
-            aria-label="The browser calls the .NET API, which writes accounts and outbox messages to PostgreSQL. A separate worker reads committed outbox messages and publishes them through RabbitMQ."
-          >
-            <div className="architecture-primary-flow">
-              <div className="diagram-node">
-                <span>
-                  <Icon name="code" />
-                </span>
-                <b>Browser</b>
-                <small>React interface</small>
-              </div>
-              <div className="diagram-connector">
-                <small>HTTPS request</small>
-                <span>
-                  <i />
-                  <Icon name="arrow" size={18} />
-                </span>
-              </div>
-              <div className="diagram-node">
-                <span>
-                  <Icon name="layers" />
-                </span>
-                <b>.NET API</b>
-                <small>Validates demo commands</small>
-              </div>
-              <div className="diagram-connector">
-                <small>one transaction</small>
-                <span>
-                  <i />
-                  <Icon name="arrow" size={18} />
-                </span>
-              </div>
-              <div className="diagram-node diagram-node--database">
-                <span>
-                  <Icon name="database" />
-                </span>
-                <b>PostgreSQL</b>
-                <small>Accounts + outbox rows</small>
-              </div>
-            </div>
-            <div className="architecture-worker-flow">
-              <div className="worker-origin">
-                <span />
-                <small>reads committed outbox messages</small>
-              </div>
-              <div className="diagram-node">
-                <span>
-                  <Icon name="refresh" />
-                </span>
-                <b>Background Worker</b>
-                <small>Processes pending rows</small>
-              </div>
-              <div className="diagram-connector">
-                <small>publishes message</small>
-                <span>
-                  <i />
-                  <Icon name="arrow" size={18} />
-                </span>
-              </div>
-              <div className="diagram-node">
-                <span>
-                  <Icon name="transfer" />
-                </span>
-                <b>RabbitMQ</b>
-                <small>Message broker</small>
-              </div>
-            </div>
-          </div>
-          <p>
-            The API writes the simulated account change and its outbox message
-            in one database transaction. Only after that transaction commits
-            does the separate worker publish the message to RabbitMQ.
-          </p>
-        </section>
+        <ArchitectureDiagram />
         <section className="section architecture-content">
           <div className="section-heading">
             <span className="kicker">THE IMPORTANT DESIGN CONCEPTS</span>
@@ -2285,12 +2004,13 @@ function Architecture({ navigate }: { navigate: (page: Page) => void }) {
               <p>Retries can publish duplicate messages</p>
             </article>
             <article>
-              <small>TEST COVERAGE</small>
+              <small>HISTORICAL TEST CHECKPOINT</small>
               <strong>333 .NET + 95 ML</strong>
-              <p>Verified Release &amp; pytest suites</p>
+              <p>Local run · October 31, 2026</p>
             </article>
           </div>
         </section>
+        <FaqSection />
         <AdminInvestigationPanel />
         <section className="testing-band">
           <div>
@@ -2459,7 +2179,7 @@ function AdminInvestigationPanel() {
         )}
 
         {evidenceBundle && (
-          <div className="empty-state" style={{ textAlign: "left", marginTop: "1rem" }}>
+          <div className="operator-evidence-card">
             <span className="kicker">DETERMINISTIC RELIABILITY EVIDENCE (ZERO-LLM BASELINE)</span>
             <h3>Transfer: <code>{evidenceBundle.transferId}</code> · Generated: {new Date(evidenceBundle.generatedAt).toLocaleTimeString("en-US")}</h3>
             <p style={{ marginTop: "0.5rem", marginBottom: "0.5rem" }}>{evidenceBundle.deterministicSummary}</p>
@@ -2499,7 +2219,7 @@ function AdminInvestigationPanel() {
         )}
 
         {report && (
-          <div className="empty-state" style={{ textAlign: "left", marginTop: "1rem" }}>
+          <div className="operator-evidence-card">
             <span className="kicker">BOUNDED AGENTIC INVESTIGATION REPORT</span>
             <h3>
               Status: {report.status} · Read-only: {String(report.isReadOnly)} · Turns:{" "}

@@ -287,9 +287,9 @@ public sealed class PaymentReliabilityDemonstrationTests(BankingApiFactory facto
         // 5. Worker 1 is interrupted before publishing (simulated crash / lease expiration)
         await factory.ExecuteDbContextAsync(async db =>
         {
-            await db.OutboxMessages
-                .Where(m => m.Id == outboxMessageB.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(m => m.LeaseExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-5)));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE outbox_messages SET lease_expires_at = NOW() - INTERVAL '5 seconds' WHERE id = {outboxMessageB.Id}
+                """);
             return true;
         });
 

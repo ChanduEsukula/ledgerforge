@@ -1,0 +1,111 @@
+# Local machine only. No registry publication or Azure resources.
+name: ledgerforge-portfolio
+x-api: &api-image
+  image: ledgerforge-local-api:portfolio
+  build:
+    context: ../..
+    dockerfile: src/Banking.Api/Dockerfile
+x-db: &db-env
+  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=banking_api;Username=banking;Password=local-fictional-only
+  Database__ApplyMigrationsOnStartup: "false"
+  MoneyAssistant__Enabled: "false"
+  Investigations__Enabled: "false"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: banking_api
+      POSTGRES_USER: banking
+      POSTGRES_PASSWORD: local-fictional-only
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U banking -d banking_api]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    hostname: portfolio-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: portfolio
+      RABBITMQ_DEFAULT_PASS: local-fictional-only
+    volumes: [rabbitmq_data:/var/lib/rabbitmq]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  migrate:
+    <<: *api-image
+    environment:
+      <<: *db-env
+      ASPNETCORE_ENVIRONMENT: Production
+      Jwt__Issuer: Banking.Api
+      Jwt__Audience: Banking.Api
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Generate a temporary local-only JWT key as documented}
+    command: [--migrate-only]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+  # Private local operator login surface. Public Demo mode intentionally blocks normal login.
+  operator:
+    <<: *api-image
+    profiles: [operator]
+    environment:
+      <<: *db-env
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      Jwt__Issuer: Banking.Api
+      Jwt__Audience: Banking.Api
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Use the same temporary local-only key as the API}
+      Demo__Enabled: "false"
+    ports: ["127.0.0.1:5089:8080"]
+    depends_on:
+      api:
+        condition: service_healthy
+  worker:
+    image: ledgerforge-local-worker:portfolio
+    build:
+      context: ../..
+      dockerfile: src/Banking.Worker/Dockerfile
+    environment:
+      <<: *db-env
+      DOTNET_ENVIRONMENT: Production
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Port: "5672"
+      RabbitMq__UseSsl: "false"
+      RabbitMq__Username: portfolio
+      RabbitMq__Password: local-fictional-only
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+  api:
+    <<: *api-image
+    environment:
+      <<: *db-env
+      # Local-only existing development Admin fixture; never use this setting publicly.
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      Jwt__Issuer: Banking.Api
+      Jwt__Audience: Banking.Api
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Generate a temporary local-only JWT key as documented}
+      Demo__Enabled: "true"
+    ports: ["127.0.0.1:5088:8080"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      worker:
+        condition: service_started
+    healthcheck:
+      test: [CMD, /bin/bash, -c, 'exec 3<>/dev/tcp/127.0.0.1/8080; printf "GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3; head -n 1 <&3 | grep -q "200 OK"']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+volumes:
+  postgres_data:
+  rabbitmq_data:

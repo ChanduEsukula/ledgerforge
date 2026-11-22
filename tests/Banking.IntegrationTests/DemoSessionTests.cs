@@ -398,7 +398,11 @@ public sealed class DemoSessionTests(BankingApiFactory factory)
         var interceptor = new FailFundingInterceptor();
         using var host = CreateDemoHost(services => services.AddDbContext<BankingDbContext>(options => options.AddInterceptors(interceptor)));
         using var client = host.CreateClient();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => client.PostAsync("/api/v1/demo/sessions", null));
+        using var response = await client.PostAsync("/api/v1/demo/sessions", null);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType!.MediaType);
+        var error = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("InvalidOperationException", error);
         Assert.NotEqual(Guid.Empty, interceptor.UserId);
         await factory.ExecuteDbContextAsync(async db =>
         {

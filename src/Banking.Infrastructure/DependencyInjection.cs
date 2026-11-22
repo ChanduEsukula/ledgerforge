@@ -24,6 +24,7 @@ using Banking.Infrastructure.Deposits;
 using Banking.Infrastructure.Inbox;
 using Banking.Infrastructure.Investigations;
 using Banking.Infrastructure.Ledger;
+using Banking.Infrastructure.Observability;
 using Banking.Infrastructure.Outbox;
 using Banking.Infrastructure.PaySim;
 using Banking.Infrastructure.Persistence;
@@ -56,6 +57,7 @@ public static class DependencyInjection
                 "Connection string 'Postgres' was not configured.");
 
         services.AddScoped<OperationContext>();
+        services.AddScoped<IOperationalReadService, OperationalReadService>();
 
         services.AddDbContext<BankingDbContext>(options =>
             options.UseNpgsql(connectionString));
@@ -83,8 +85,10 @@ public static class DependencyInjection
 
         services.AddScoped<LedgerPoster>();
         services.AddScoped<ILedgerQueryService, LedgerQueryService>();
+        services.AddScoped<IReconciliationHistoryService, ReconciliationHistoryService>();
 
         services.AddScoped<TransferService>();
+        services.AddScoped<ITransferReversalService, TransferReversalService>();
 
         services.AddScoped<ITransferService>(provider =>
             provider.GetRequiredService<TransferService>());
@@ -179,6 +183,18 @@ public static class DependencyInjection
         services.AddScoped<IOutboxWriter, OutboxWriter>();
 
         // Transactional outbox processing
+        services.AddOptions<OutboxDeliveryOptions>()
+            .Configure(options =>
+            {
+                var section = configuration.GetSection("OutboxDelivery");
+                int Read(string key, int fallback) => section[key] is not { } text ? fallback : int.TryParse(text, out var value) ? value : 0;
+                options.MaxAttempts = Read("MaxAttempts", options.MaxAttempts);
+                options.LeaseSeconds = Read("LeaseSeconds", options.LeaseSeconds);
+                options.MaxRetryDelaySeconds = Read("MaxRetryDelaySeconds", options.MaxRetryDelaySeconds);
+            })
+            .Validate(x => x.MaxAttempts is >= 1 and <= 20 && x.LeaseSeconds is >= 60 and <= 3600
+                && x.MaxRetryDelaySeconds is >= 1 and <= 3600, "Invalid bounded outbox delivery policy.")
+            .ValidateOnStart();
         services.AddScoped<DurableInbox>();
         services.AddScoped<TransferAuditHandler>();
         services.AddScoped<OutboxMessageClaimer>();

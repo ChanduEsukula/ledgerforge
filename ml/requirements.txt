@@ -6,3 +6,5 @@ pydantic==2.13.3
 scikit-learn==1.8.0
 scipy==1.16.2
 pytest==9.0.3
+# Required by the existing CardSim tests; match UPSTREAM_CARDSIM_REVISION exactly.
+cardsim @ git+https://github.com/jeffallen13/cardsim.git@eb8b73cf78a6f3267c219417a79b9d1e4d8c9c5e
