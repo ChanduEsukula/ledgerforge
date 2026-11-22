@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { bankingApi, type MlEvaluationArtifacts, type SupervisedModelMetricArtifact } from '../services/bankingApi'
+import { EChartWrapper } from './EChartWrapper'
 
 export const ModelPerformanceDashboard: React.FC = () => {
   const [artifacts, setArtifacts] = useState<MlEvaluationArtifacts | null>(null)
@@ -18,6 +19,30 @@ export const ModelPerformanceDashboard: React.FC = () => {
   const supervisedList = artifacts?.supervisedModels || []
   const currentModel: SupervisedModelMetricArtifact | undefined =
     supervisedList.find((m) => m.key === selectedKey) || supervisedList[0]
+
+  const calibrationChartOption = useMemo(() => {
+    const names = supervisedList.map((m) => m.name.split('(')[0].trim())
+    return {
+      tooltip: { trigger: 'axis', backgroundColor: '#0f172a', borderColor: '#8b5cf6', textStyle: { color: '#f8fafc' } },
+      legend: { data: ['Brier Score (lower is better)', 'ECE (lower is better)'], textStyle: { color: '#cbd5e1' }, top: 0 },
+      grid: { left: 48, right: 16, top: 36, bottom: 32 },
+      xAxis: {
+        type: 'category',
+        data: names,
+        axisLabel: { color: '#94a3b8', fontSize: 11 },
+        axisLine: { lineStyle: { color: 'rgba(148,163,184,0.25)' } },
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: '#94a3b8', fontSize: 11 },
+        splitLine: { lineStyle: { color: 'rgba(148,163,184,0.12)' } },
+      },
+      series: [
+        { name: 'Brier Score (lower is better)', type: 'bar', data: supervisedList.map((m) => m.brierScore), itemStyle: { color: '#38bdf8', borderRadius: [6, 6, 0, 0] } },
+        { name: 'ECE (lower is better)', type: 'bar', data: supervisedList.map((m) => m.ece), itemStyle: { color: '#e879f9', borderRadius: [6, 6, 0, 0] } },
+      ],
+    }
+  }, [supervisedList])
 
   if (!currentModel) {
     return (
@@ -57,7 +82,7 @@ export const ModelPerformanceDashboard: React.FC = () => {
             onClick={() => setSelectedKey(model.key)}
           >
             {model.name.split('(')[0].trim()}
-            {model.isPrimary && <span className="ml-1.5 text-xs text-indigo-300">★</span>}
+            {model.isPrimary && <span className="ml-1.5 text-xs text-cyan-300">★</span>}
           </button>
         ))}
       </div>
@@ -152,7 +177,7 @@ export const ModelPerformanceDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Right: Feature Importance Breakdown */}
+        {/* Right: Feature Importance & Calibration Chart */}
         <div className="glass-card panel-card">
           <div className="panel-header">
             <div>
@@ -175,12 +200,22 @@ export const ModelPerformanceDashboard: React.FC = () => {
             ))}
           </div>
 
-          <div className="benchmark-takeaway-card">
+          <div style={{ marginTop: '1.25rem' }}>
+            <h4 style={{ fontSize: '0.9rem', marginBottom: '0.5rem', color: '#e2e8f0' }}>
+              Probability Calibration Comparison (Brier &amp; ECE)
+            </h4>
+            <EChartWrapper
+              option={calibrationChartOption}
+              height={210}
+              ariaLabel="Calibration Brier score and Expected Calibration Error across models"
+            />
+          </div>
+
+          <div className="benchmark-takeaway-card" style={{ marginTop: '0.85rem' }}>
             <h4>Calibration &amp; Reliability Invariant</h4>
             <p>
-              <b>Why Probability Calibration Matters:</b> Uncalibrated gradient boosted trees often output skewed, overconfident probabilities near 0.0 or 1.0.
-              We apply <b>Platt Sigmoid Scaling</b> (`CalibratedClassifierCV`) strictly on the calibration fold, yielding an Expected Calibration Error (ECE) of <b>{currentModel.ece.toFixed(4)}</b> and Brier Score of <b>{currentModel.brierScore.toFixed(4)}</b>.
-              A score of 0.70 authentically corresponds to a ~70% empirical probability of fraud.
+              <b>Why Probability Calibration Matters:</b> Uncalibrated gradient boosted trees often output skewed probabilities.
+              Applying <b>Platt Sigmoid Scaling</b> on the dedicated calibration fold yields an Expected Calibration Error (ECE) of <b>{currentModel.ece.toFixed(4)}</b> and Brier Score of <b>{currentModel.brierScore.toFixed(4)}</b>.
             </p>
           </div>
         </div>

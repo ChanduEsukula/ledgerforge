@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { lazy, Suspense, useState, useMemo, useEffect } from 'react'
 import {
   bankingApi,
   type PaymentRiskAssessment,
@@ -6,6 +6,10 @@ import {
   type MlEvaluationArtifacts,
   type LiveFraudInferenceResponse,
 } from '../services/bankingApi'
+import { EChartWrapper } from './EChartWrapper'
+import type { FraudPoint3D } from './three/FraudSpace3D'
+
+const FraudSpace3D = lazy(() => import('./three/FraudSpace3D'))
 
 interface FraudIntelligenceProps {
   assessments: PaymentRiskAssessment[]
@@ -21,6 +25,24 @@ interface SimulatedFeatureInput {
   distance: number
 }
 
+/**
+ * Documented representative CardSim test-split sample points (seed=42)
+ * plotted alongside live session assessments so the 3D feature space is immediately
+ * explorable. Clearly labeled as 'cardsim_reference' vs 'session_live'.
+ */
+const CARDSIM_REFERENCE_POINTS: FraudPoint3D[] = [
+  { id: 'CS-REF-01', amount: 24.5, distance: 3.2, hour: 13, riskScore: 0.04, riskBand: 'Low', remote: 0, creditCard: 0, source: 'cardsim_reference' },
+  { id: 'CS-REF-02', amount: 42.0, distance: 6.5, hour: 17, riskScore: 0.07, riskBand: 'Low', remote: 0, creditCard: 1, source: 'cardsim_reference' },
+  { id: 'CS-REF-03', amount: 68.0, distance: 12.0, hour: 11, riskScore: 0.11, riskBand: 'Low', remote: 1, creditCard: 0, source: 'cardsim_reference' },
+  { id: 'CS-REF-04', amount: 115.0, distance: 22.0, hour: 21, riskScore: 0.24, riskBand: 'Low', remote: 1, creditCard: 1, source: 'cardsim_reference' },
+  { id: 'CS-REF-05', amount: 185.0, distance: 48.0, hour: 23, riskScore: 0.44, riskBand: 'Medium', remote: 1, creditCard: 1, source: 'cardsim_reference' },
+  { id: 'CS-REF-06', amount: 240.0, distance: 65.0, hour: 4, riskScore: 0.61, riskBand: 'Medium', remote: 1, creditCard: 0, source: 'cardsim_reference' },
+  { id: 'CS-REF-07', amount: 310.0, distance: 92.0, hour: 2, riskScore: 0.78, riskBand: 'High', remote: 1, creditCard: 1, source: 'cardsim_reference' },
+  { id: 'CS-REF-08', amount: 425.0, distance: 145.0, hour: 3, riskScore: 0.89, riskBand: 'High', remote: 1, creditCard: 1, source: 'cardsim_reference' },
+  { id: 'CS-REF-09', amount: 480.0, distance: 175.0, hour: 1, riskScore: 0.94, riskBand: 'High', remote: 1, creditCard: 1, source: 'cardsim_reference' },
+  { id: 'CS-REF-10', amount: 19.0, distance: 1.8, hour: 9, riskScore: 0.02, riskBand: 'Low', remote: 0, creditCard: 0, source: 'cardsim_reference' },
+]
+
 export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
   assessments,
   transactions: _transactions,
@@ -28,6 +50,8 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
 }) => {
   const [artifacts, setArtifacts] = useState<MlEvaluationArtifacts | null>(null)
   const [selectedModelKey, setSelectedModelKey] = useState<string>('hist_gradient_boosting')
+  const [riskFilter, setRiskFilter] = useState<'All' | 'High' | 'Medium' | 'Low'>('All')
+  const [selectedPoint, setSelectedPoint] = useState<FraudPoint3D | null>(null)
   const [interactiveFeatures, setInteractiveFeatures] = useState<SimulatedFeatureInput>({
     amount: 145.5,
     creditCard: 1,
@@ -63,7 +87,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
           remote: interactiveFeatures.remote,
           hour: interactiveFeatures.hour,
           distance: interactiveFeatures.distance,
-          model_preference: selectedModelKey as any,
+          model_preference: selectedModelKey as 'hist_gradient_boosting' | 'random_forest' | 'logistic_regression' | 'rule_baseline',
         })
         .then((res) => {
           if (isCurrent) {
@@ -172,12 +196,82 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
   const currentProbability = liveResult ? liveResult.fraud_probability : localEvaluatedResult.probability
   const currentRiskBand = liveResult ? liveResult.risk_band : localEvaluatedResult.riskBand
 
+  // Combine real live session assessments + current interactive probe + CardSim reference points
+  const points3D = useMemo<FraudPoint3D[]>(() => {
+    const livePoints: FraudPoint3D[] = assessments
+      .filter((a) => a.features !== null && a.riskScore !== null)
+      .map((a) => {
+        const p = a.riskScore!
+        const band: 'Low' | 'Medium' | 'High' = p >= 0.7 ? 'High' : p >= 0.3 ? 'Medium' : 'Low'
+        return {
+          id: `TX-${a.operationId.slice(0, 6)}`,
+          amount: a.features!.amount,
+          distance: a.features!.distance,
+          hour: a.features!.hour,
+          riskScore: p,
+          riskBand: band,
+          remote: a.features!.remote,
+          creditCard: a.features!.creditCard,
+          source: 'session_live',
+        }
+      })
+
+    const probePoint: FraudPoint3D = {
+      id: 'LIVE-PROBE',
+      amount: interactiveFeatures.amount,
+      distance: interactiveFeatures.distance,
+      hour: interactiveFeatures.hour,
+      riskScore: currentProbability,
+      riskBand: currentRiskBand,
+      remote: interactiveFeatures.remote,
+      creditCard: interactiveFeatures.creditCard,
+      source: 'session_live',
+    }
+
+    const all = [probePoint, ...livePoints, ...CARDSIM_REFERENCE_POINTS]
+    if (riskFilter === 'All') return all
+    return all.filter((p) => p.riskBand === riskFilter)
+  }, [assessments, interactiveFeatures, currentProbability, currentRiskBand, riskFilter])
+
+  // ECharts option for Model PR-AUC & ROC-AUC comparison
+  const benchmarkChartOption = useMemo(() => {
+    const shortName = (key: string, fallback: string) =>
+      key === 'hist_gradient_boosting' ? 'HistGB'
+      : key === 'random_forest' ? 'Random Forest'
+      : key === 'logistic_regression' ? 'Logistic Reg'
+      : key === 'rule_baseline' ? 'Rule Baseline'
+      : fallback.split('(')[0].trim()
+    const names = modelsList.map((m) => shortName(m.key, m.name))
+    return {
+      tooltip: { trigger: 'axis', backgroundColor: '#0f172a', borderColor: '#6366f1', textStyle: { color: '#f8fafc' } },
+      legend: { data: ['PR-AUC', 'ROC-AUC', 'F1 Score'], textStyle: { color: '#cbd5e1' }, top: 0 },
+      grid: { left: 42, right: 18, top: 36, bottom: 38 },
+      xAxis: {
+        type: 'category',
+        data: names,
+        axisLabel: { color: '#94a3b8', fontSize: 11, interval: 0 },
+        axisLine: { lineStyle: { color: 'rgba(148,163,184,0.25)' } },
+      },
+      yAxis: {
+        type: 'value',
+        max: 1,
+        axisLabel: { color: '#94a3b8', fontSize: 11 },
+        splitLine: { lineStyle: { color: 'rgba(148,163,184,0.12)' } },
+      },
+      series: [
+        { name: 'PR-AUC', type: 'bar', data: modelsList.map((m) => m.prAuc), itemStyle: { color: '#8b5cf6', borderRadius: [6, 6, 0, 0] } },
+        { name: 'ROC-AUC', type: 'bar', data: modelsList.map((m) => m.rocAuc ?? 0), itemStyle: { color: '#38bdf8', borderRadius: [6, 6, 0, 0] } },
+        { name: 'F1 Score', type: 'bar', data: modelsList.map((m) => m.f1Score), itemStyle: { color: '#e879f9', borderRadius: [6, 6, 0, 0] } },
+      ],
+    }
+  }, [modelsList])
+
   return (
     <div className="intelligence-dashboard">
       <div className="dashboard-section-header">
         <div>
           <h2>Fraud Intelligence &amp; Risk Scoring</h2>
-          <p>Supervised fraud probability prediction, model comparisons, and SHAP-grounded feature attributions.</p>
+          <p>Supervised fraud probability prediction, interactive 3D feature space, model comparisons, and SHAP-grounded attributions.</p>
         </div>
         <div className="section-badge-cluster">
           <span className="badge badge--advisory">Advisory Telemetry</span>
@@ -212,6 +306,58 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
           <span className="stat-value">{riskStats.high}</span>
           <span className="stat-hint">{riskStats.highPct}% manual review recommended</span>
         </div>
+      </div>
+
+      {/* Phase 5: Interactive 3D Transaction Feature Space */}
+      <div className="glass-card panel-card" style={{ marginBottom: '1.25rem' }}>
+        <div className="panel-header">
+          <div>
+            <h3>Interactive 3D Transaction Risk Space</h3>
+            <span className="panel-sub">
+              Linear feature projection: X = Amount ($0–$500), Y = Distance (0–200 km), Z = Hour (00–23 UTC). Drag to orbit, click any node to inspect. Visual clusters are exploratory only and do not establish fraud.
+            </span>
+          </div>
+          <div className="model-tabs-bar" style={{ margin: 0 }}>
+            {(['All', 'High', 'Medium', 'Low'] as const).map((band) => (
+              <button
+                key={band}
+                type="button"
+                className={`model-tab-btn ${riskFilter === band ? 'active' : ''}`}
+                onClick={() => setRiskFilter(band)}
+              >
+                {band}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <Suspense fallback={<div className="fraud-3d-fallback">Loading interactive 3D feature space...</div>}>
+          <FraudSpace3D
+            points={points3D}
+            selectedId={selectedPoint?.id ?? 'LIVE-PROBE'}
+            onSelect={(pt) => {
+              setSelectedPoint(pt)
+              setInteractiveFeatures({
+                amount: pt.amount,
+                distance: pt.distance,
+                hour: pt.hour,
+                remote: pt.remote,
+                creditCard: pt.creditCard,
+              })
+            }}
+          />
+        </Suspense>
+
+        {selectedPoint && (
+          <div className="benchmark-takeaway-card" style={{ marginTop: '0.85rem' }}>
+            <h4>
+              Inspected Node: <code>{selectedPoint.id}</code> ({selectedPoint.source === 'session_live' ? 'Live Session / Probe' : 'CardSim Seed-42 Reference Sample'})
+            </h4>
+            <p>
+              Amount: <b>${selectedPoint.amount.toFixed(2)}</b> · Distance: <b>{selectedPoint.distance.toFixed(1)} km</b> · Hour: <b>{String(selectedPoint.hour).padStart(2, '0')}:00 UTC</b> · Risk: <b>{(selectedPoint.riskScore * 100).toFixed(1)}% ({selectedPoint.riskBand})</b>
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Two Column Layout: Interactive Evaluator & Model Comparison */}
@@ -326,7 +472,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
               <span className="result-title">Predicted Fraud Probability</span>
               <span className="result-score">
                 {(currentProbability * 100).toFixed(1)}%
-                {isLiveInferring && <span className="text-xs opacity-70 ml-2 animate-pulse">updating...</span>}
+                {isLiveInferring && <span className="text-xs opacity-70 ml-2">updating...</span>}
               </span>
             </div>
             <div className="result-meta">
@@ -373,7 +519,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
           </div>
         </div>
 
-        {/* Right: Model Architecture Comparison Table (Loaded from Evaluation Artifact) */}
+        {/* Right: Model Architecture Comparison Table + ECharts Visual */}
         <div className="glass-card panel-card">
           <div className="panel-header">
             <div>
@@ -385,6 +531,16 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
             </div>
             <span className="pill-badge pill-badge--primary">Verified Artifact</span>
           </div>
+
+          {modelsList.length > 0 && (
+            <div style={{ marginBottom: '1rem' }}>
+              <EChartWrapper
+                option={benchmarkChartOption}
+                height={230}
+                ariaLabel="Supervised fraud model PR-AUC, ROC-AUC, and F1 comparison chart"
+              />
+            </div>
+          )}
 
           <div className="model-comparison-table-wrapper">
             <table className="glass-table">
@@ -423,7 +579,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
             <h4>Engineering Evaluation Insight</h4>
             <p>
               <b>Why Gradient Boosting was chosen:</b> On extreme class-imbalanced tabular data (0.6% test fraud prevalence),
-              <code>HistGradientBoostingClassifier</code> achieves the highest <b>PR-AUC ({modelsList[0]?.prAuc.toFixed(3) ?? '0.544'})</b> and 
+              <code>HistGradientBoostingClassifier</code> achieves the highest <b>PR-AUC ({modelsList[0]?.prAuc.toFixed(3) ?? '0.544'})</b> and
               <b> ROC-AUC ({modelsList[0]?.rocAuc?.toFixed(3) ?? '0.994'})</b> while maintaining sub-3ms CPU inference latency.
               Simpler Logistic Regression suffers lower recall on non-linear interaction terms (e.g., <code>remote × high_amount × night_hour</code>).
             </p>

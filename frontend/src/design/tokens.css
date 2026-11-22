@@ -1,0 +1,52 @@
+/* ==========================================================================
+   LEDGERFORGE INTELLIGENCE — DESIGN SYSTEM TOKENS (2027–2028)
+   Inspired by Fluent 2 Acrylic Elevation & Material 3 Expressive Motion.
+   Original LedgerForge Obsidian-Violet visual language.
+   ========================================================================== */
+:root {
+  /* Foundations: Obsidian & Midnight Blue */
+  --lf-bg-canvas: #050611;
+  --lf-bg-surface-1: rgba(12, 16, 36, 0.74);
+  --lf-bg-surface-2: rgba(18, 24, 52, 0.86);
+  --lf-bg-surface-3: rgba(26, 34, 72, 0.92);
+
+  /* Brand Identity: Violet, Indigo, Electric Cyan, Restrained Magenta, Warm Amber */
+  --lf-accent-violet: #7c3aed;
+  --lf-accent-indigo: #4f46e5;
+  --lf-accent-cyan: #38bdf8;
+  --lf-accent-magenta: #e879f9;
+  --lf-accent-amber: #fb923c;
+  --lf-accent-emerald: #34d399;
+  --lf-accent-crimson: #fb7185;
+
+  /* Fluent 2 Inspired Acrylic Glass Borders & Elevation */
+  --lf-border-subtle: rgba(148, 163, 184, 0.16);
+  --lf-border-glass: rgba(167, 139, 250, 0.24);
+  --lf-border-specular: rgba(255, 255, 255, 0.12);
+  --lf-border-active: rgba(56, 189, 248, 0.68);
+  --lf-shadow-card: 0 22px 48px -18px rgba(0, 0, 0, 0.75), inset 0 1px 0 var(--lf-border-specular);
+  --lf-shadow-glow-cyan: 0 0 36px -8px rgba(56, 189, 248, 0.45);
+  --lf-shadow-glow-violet: 0 0 36px -8px rgba(124, 58, 237, 0.45);
+
+  /* Typography Scale */
+  --lf-text-primary: #f8fafc;
+  --lf-text-secondary: #cbd5e1;
+  --lf-text-muted: #94a3b8;
+  --lf-font-display: "Manrope", "Inter", system-ui, -apple-system, sans-serif;
+  --lf-font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+  /* Shape & Spacing Scale (Material 3 Expressive) */
+  --lf-radius-sm: 10px;
+  --lf-radius-md: 16px;
+  --lf-radius-lg: 22px;
+  --lf-radius-xl: 28px;
+  --lf-radius-pill: 999px;
+
+  --lf-space-1: 0.25rem;
+  --lf-space-2: 0.5rem;
+  --lf-space-3: 0.75rem;
+  --lf-space-4: 1rem;
+  --lf-space-5: 1.5rem;
+  --lf-space-6: 2rem;
+  --lf-space-8: 3rem;
+}

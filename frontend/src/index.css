@@ -2283,3 +2283,570 @@ body:not(:has(.app-shell)) .decorative-orb { animation: none; }
   font-size: 0.8rem;
   font-weight: 700;
 }
+
+
+/* ==========================================================================
+   LEDGERFORGE INTELLIGENCE — OBSIDIAN VIOLET COMMAND-CENTER THEME
+   Evolves Lavender Flow into a dark, luminous fintech experience.
+   ========================================================================== */
+:root {
+  --lavender-50: #0b0e1f;
+  --lavender-100: #11152c;
+  --lavender-200: #1a2040;
+  --lavender-300: #2a315e;
+  --lavender-400: #4c528c;
+  --lavender-500: #818cf8;
+  --periwinkle-100: #131836;
+  --periwinkle-200: #1e254c;
+  --periwinkle-300: #313b73;
+
+  --violet-500: #8b5cf6;
+  --violet-600: #7c3aed;
+  --violet-700: #a78bfa;
+  --violet-800: #c4b5fd;
+  --violet-900: #ede9fe;
+  --violet-gradient: linear-gradient(135deg, #7c3aed 0%, #4f46e5 55%, #06b6d4 100%);
+  --violet-gradient-hover: linear-gradient(135deg, #8b5cf6 0%, #6366f1 55%, #22d3ee 100%);
+
+  --plum-950: #f8fafc;
+  --plum-900: #f1f5f9;
+  --plum-800: #e2e8f0;
+  --plum-700: #cbd5e1;
+  --plum-600: #94a3b8;
+  --plum-500: #94a3b8;
+
+  --glass-bg: rgba(15, 20, 44, 0.72);
+  --glass-bg-strong: rgba(18, 24, 52, 0.88);
+  --glass-bg-subtle: rgba(15, 20, 44, 0.52);
+  --glass-border: rgba(167, 139, 250, 0.24);
+  --glass-border-strong: rgba(167, 139, 250, 0.42);
+  --glass-shadow: 0 22px 48px -18px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+
+  --green-100: rgba(16, 185, 129, 0.16);
+  --green-600: #34d399;
+  --green-700: #6ee7b7;
+  --amber-100: rgba(245, 158, 11, 0.16);
+  --amber-600: #fbbf24;
+  --amber-700: #fde68a;
+  --red-100: rgba(244, 63, 94, 0.16);
+  --red-600: #fb7185;
+  --red-700: #fda4af;
+}
+
+body {
+  background:
+    radial-gradient(ellipse 65% 45% at 85% 8%, rgba(124, 58, 237, 0.24), transparent 55%),
+    radial-gradient(ellipse 55% 40% at 10% 15%, rgba(6, 182, 212, 0.14), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 50% 95%, rgba(217, 70, 239, 0.12), transparent 55%),
+    linear-gradient(165deg, #050611 0%, #090b1d 50%, #0d0c24 100%);
+  color: #f1f5f9;
+  min-height: 100vh;
+}
+
+button:focus,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+/* Dark Glass Navigation Bar */
+.horizontal-nav-bar {
+  background: rgba(11, 15, 34, 0.84) !important;
+  border: 1px solid rgba(167, 139, 250, 0.24) !important;
+  box-shadow: 0 18px 42px -18px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
+  backdrop-filter: blur(22px);
+}
+.horizontal-nav-tabs {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(148, 163, 184, 0.14) !important;
+}
+.nav-tab,
+.nav-disclosure summary {
+  color: #cbd5e1 !important;
+}
+.nav-tab:hover,
+.nav-disclosure summary:hover {
+  color: #f8fafc !important;
+  background: rgba(139, 92, 246, 0.16) !important;
+}
+.nav-tab--active,
+.nav-disclosure--active > summary {
+  background: var(--violet-gradient) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px -4px rgba(124, 58, 237, 0.55) !important;
+}
+.nav-disclosure__panel {
+  background: rgba(13, 18, 40, 0.96) !important;
+  border: 1px solid rgba(167, 139, 250, 0.3) !important;
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.85) !important;
+}
+.nav-disclosure__panel button,
+.nav-disclosure__panel a {
+  color: #e2e8f0 !important;
+}
+.nav-disclosure__panel button:hover,
+.nav-disclosure__panel a:hover {
+  background: rgba(124, 58, 237, 0.22) !important;
+  color: #ffffff !important;
+}
+
+.session-timer,
+.demo-pill,
+.motion-toggle {
+  background: rgba(15, 23, 42, 0.78) !important;
+  border: 1px solid rgba(148, 163, 184, 0.24) !important;
+  color: #e2e8f0 !important;
+}
+.topbar-reset {
+  color: #cbd5e1 !important;
+}
+.topbar-reset:hover {
+  background: rgba(139, 92, 246, 0.22) !important;
+  color: #ffffff !important;
+}
+
+/* Cards, Surfaces, Tables, Inputs */
+.glass-card,
+.total-balance,
+.account-card,
+.panel,
+.card,
+.form-card,
+.activity-card,
+.assistant-panel,
+.receipt-card,
+.risk-card,
+.architecture-card,
+.faq-item {
+  background: rgba(14, 19, 42, 0.74) !important;
+  border: 1px solid rgba(167, 139, 250, 0.22) !important;
+  box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  color: #f1f5f9 !important;
+}
+.account-card--selected,
+.account-card[aria-pressed="true"] {
+  border-color: rgba(56, 189, 248, 0.65) !important;
+  background:
+    radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.16), transparent 55%),
+    rgba(22, 28, 62, 0.88) !important;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35), 0 22px 46px -16px rgba(6, 182, 212, 0.28) !important;
+}
+
+.button--primary {
+  background: var(--violet-gradient) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(196, 181, 253, 0.3) !important;
+  box-shadow: 0 8px 22px -6px rgba(124, 58, 237, 0.5) !important;
+}
+.button--primary:hover:not(:disabled) {
+  background: var(--violet-gradient-hover) !important;
+  box-shadow: 0 10px 28px -4px rgba(56, 189, 248, 0.45) !important;
+}
+.button--secondary,
+.button--ghost {
+  background: rgba(30, 41, 59, 0.68) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(148, 163, 184, 0.26) !important;
+}
+.button--secondary:hover:not(:disabled),
+.button--ghost:hover:not(:disabled) {
+  background: rgba(51, 65, 85, 0.85) !important;
+  border-color: rgba(56, 189, 248, 0.5) !important;
+  color: #ffffff !important;
+}
+
+input[type="text"],
+input[type="number"],
+input[type="password"],
+select,
+textarea,
+.glass-input,
+.field input,
+.field select,
+.amount-input {
+  background: rgba(9, 13, 30, 0.85) !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  border-radius: 12px !important;
+  padding: 0.55rem 0.78rem;
+}
+select option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+.amount-input input {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+}
+
+/* Styled Range Sliders */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(124, 58, 237, 0.55), rgba(56, 189, 248, 0.65));
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #38bdf8;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+  cursor: pointer;
+}
+
+/* Tables */
+table,
+.glass-table {
+  color: #e2e8f0;
+}
+th {
+  color: #94a3b8 !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2) !important;
+}
+td {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12) !important;
+  color: #e2e8f0;
+}
+.primary-model-row {
+  background: rgba(124, 58, 237, 0.16) !important;
+}
+
+/* Intelligence Dashboards & Badges */
+.badge--advisory {
+  background: rgba(124, 58, 237, 0.2) !important;
+  color: #c4b5fd !important;
+  border: 1px solid rgba(167, 139, 250, 0.35);
+}
+.badge--model {
+  background: rgba(6, 182, 212, 0.16) !important;
+  color: #67e8f9 !important;
+  border: 1px solid rgba(34, 211, 238, 0.32);
+}
+.badge--active {
+  background: rgba(16, 185, 129, 0.16) !important;
+  color: #6ee7b7 !important;
+  border: 1px solid rgba(52, 211, 153, 0.32);
+}
+.pill-badge {
+  background: rgba(30, 41, 59, 0.85);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+.pill-badge--primary {
+  background: rgba(124, 58, 237, 0.28);
+  color: #e9d5ff;
+  border-color: rgba(167, 139, 250, 0.45);
+}
+
+.prediction-result-banner {
+  border-radius: 16px;
+  padding: 1.15rem 1.25rem;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  margin: 1rem 0;
+}
+.banner--low {
+  background: rgba(16, 185, 129, 0.12) !important;
+  border-color: rgba(52, 211, 153, 0.35) !important;
+}
+.banner--medium {
+  background: rgba(245, 158, 11, 0.12) !important;
+  border-color: rgba(251, 191, 36, 0.38) !important;
+}
+.banner--high {
+  background: rgba(244, 63, 94, 0.14) !important;
+  border-color: rgba(251, 113, 133, 0.42) !important;
+}
+.result-score {
+  color: #f8fafc !important;
+}
+.attribution-item,
+.metric-row,
+.cm-cell,
+.benchmark-takeaway-card,
+.guarantee-box {
+  background: rgba(15, 23, 42, 0.65) !important;
+  border: 1px solid rgba(148, 163, 184, 0.18) !important;
+  color: #e2e8f0 !important;
+}
+.cm-cell--tn { border-color: rgba(52, 211, 153, 0.32) !important; }
+.cm-cell--fp { border-color: rgba(251, 191, 36, 0.35) !important; }
+.cm-cell--fn { border-color: rgba(251, 113, 133, 0.38) !important; }
+.cm-cell--tp { border-color: rgba(56, 189, 248, 0.42) !important; }
+
+.model-tab-btn {
+  background: rgba(15, 23, 42, 0.72) !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+}
+.model-tab-btn.active {
+  background: var(--violet-gradient) !important;
+  color: #ffffff !important;
+  border-color: rgba(196, 181, 253, 0.45) !important;
+}
+.method-card--active {
+  border-color: rgba(56, 189, 248, 0.65) !important;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3), 0 20px 40px -15px rgba(6, 182, 212, 0.25) !important;
+}
+.code-block {
+  background: rgba(5, 8, 22, 0.92) !important;
+  color: #a5f3fc !important;
+  border: 1px solid rgba(56, 189, 248, 0.24) !important;
+}
+
+/* 3D Fraud Intelligence Stage & Tooltips */
+.fraud-3d-stage {
+  width: 100%;
+  height: 360px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(167, 139, 250, 0.26);
+  background:
+    radial-gradient(circle at 70% 25%, rgba(124, 58, 237, 0.16), transparent 55%),
+    radial-gradient(circle at 25% 75%, rgba(6, 182, 212, 0.14), transparent 55%),
+    #070918;
+  position: relative;
+}
+.axis-tag-3d {
+  background: rgba(15, 23, 42, 0.86);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.tooltip-3d {
+  background: rgba(10, 14, 34, 0.94);
+  color: #f8fafc;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: nowrap;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7);
+}
+.fraud-3d-fallback {
+  padding: 1rem;
+  border-radius: 16px;
+  background: rgba(10, 14, 34, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.fraud-2d-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.6rem;
+}
+.fraud-2d-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 0.78rem;
+  color: #f1f5f9;
+}
+.fraud-2d-chip.chip--high { border-color: rgba(244, 63, 94, 0.55); }
+.fraud-2d-chip.chip--medium { border-color: rgba(251, 191, 36, 0.55); }
+.fraud-2d-chip.chip--low { border-color: rgba(34, 211, 238, 0.55); }
+
+/* ECharts Container */
+.echart-container {
+  width: 100%;
+  min-height: 220px;
+}
+
+/* Decorative ambient orbs in Dashboard (preserved for lavender.spec.ts pause/resume tests) */
+.decorative-orb {
+  opacity: 0.28;
+  filter: blur(72px);
+}
+.skip-link {
+  background: #0f172a !important;
+  color: #f8fafc !important;
+  border: 1px solid #38bdf8;
+}
+
+/* Living Architecture Explorer */
+.living-arch-canvas {
+  position: relative;
+  border-radius: 20px;
+  padding: 1.25rem;
+  background:
+    radial-gradient(circle at 80% 20%, rgba(56, 189, 248, 0.12), transparent 50%),
+    radial-gradient(circle at 18% 82%, rgba(124, 58, 237, 0.16), transparent 50%),
+    rgba(8, 11, 26, 0.86);
+  border: 1px solid rgba(167, 139, 250, 0.25);
+}
+.arch-node-btn {
+  background: rgba(15, 23, 42, 0.85) !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  color: #f1f5f9 !important;
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  text-align: left;
+  transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+.arch-node-btn:hover {
+  border-color: rgba(56, 189, 248, 0.65) !important;
+  transform: translateY(-2px);
+}
+.arch-node-btn[aria-pressed="true"] {
+  border-color: #38bdf8 !important;
+  background: rgba(30, 41, 82, 0.92) !important;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45), 0 14px 32px -12px rgba(6, 182, 212, 0.4) !important;
+}
+
+
+/* Complete Dark Glass Coverage for Dashboard Panels, Architecture Nodes & Tables */
+.glass-panel,
+.home-assistant,
+.home-actions,
+.compact-activity,
+.activity-panel,
+.diagram-node,
+.node-inspector-card,
+.decision-card,
+.metric-card,
+.concept-card,
+.architecture-section-card,
+.simulator-controls,
+.outbox-metric-item,
+.outbox-flow-card,
+.scenario-card,
+.operator-evidence-card {
+  background: rgba(14, 19, 42, 0.78) !important;
+  border: 1px solid rgba(167, 139, 250, 0.24) !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+.diagram-node.active-node,
+.diagram-node[aria-pressed="true"] {
+  background: rgba(30, 41, 82, 0.94) !important;
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45), 0 14px 32px -12px rgba(6, 182, 212, 0.45) !important;
+}
+.diagram-node b,
+.node-inspector-card h4,
+.decision-card h3,
+.metric-card strong,
+.glass-panel h2,
+.glass-panel h3 {
+  color: #f8fafc !important;
+}
+.diagram-node small,
+.node-inspector-card p,
+.decision-card p,
+.metric-card p,
+.metric-card span,
+.glass-panel p,
+.glass-panel small {
+  color: #cbd5e1 !important;
+}
+.demo-badge,
+.status-pill,
+.badge-design-only {
+  background: rgba(15, 23, 42, 0.85) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+}
+thead,
+thead tr,
+thead th {
+  background: rgba(15, 23, 42, 0.88) !important;
+  color: #94a3b8 !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22) !important;
+}
+.compact-activity button,
+.table-action-btn,
+.inspect-btn {
+  background: rgba(30, 41, 59, 0.85) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(148, 163, 184, 0.3) !important;
+}
+.compact-activity button:hover {
+  border-color: #38bdf8 !important;
+  color: #ffffff !important;
+}
+
+/* 3D Fraud Space Semantic HUD Overlay */
+.fraud-3d-hud {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  right: 0.75rem;
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  pointer-events: none;
+  flex-wrap: wrap;
+}
+.fraud-3d-axes-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.85rem;
+  background: rgba(9, 13, 30, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 10px;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.nav-fictional-pill {
+  background: rgba(15, 23, 42, 0.85) !important;
+  border: 1px solid rgba(52, 211, 153, 0.35) !important;
+  color: #e2e8f0 !important;
+}
+.transactions-card,
+.explanation-grid article,
+.metric-grid article {
+  background: rgba(14, 19, 42, 0.78) !important;
+  border: 1px solid rgba(167, 139, 250, 0.24) !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+.transactions-card h2,
+.explanation-grid article h3,
+.metric-grid article strong {
+  color: #f8fafc !important;
+}
+.transactions-card p,
+.explanation-grid article p,
+.metric-grid article p,
+.metric-grid article small {
+  color: #cbd5e1 !important;
+}
+.metric-grid article strong {
+  background: linear-gradient(125deg, #c084fc 0%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+}
+.explanation-grid article > span {
+  color: #38bdf8 !important;
+}

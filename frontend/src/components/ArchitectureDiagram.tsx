@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react"
+import { motion, useReducedMotion } from "motion/react"
 
 interface ArchitectureNode {
   id: string
@@ -171,19 +172,139 @@ const ARCHITECTURE_NODES: ArchitectureNode[] = [
 
 export function ArchitectureDiagram() {
   const [selectedNodeId, setSelectedNodeId] = useState<string>("postgres")
+  const [flowMode, setFlowMode] = useState<"all" | "sync" | "async" | "ml">("all")
+  const prefersReduced = useReducedMotion()
   const selectedNode =
     ARCHITECTURE_NODES.find((node) => node.id === selectedNodeId) ?? ARCHITECTURE_NODES[2]
 
   return (
-    <section className="diagram-section" aria-labelledby="architecture-diagram-heading">
+    <section className="diagram-section living-arch-canvas" aria-labelledby="architecture-diagram-heading">
       <div style={{ textAlign: "center" }}>
-        <span className="kicker">SYSTEM ARCHITECTURE MAP</span>
+        <span className="kicker">LIVING SYSTEM ARCHITECTURE MAP</span>
         <h2 id="architecture-diagram-heading" style={{ fontSize: "1.85rem", letterSpacing: "-0.03em", color: "var(--plum-950)", marginTop: "0.3rem" }}>
           Synchronous Settlement &amp; Asynchronous Audit
         </h2>
         <p className="diagram-caption">
           Select any node to inspect failure boundaries, idempotency safeguards, and verification evidence.
         </p>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "0.65rem", marginTop: "0.85rem" }}>
+          <span className="pill-badge pill-badge--primary">Conceptual Flow Animation · Not Live Telemetry</span>
+          <div className="model-tabs-bar" style={{ margin: 0 }}>
+            {([
+              ["all", "All Flows"],
+              ["sync", "Sync Ledger"],
+              ["async", "Async Outbox / RabbitMQ"],
+              ["ml", "Advisory ML (Fail-Open)"],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`model-tab-btn ${flowMode === key ? "active" : ""}`}
+                onClick={() => setFlowMode(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Living Curved Signal Topology */}
+      <div style={{ margin: "1.1rem 0", borderRadius: "16px", overflow: "hidden", border: "1px solid rgba(167,139,250,0.22)", background: "rgba(6,9,24,0.88)", padding: "0.65rem" }}>
+        <svg viewBox="0 0 860 185" width="100%" height="168" aria-hidden="true">
+          <defs>
+            <linearGradient id="archSyncGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#818cf8" />
+            </linearGradient>
+            <linearGradient id="archAsyncGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#a855f7" />
+              <stop offset="100%" stopColor="#34d399" />
+            </linearGradient>
+            <linearGradient id="archMlGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#f472b6" />
+              <stop offset="100%" stopColor="#38bdf8" />
+            </linearGradient>
+          </defs>
+
+          <path
+            d="M 85 52 C 180 52, 200 52, 290 52 C 380 52, 400 52, 495 52"
+            fill="none"
+            stroke="url(#archSyncGrad)"
+            strokeWidth={flowMode === "all" || flowMode === "sync" ? 3 : 1.2}
+            opacity={flowMode === "all" || flowMode === "sync" ? 0.92 : 0.2}
+          />
+          {!prefersReduced && (flowMode === "all" || flowMode === "sync") && (
+            <motion.circle
+              r="5"
+              fill="#38bdf8"
+              initial={{ cx: 85, cy: 52 }}
+              animate={{ cx: [85, 290, 495], cy: [52, 52, 52] }}
+              transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+            />
+          )}
+
+          <path
+            d="M 495 52 C 555 52, 555 135, 615 135 L 780 135"
+            fill="none"
+            stroke="url(#archAsyncGrad)"
+            strokeWidth={flowMode === "all" || flowMode === "async" ? 2.6 : 1.2}
+            strokeDasharray="6 4"
+            opacity={flowMode === "all" || flowMode === "async" ? 0.88 : 0.2}
+          />
+          {!prefersReduced && (flowMode === "all" || flowMode === "async") && (
+            <motion.circle
+              r="4.5"
+              fill="#34d399"
+              initial={{ cx: 495, cy: 52 }}
+              animate={{ cx: [495, 560, 660, 780], cy: [52, 112, 135, 135] }}
+              transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
+            />
+          )}
+
+          <path
+            d="M 290 52 C 290 118, 350 135, 425 135"
+            fill="none"
+            stroke="url(#archMlGrad)"
+            strokeWidth={flowMode === "all" || flowMode === "ml" ? 2.4 : 1.2}
+            strokeDasharray="4 4"
+            opacity={flowMode === "all" || flowMode === "ml" ? 0.88 : 0.2}
+          />
+          {!prefersReduced && (flowMode === "all" || flowMode === "ml") && (
+            <motion.circle
+              r="4.5"
+              fill="#e879f9"
+              initial={{ cx: 290, cy: 52 }}
+              animate={{ cx: [290, 315, 425], cy: [52, 118, 135] }}
+              transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+            />
+          )}
+
+          {[
+            { id: "browser", x: 85, y: 52, label: "React SPA", color: "#38bdf8" },
+            { id: "api", x: 290, y: 52, label: ".NET 10 API", color: "#818cf8" },
+            { id: "postgres", x: 495, y: 52, label: "PostgreSQL", color: "#a855f7" },
+            { id: "risk-ml", x: 425, y: 135, label: "FastAPI ML", color: "#e879f9" },
+            { id: "rabbitmq", x: 645, y: 135, label: "RabbitMQ", color: "#fbbf24" },
+            { id: "durable-inbox", x: 780, y: 135, label: "Inbox Audit", color: "#34d399" },
+          ].map((n) => (
+            <g key={n.id} style={{ cursor: "pointer" }} onClick={() => setSelectedNodeId(n.id)}>
+              <rect
+                x={n.x - 56}
+                y={n.y - 20}
+                width="112"
+                height="40"
+                rx="11"
+                fill={selectedNodeId === n.id ? "rgba(56,189,248,0.22)" : "rgba(15,23,42,0.94)"}
+                stroke={selectedNodeId === n.id ? "#38bdf8" : n.color}
+                strokeWidth={selectedNodeId === n.id ? 2 : 1.3}
+              />
+              <text x={n.x} y={n.y + 4} textAnchor="middle" fill="#f8fafc" fontSize="12" fontWeight="650">
+                {n.label}
+              </text>
+            </g>
+          ))}
+        </svg>
       </div>
 
       <div className="architecture-diagram" role="region" aria-label="Interactive architecture flow">

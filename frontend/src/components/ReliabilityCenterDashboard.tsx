@@ -1,7 +1,52 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
+import { EChartWrapper } from './EChartWrapper'
 
 export const ReliabilityCenterDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'outbox' | 'reconciliation' | 'lifecycle'>('outbox')
+
+  const retryBackoffOption = useMemo(
+    () => ({
+      tooltip: { trigger: 'axis', backgroundColor: '#0f172a', borderColor: '#38bdf8', textStyle: { color: '#f8fafc' } },
+      grid: { left: 48, right: 18, top: 24, bottom: 32 },
+      xAxis: {
+        type: 'category',
+        data: ['Attempt 1', 'Attempt 2', 'Attempt 3', 'Attempt 4', 'Attempt 5 (DLQ)'],
+        axisLabel: { color: '#94a3b8', fontSize: 11 },
+        axisLine: { lineStyle: { color: 'rgba(148,163,184,0.25)' } },
+      },
+      yAxis: {
+        type: 'value',
+        name: 'Backoff (s)',
+        nameTextStyle: { color: '#94a3b8', fontSize: 10 },
+        axisLabel: { color: '#94a3b8', fontSize: 11 },
+        splitLine: { lineStyle: { color: 'rgba(148,163,184,0.12)' } },
+      },
+      series: [
+        {
+          name: 'Retry Delay (seconds)',
+          type: 'line',
+          smooth: true,
+          data: [0, 5, 15, 45, 120],
+          lineStyle: { color: '#38bdf8', width: 3 },
+          itemStyle: { color: '#a855f7' },
+          areaStyle: {
+            color: {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: 'rgba(56, 189, 248, 0.32)' },
+                { offset: 1, color: 'rgba(124, 58, 237, 0.02)' },
+              ],
+            },
+          },
+        },
+      ],
+    }),
+    []
+  )
 
   return (
     <div className="intelligence-dashboard">
@@ -89,6 +134,18 @@ export const ReliabilityCenterDashboard: React.FC = () => {
                 <span className="metric-num">0</span>
                 <span className="metric-desc">Orphaned Unfenced Leases</span>
               </div>
+            </div>
+
+            <div style={{ margin: '1rem 0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                <h4 style={{ margin: 0, fontSize: '0.88rem', color: '#e2e8f0' }}>Configured Exponential Retry Backoff Policy</h4>
+                <span className="pill-badge">Policy Model · Not Live Queue Depth</span>
+              </div>
+              <EChartWrapper
+                option={retryBackoffOption}
+                height={185}
+                ariaLabel="Configured exponential outbox retry backoff schedule"
+              />
             </div>
 
             <div className="outbox-flow-card">

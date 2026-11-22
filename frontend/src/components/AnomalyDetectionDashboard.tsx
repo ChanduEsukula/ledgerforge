@@ -4,6 +4,8 @@ import {
   type MlEvaluationArtifacts,
   type LiveAnomalyInferenceResponse,
 } from '../services/bankingApi'
+import { EChartWrapper } from './EChartWrapper'
+import { AutoencoderNetworkVisual } from '../pages/anomaly-detection/AutoencoderNetworkVisual'
 
 interface AnomalyDetectionProps {
   onInspectTransaction?: (transactionId: string) => void
@@ -68,7 +70,6 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
     }
   }, [testAmount, testDistance, testRemote, testHour, selectedMethod])
 
-  // Calibrated fallback simulation of reconstruction error and isolation score
   const fallbackSimulation = useMemo(() => {
     const devAmount = Math.max(0, (testAmount - 45) / 50)
     const devDistance = Math.max(0, (testDistance - 25) / 20)
@@ -110,9 +111,44 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
   const aeArtifact = artifacts?.unsupervisedAnomalyModels.find((m) => m.key === 'autoencoder')
   const ifArtifact = artifacts?.unsupervisedAnomalyModels.find((m) => m.key === 'isolation_forest')
 
-  const activeScore = liveAnomaly ? liveAnomaly.anomaly_score : (selectedMethod === 'autoencoder' ? fallbackSimulation.autoencoder.score : fallbackSimulation.isolationForest.score)
-  const activeIsAnomaly = liveAnomaly ? liveAnomaly.is_anomaly : (selectedMethod === 'autoencoder' ? fallbackSimulation.autoencoder.isAnomaly : fallbackSimulation.isolationForest.isAnomaly)
+  const activeScore = liveAnomaly
+    ? liveAnomaly.anomaly_score
+    : selectedMethod === 'autoencoder'
+    ? fallbackSimulation.autoencoder.score
+    : fallbackSimulation.isolationForest.score
+  const activeIsAnomaly = liveAnomaly
+    ? liveAnomaly.is_anomaly
+    : selectedMethod === 'autoencoder'
+    ? fallbackSimulation.autoencoder.isAnomaly
+    : fallbackSimulation.isolationForest.isAnomaly
   const activeReconError = liveAnomaly?.reconstruction_error ?? fallbackSimulation.autoencoder.reconstructionError
+
+  // Interactive ECharts Unsupervised Model Comparison from verified evaluation artifacts
+  const unsupervisedCompareOption = useMemo(() => {
+    const models = artifacts?.unsupervisedAnomalyModels ?? []
+    return {
+      tooltip: { trigger: 'axis', backgroundColor: '#0f172a', borderColor: '#38bdf8', textStyle: { color: '#f8fafc' } },
+      legend: { data: ['ROC-AUC', 'Recall', 'PR-AUC'], textStyle: { color: '#cbd5e1' }, top: 0 },
+      grid: { left: 42, right: 16, top: 34, bottom: 32 },
+      xAxis: {
+        type: 'category',
+        data: models.map((m) => m.name.replace('Deep Tabular ', '')),
+        axisLabel: { color: '#94a3b8', fontSize: 11 },
+        axisLine: { lineStyle: { color: 'rgba(148,163,184,0.25)' } },
+      },
+      yAxis: {
+        type: 'value',
+        max: 1,
+        axisLabel: { color: '#94a3b8', fontSize: 11 },
+        splitLine: { lineStyle: { color: 'rgba(148,163,184,0.12)' } },
+      },
+      series: [
+        { name: 'ROC-AUC', type: 'bar', data: models.map((m) => m.rocAuc ?? 0), itemStyle: { color: '#38bdf8', borderRadius: [6, 6, 0, 0] } },
+        { name: 'Recall', type: 'bar', data: models.map((m) => m.recall), itemStyle: { color: '#a855f7', borderRadius: [6, 6, 0, 0] } },
+        { name: 'PR-AUC', type: 'bar', data: models.map((m) => m.prAuc ?? 0), itemStyle: { color: '#e879f9', borderRadius: [6, 6, 0, 0] } },
+      ],
+    }
+  }, [artifacts])
 
   return (
     <div className="intelligence-dashboard">
@@ -134,6 +170,13 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
         </div>
       </div>
 
+      {/* PyTorch Autoencoder Hourglass Bottleneck Visualization */}
+      <AutoencoderNetworkVisual
+        reconstructionError={activeReconError}
+        threshold={aeArtifact?.threshold ?? 0.5387}
+        isAnomaly={activeIsAnomaly}
+      />
+
       {/* Comparison Overview Cards */}
       <div className="intelligence-grid-2">
         <div
@@ -153,7 +196,7 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
           </p>
           <div className="method-specs">
             <span>
-              <b>Parameters:</b> {(aeArtifact?.modelComplexity as any)?.parameter_count ?? 569} weights
+              <b>Parameters:</b> {(aeArtifact?.modelComplexity as Record<string, number>)?.parameter_count ?? 569} weights
             </span>
             <span>
               <b>Latency:</b> {aeArtifact?.latencyMs.toFixed(2) ?? '3.94'} ms / 1k
@@ -184,7 +227,7 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
           </p>
           <div className="method-specs">
             <span>
-              <b>Estimators:</b> {(ifArtifact?.modelComplexity as any)?.n_estimators ?? 100} trees
+              <b>Estimators:</b> {(ifArtifact?.modelComplexity as Record<string, number>)?.n_estimators ?? 100} trees
             </span>
             <span>
               <b>Latency:</b> {ifArtifact?.latencyMs.toFixed(2) ?? '5.11'} ms / 1k
@@ -284,7 +327,7 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
               </span>
               <span className="result-score">
                 {(activeScore * 100).toFixed(1)}%
-                {isInferring && <span className="text-xs opacity-70 ml-2 animate-pulse">updating...</span>}
+                {isInferring && <span className="text-xs opacity-70 ml-2">updating...</span>}
               </span>
             </div>
             <div className="result-meta">
@@ -300,63 +343,58 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
           </div>
         </div>
 
-        {/* Reconstruction Error Distribution Visualizer */}
+        {/* Reconstruction Error Distribution Visualizer + ECharts Comparison */}
         <div className="glass-card panel-card">
           <div className="panel-header">
             <h3>Reconstruction Error Distribution (PyTorch Autoencoder)</h3>
-            <span className="panel-sub">Illustrates the empirical distribution of MSE on normal vs synthetic anomalous traffic</span>
+            <span className="panel-sub">Illustrates MSE threshold boundary and empirical Autoencoder vs. Isolation Forest benchmarks</span>
           </div>
 
           <div className="reconstruction-chart-wrapper">
             <svg viewBox="0 0 500 220" className="glass-svg-chart">
-              {/* Grid Lines */}
-              <line x1="40" y1="180" x2="480" y2="180" stroke="rgba(255, 255, 255, 0.2)" strokeWidth="1" />
-              <line x1="40" y1="100" x2="480" y2="100" stroke="rgba(255, 255, 255, 0.1)" strokeDasharray="4 4" />
-              <line x1="40" y1="20" x2="480" y2="20" stroke="rgba(255, 255, 255, 0.1)" strokeDasharray="4 4" />
+              <line x1="40" y1="180" x2="480" y2="180" stroke="rgba(148, 163, 184, 0.25)" strokeWidth="1" />
+              <line x1="40" y1="100" x2="480" y2="100" stroke="rgba(148, 163, 184, 0.14)" strokeDasharray="4 4" />
+              <line x1="40" y1="20" x2="480" y2="20" stroke="rgba(148, 163, 184, 0.14)" strokeDasharray="4 4" />
 
-              {/* Normal Distribution Curve (Clustered around MSE ~0.02) */}
               <path
                 d="M 40 180 Q 70 180, 90 40 Q 110 40, 140 160 Q 160 180, 250 180 L 480 180"
                 fill="none"
-                stroke="#10b981"
+                stroke="#34d399"
                 strokeWidth="2.5"
               />
-              <text x="80" y="30" fill="#10b981" fontSize="12" fontWeight="600">
+              <text x="80" y="30" fill="#6ee7b7" fontSize="12" fontWeight="600">
                 Normal Transactions (95%)
               </text>
 
-              {/* Anomaly Distribution Long Tail (Clustered > 0.08) */}
               <path
                 d="M 120 180 Q 180 180, 220 150 Q 280 120, 340 165 Q 400 180, 480 180"
                 fill="none"
-                stroke="#f43f5e"
+                stroke="#fb7185"
                 strokeWidth="2.5"
               />
-              <text x="300" y="110" fill="#f43f5e" fontSize="12" fontWeight="600">
+              <text x="300" y="110" fill="#fda4af" fontSize="12" fontWeight="600">
                 Anomalous Outliers
               </text>
 
-              {/* Anomaly Threshold Vertical Line */}
-              <line x1="200" y1="20" x2="200" y2="180" stroke="#f59e0b" strokeWidth="2" strokeDasharray="5 5" />
-              <text x="205" y="60" fill="#f59e0b" fontSize="11" fontWeight="bold">
+              <line x1="200" y1="20" x2="200" y2="180" stroke="#fbbf24" strokeWidth="2" strokeDasharray="5 5" />
+              <text x="208" y="60" fill="#fde68a" fontSize="11" fontWeight="bold">
                 Threshold (MSE {aeArtifact?.threshold.toFixed(3) ?? '0.539'})
               </text>
 
-              {/* Current Sample Marker */}
               {selectedMethod === 'autoencoder' && (
                 <>
                   <circle
                     cx={Math.min(470, Math.max(50, 40 + (activeReconError / 0.8) * 440))}
                     cy={180}
                     r="6"
-                    fill="#7048e8"
+                    fill="#38bdf8"
                     stroke="#ffffff"
                     strokeWidth="2"
                   />
                   <text
-                    x={Math.min(400, Math.max(50, 20 + (activeReconError / 0.8) * 440))}
+                    x={Math.min(390, Math.max(50, 20 + (activeReconError / 0.8) * 440))}
                     y="198"
-                    fill="#231942"
+                    fill="#e0f2fe"
                     fontSize="11"
                     fontWeight="bold"
                   >
@@ -367,14 +405,23 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
             </svg>
           </div>
 
-          <div className="benchmark-takeaway-card">
+          {artifacts && (
+            <div style={{ marginTop: '1rem' }}>
+              <EChartWrapper
+                option={unsupervisedCompareOption}
+                height={200}
+                ariaLabel="Unsupervised anomaly model ROC-AUC, Recall, and PR-AUC comparison"
+              />
+            </div>
+          )}
+
+          <div className="benchmark-takeaway-card" style={{ marginTop: '0.75rem' }}>
             <h4>Scientific Evaluation Takeaway</h4>
             <p>
-              <b>Deep Learning vs. Tree Ensembles:</b> In our empirical evaluation on 1,330 test transactions,{' '}
+              <b>Deep Learning vs. Tree Ensembles:</b> On 1,330 held-out test transactions,{' '}
               <code>IsolationForest</code> achieved higher ROC-AUC (<b>{ifArtifact?.rocAuc?.toFixed(3) ?? '0.938'}</b> vs.{' '}
-              <b>{aeArtifact?.rocAuc?.toFixed(3) ?? '0.920'}</b>) and comparable inference latency ({ifArtifact?.latencyMs.toFixed(2) ?? '5.11'} ms vs.{' '}
-              {aeArtifact?.latencyMs.toFixed(2) ?? '3.94'} ms) than the PyTorch Autoencoder.
-              This demonstrates that for low-dimensional tabular features, tree-based partitioning offers robust outlier detection without requiring deep neural architectures.
+              <b>{aeArtifact?.rocAuc?.toFixed(3) ?? '0.920'}</b>) and recall (<b>{((ifArtifact?.recall ?? 0.5) * 100).toFixed(0)}%</b> vs.{' '}
+              <b>{((aeArtifact?.recall ?? 0.375) * 100).toFixed(0)}%</b>), transparently documenting tabular tree vs. neural trade-offs.
             </p>
           </div>
         </div>
