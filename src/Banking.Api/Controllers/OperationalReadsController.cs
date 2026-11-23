@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using Banking.Application.Observability;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Banking.Api.Controllers;
 
@@ -26,6 +27,17 @@ public sealed class OperationalReadsController(IOperationalReadService reads) : 
     {
         Response.Headers.CacheControl = "no-store";
         return Ok(await reads.OutboxAsync(status, correlationId, page, pageSize, cancellationToken));
+    }
+    [Authorize(Policy = "AdminOnly")]
+    [EnableRateLimiting("InvestigationLimiter")]
+    [HttpPost("outbox/{messageId:guid}/replay")]
+    [ProducesResponseType<DeliveryStatus>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ReplayOutbox(Guid messageId, CancellationToken cancellationToken = default)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Ok(await reads.ReplayFailedOutboxMessageAsync(messageId, UserId, cancellationToken));
     }
     [HttpGet("accounts/{accountId:guid}/audit")]
     [ProducesResponseType<PageResult<AccountAuditEvent>>(StatusCodes.Status200OK)]

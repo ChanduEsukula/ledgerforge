@@ -1,0 +1,29 @@
+using './main.bicep'
+
+// Non-secret deployment parameters example for LedgerForge Azure Bicep.
+// Never store secrets in tracked .bicepparam files; supply @secure() parameters via
+// readEnvironmentVariable() or GitHub Actions OIDC environment secrets at deploy time.
+
+param location = 'eastus2'
+param namePrefix = 'ledgerforge'
+param phase = 'migration'
+param databaseMode = 'external-neon'
+param deployStaticWebApp = false
+param staticWebAppLocation = 'eastus2'
+
+// Replace with immutable digest-pinned linux/amd64 images published to GHCR:
+param apiImage = 'ghcr.io/chanduesukula/ledgerforge-api@sha256:0000000000000000000000000000000000000000000000000000000000000000'
+param workerImage = 'ghcr.io/chanduesukula/ledgerforge-worker@sha256:0000000000000000000000000000000000000000000000000000000000000000'
+param mlImage = ''
+
+param rabbitHost = 'amqps-host.rmq.cloudamqp.com'
+param rabbitVhost = 'ledgerforge'
+
+// Secure parameters read from environment variables at deployment time:
+param migrationConnection = readEnvironmentVariable('POSTGRES_MIGRATION_CONNECTION', '')
+param runtimeConnection = readEnvironmentVariable('POSTGRES_RUNTIME_CONNECTION', '')
+param jwtSigningKey = readEnvironmentVariable('JWT_SIGNING_KEY', '')
+param rabbitUsername = readEnvironmentVariable('RABBITMQ_USERNAME', '')
+param rabbitPassword = readEnvironmentVariable('RABBITMQ_PASSWORD', '')
+param postgresAdminPassword = readEnvironmentVariable('POSTGRES_ADMIN_PASSWORD', '')
+param mlApiKey = readEnvironmentVariable('ML_API_KEY', '')

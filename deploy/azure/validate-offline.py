@@ -10,7 +10,8 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-FILES = sorted((ROOT / 'deploy/azure/bicep').glob('*.bicep'))
+BICEP_DIRS = [ROOT / 'infra/azure']
+FILES = [path for directory in BICEP_DIRS if directory.is_dir() for path in sorted(directory.glob('*.bicep'))]
 
 
 def code_only(text):
@@ -37,28 +38,33 @@ def check():
             assert not re.search(r'password|connection|key|secret', output, re.I), (path, output)
         for module in re.findall(r"^module \w+ '([^']+)'", text, re.M):
             assert (path.parent / module).is_file(), (path, module)
-    main = (FILES[0].parent / 'main.bicep').read_text()
-    platform = (FILES[0].parent / 'platform.bicep').read_text()
-    apps = (FILES[0].parent / 'applications.bicep').read_text()
-    job = (FILES[0].parent / 'migration.bicep').read_text()
-    for expected in ["phase string = 'migration'", "if (phase == 'application')", "apiImage: apiImage"]:
-        assert expected in main, expected
-    for expected in ["publicNetworkAccess: 'Disabled'", "Microsoft.DBforPostgreSQL/flexibleServers", "privateDnsZoneArmResourceId", "workloadProfileType: 'Consumption'"]:
-        assert expected in platform, expected
-    for expected in ["allowInsecure: false", "'/health/live'", "'/health/ready'", "minReplicas: 0", "maxReplicas: 2", "minReplicas: 1", "'5671'", "'RabbitMq__UseSsl'"]:
-        assert expected in apps, expected
-    for text in [apps, job]:
-        assert "name: 'MoneyAssistant__Enabled'" in text and "name: 'Investigations__Enabled'" in text
-        assert "value: 'false'" in text
-        assert 'passwordSecretRef' in text
-    for expected in ["triggerType: 'Manual'", 'replicaTimeout: 300', 'replicaRetryLimit: 1', "'--migrate-only'", 'image: apiImage']:
-        assert expected in job, expected
+    for directory in BICEP_DIRS:
+        if not directory.is_dir():
+            continue
+        main = (directory / 'main.bicep').read_text()
+        platform = (directory / 'platform.bicep').read_text()
+        apps = (directory / 'applications.bicep').read_text()
+        job = (directory / 'migration.bicep').read_text()
+        for expected in ["phase string = 'migration'", "if (phase == 'application')", "apiImage: apiImage"]:
+            assert expected in main, (directory, expected)
+        for expected in ["publicNetworkAccess: 'Disabled'", "Microsoft.DBforPostgreSQL/flexibleServers", "privateDnsZoneArmResourceId", "workloadProfileType: 'Consumption'"]:
+            assert expected in platform, (directory, expected)
+        for expected in ["allowInsecure: false", "'/health/live'", "'/health/ready'", "minReplicas: 0", "maxReplicas: 2", "minReplicas: 1", "'5671'", "'RabbitMq__UseSsl'"]:
+            assert expected in apps, (directory, expected)
+        for text in [apps, job]:
+            assert "name: 'MoneyAssistant__Enabled'" in text and "name: 'Investigations__Enabled'" in text
+            assert "value: 'false'" in text
+            assert 'passwordSecretRef' in text
+        for expected in ["triggerType: 'Manual'", 'replicaTimeout: 300', 'replicaRetryLimit: 1', "'--migrate-only'", 'image: apiImage']:
+            assert expected in job, (directory, expected)
     print(f'PASS: {len(FILES)} Bicep files satisfy bounded text/structure policy checks (not compilation).')
     compiler = shutil.which('bicep')
     if compiler:
         with tempfile.TemporaryDirectory(prefix='ledgerforge-bicep-') as td:
-            subprocess.run([compiler, 'build', '--no-restore', str(FILES[0].parent / 'main.bicep'),
-                            '--outfile', str(Path(td) / 'main.json')], check=True)
+            for idx, directory in enumerate(BICEP_DIRS):
+                if directory.is_dir():
+                    subprocess.run([compiler, 'build', '--no-restore', str(directory / 'main.bicep'),
+                                    '--outfile', str(Path(td) / f'main-{idx}.json')], check=True)
         print('PASS: installed standalone Bicep compiler build --no-restore; still no live Azure validation.')
     else:
         print('UNAVAILABLE: standalone Bicep CLI; compiler syntax/type/lint validation NOT performed. Nothing installed.')

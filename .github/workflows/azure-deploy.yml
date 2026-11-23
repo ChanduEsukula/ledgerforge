@@ -1,0 +1,337 @@
+name: Azure Deploy (OIDC + Manual Gate)
+
+# Strictly manual deployment workflow. Never triggers on pull_request or unapproved pushes.
+# Uses GitHub Actions OpenID Connect (OIDC) federation with Microsoft Entra ID (zero long-lived Azure client secrets).
+# Initial deployment path targets external PostgreSQL over TLS (databaseMode = external-neon).
+# Private Azure PostgreSQL Flexible Server remains a separate future option until VNet role-bootstrap is automated.
+on:
+  workflow_dispatch:
+    inputs:
+      azure_location:
+        description: 'Azure region for resource group and Container Apps'
+        required: true
+        default: 'eastus2'
+        type: choice
+        options:
+          - eastus2
+          - centralus
+          - westus2
+          - westeurope
+      resource_group:
+        description: 'Target Azure Resource Group name'
+        required: true
+        default: 'rg-ledgerforge-demo'
+        type: string
+      deploy_ml_service:
+        description: 'Build and deploy internal Python FastAPI ML service (scale-to-zero)'
+        required: true
+        default: true
+        type: boolean
+      deploy_static_web_app:
+        description: 'Provision optional Azure Static Web Apps Free tier'
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  id-token: write
+  contents: read
+  packages: write
+
+concurrency:
+  group: azure-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-scan-publish:
+    name: Build, Scan & Push Immutable Container Images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      api_image: ${{ steps.meta.outputs.api_image }}
+      worker_image: ${{ steps.meta.outputs.worker_image }}
+      ml_image: ${{ steps.meta.outputs.ml_image }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Validate canonical Azure Bicep templates and migration gate
+        run: |
+          set -Eeuo pipefail
+          python3 deploy/azure/validate-offline.py
+          python3 -m unittest deploy/azure/test-migration-gate.py -v
+          az bicep build --file infra/azure/main.bicep --stdout > /dev/null
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Banking.Api image (linux/amd64)
+        id: build_api
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Banking.Api/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/ledgerforge-api:sha-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push Banking.Worker image (linux/amd64)
+        id: build_worker
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Banking.Worker/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/ledgerforge-worker:sha-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push ledgerforge-ml image (linux/amd64, optional)
+        id: build_ml
+        if: ${{ inputs.deploy_ml_service }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ml
+          file: ml/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/ledgerforge-ml:sha-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Block deployment on any fixable CRITICAL or HIGH vulnerability across ALL deployed images.
+      # Narrowly scoped exception: ignore-unfixed: true ignores only upstream OS/library CVEs with no released patch.
+      - name: Scan Banking.Api image for CRITICAL/HIGH vulnerabilities (Trivy, blocking)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/ledgerforge-api@${{ steps.build_api.outputs.digest }}
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Scan Banking.Worker image for CRITICAL/HIGH vulnerabilities (Trivy, blocking)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/ledgerforge-worker@${{ steps.build_worker.outputs.digest }}
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Scan ledgerforge-ml image for CRITICAL/HIGH vulnerabilities (Trivy, blocking)
+        if: ${{ inputs.deploy_ml_service }}
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/ledgerforge-ml@${{ steps.build_ml.outputs.digest }}
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Export immutable digest-pinned image references
+        id: meta
+        run: |
+          set -Eeuo pipefail
+          owner_lc="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "api_image=ghcr.io/${owner_lc}/ledgerforge-api@${{ steps.build_api.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          echo "worker_image=ghcr.io/${owner_lc}/ledgerforge-worker@${{ steps.build_worker.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.deploy_ml_service }}" = "true" ]; then
+            echo "ml_image=ghcr.io/${owner_lc}/ledgerforge-ml@${{ steps.build_ml.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ml_image=" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy-azure:
+    name: Deploy to Azure via OIDC & Fail-Closed Migration Gate
+    needs: build-scan-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: azure-production
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Azure Login via OpenID Connect (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify required Azure resource providers are registered (fail-closed)
+        run: |
+          set -Eeuo pipefail
+          providers=(Microsoft.App Microsoft.OperationalInsights)
+          if [ "${{ inputs.deploy_static_web_app }}" = "true" ]; then
+            providers+=(Microsoft.Web)
+          fi
+          for ns in "${providers[@]}"; do
+            state="$(az provider show --namespace "$ns" --query registrationState -o tsv --only-show-errors 2>/dev/null || echo Unknown)"
+            echo "Provider ${ns}: ${state}"
+            if [ "$state" != "Registered" ]; then
+              echo "ERROR: Azure provider ${ns} is not Registered. Register it explicitly before deploying." >&2
+              exit 1
+            fi
+          done
+
+      - name: Ensure Azure Resource Group exists
+        run: |
+          az group create \
+            --name "${{ inputs.resource_group }}" \
+            --location "${{ inputs.azure_location }}" \
+            --only-show-errors --output none
+
+      - name: Phase 1 — Deploy Platform & Migration Job Bicep (phase=migration, external-neon)
+        env:
+          POSTGRES_MIGRATION_CONNECTION: ${{ secrets.POSTGRES_MIGRATION_CONNECTION }}
+          POSTGRES_RUNTIME_CONNECTION: ${{ secrets.POSTGRES_RUNTIME_CONNECTION }}
+          JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
+          RABBITMQ_HOST: ${{ secrets.RABBITMQ_HOST }}
+          RABBITMQ_VHOST: ${{ secrets.RABBITMQ_VHOST }}
+          RABBITMQ_USERNAME: ${{ secrets.RABBITMQ_USERNAME }}
+          RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
+          ML_API_KEY: ${{ secrets.ML_API_KEY }}
+          GHCR_PULL_USERNAME: ${{ secrets.GHCR_PULL_USERNAME }}
+          GHCR_PULL_PASSWORD: ${{ secrets.GHCR_PULL_PASSWORD }}
+          OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTEL_EXPORTER_OTLP_ENDPOINT }}
+        run: |
+          set +x
+          set -Eeuo pipefail
+          REGISTRY_SERVER=""
+          if [ -n "$GHCR_PULL_USERNAME" ] || [ -n "$GHCR_PULL_PASSWORD" ]; then
+            if [ -z "$GHCR_PULL_USERNAME" ] || [ -z "$GHCR_PULL_PASSWORD" ]; then
+              echo "ERROR: Both GHCR_PULL_USERNAME and GHCR_PULL_PASSWORD must be set for private GHCR pulls." >&2
+              exit 1
+            fi
+            REGISTRY_SERVER="ghcr.io"
+          fi
+          az deployment group create \
+            --resource-group "${{ inputs.resource_group }}" \
+            --template-file infra/azure/main.bicep \
+            --parameters \
+              location="${{ inputs.azure_location }}" \
+              phase="migration" \
+              databaseMode="external-neon" \
+              apiImage="${{ needs.build-scan-publish.outputs.api_image }}" \
+              workerImage="${{ needs.build-scan-publish.outputs.worker_image }}" \
+              mlImage="${{ needs.build-scan-publish.outputs.ml_image }}" \
+              mlApiKey="$ML_API_KEY" \
+              deployStaticWebApp=${{ inputs.deploy_static_web_app }} \
+              migrationConnection="$POSTGRES_MIGRATION_CONNECTION" \
+              runtimeConnection="$POSTGRES_RUNTIME_CONNECTION" \
+              jwtSigningKey="$JWT_SIGNING_KEY" \
+              rabbitHost="$RABBITMQ_HOST" \
+              rabbitVhost="$RABBITMQ_VHOST" \
+              rabbitUsername="$RABBITMQ_USERNAME" \
+              rabbitPassword="$RABBITMQ_PASSWORD" \
+              registryServer="$REGISTRY_SERVER" \
+              registryUsername="$GHCR_PULL_USERNAME" \
+              registryPassword="$GHCR_PULL_PASSWORD" \
+              otlpEndpoint="$OTEL_EXPORTER_OTLP_ENDPOINT" \
+            --only-show-errors --output none
+
+      - name: Execute One-Shot EF Core Migration Job & Fail-Closed Polling Gate
+        run: bash deploy/azure/migration-gate.sh "${{ inputs.resource_group }}" "ledgerforge-migrate" 360 5
+
+      - name: Phase 2 — Deploy Runtime Applications Bicep (phase=application, external-neon)
+        env:
+          POSTGRES_MIGRATION_CONNECTION: ${{ secrets.POSTGRES_MIGRATION_CONNECTION }}
+          POSTGRES_RUNTIME_CONNECTION: ${{ secrets.POSTGRES_RUNTIME_CONNECTION }}
+          JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
+          RABBITMQ_HOST: ${{ secrets.RABBITMQ_HOST }}
+          RABBITMQ_VHOST: ${{ secrets.RABBITMQ_VHOST }}
+          RABBITMQ_USERNAME: ${{ secrets.RABBITMQ_USERNAME }}
+          RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
+          ML_API_KEY: ${{ secrets.ML_API_KEY }}
+          GHCR_PULL_USERNAME: ${{ secrets.GHCR_PULL_USERNAME }}
+          GHCR_PULL_PASSWORD: ${{ secrets.GHCR_PULL_PASSWORD }}
+          OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTEL_EXPORTER_OTLP_ENDPOINT }}
+        run: |
+          set +x
+          set -Eeuo pipefail
+          REGISTRY_SERVER=""
+          if [ -n "$GHCR_PULL_USERNAME" ] && [ -n "$GHCR_PULL_PASSWORD" ]; then
+            REGISTRY_SERVER="ghcr.io"
+          fi
+          az deployment group create \
+            --resource-group "${{ inputs.resource_group }}" \
+            --template-file infra/azure/main.bicep \
+            --parameters \
+              location="${{ inputs.azure_location }}" \
+              phase="application" \
+              databaseMode="external-neon" \
+              apiImage="${{ needs.build-scan-publish.outputs.api_image }}" \
+              workerImage="${{ needs.build-scan-publish.outputs.worker_image }}" \
+              mlImage="${{ needs.build-scan-publish.outputs.ml_image }}" \
+              mlApiKey="$ML_API_KEY" \
+              deployStaticWebApp=${{ inputs.deploy_static_web_app }} \
+              migrationConnection="$POSTGRES_MIGRATION_CONNECTION" \
+              runtimeConnection="$POSTGRES_RUNTIME_CONNECTION" \
+              jwtSigningKey="$JWT_SIGNING_KEY" \
+              rabbitHost="$RABBITMQ_HOST" \
+              rabbitVhost="$RABBITMQ_VHOST" \
+              rabbitUsername="$RABBITMQ_USERNAME" \
+              rabbitPassword="$RABBITMQ_PASSWORD" \
+              registryServer="$REGISTRY_SERVER" \
+              registryUsername="$GHCR_PULL_USERNAME" \
+              registryPassword="$GHCR_PULL_PASSWORD" \
+              otlpEndpoint="$OTEL_EXPORTER_OTLP_ENDPOINT" \
+            --only-show-errors --output none
+
+      - name: Post-Deployment HTTPS Smoke Tests (/health/live, /health/ready, Demo Session)
+        run: |
+          set -Eeuo pipefail
+          fqdn="$(az containerapp show \
+            --resource-group "${{ inputs.resource_group }}" \
+            --name "ledgerforge-api" \
+            --query properties.configuration.ingress.fqdn -o tsv --only-show-errors)"
+          base_url="https://${fqdn}"
+          echo "Verifying live deployment at ${base_url}"
+
+          python3 - "$base_url" <<'PY'
+          import json, sys, time, urllib.request
+
+          base = sys.argv[1].rstrip("/")
+          for endpoint in ("/health/live", "/health/ready", "/"):
+              ok = False
+              for attempt in range(12):
+                  try:
+                      with urllib.request.urlopen(f"{base}{endpoint}", timeout=10) as resp:
+                          if resp.status == 200:
+                              assert resp.headers.get("X-Content-Type-Options") == "nosniff"
+                              assert resp.headers.get("X-Frame-Options") == "DENY"
+                              ok = True
+                              break
+                  except Exception:
+                      time.sleep(5)
+              assert ok, f"Smoke check failed for {base}{endpoint}"
+
+          req = urllib.request.Request(
+              f"{base}/api/v1/demo/sessions",
+              data=b"{}",
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=15) as resp:
+              assert resp.status == 201
+              session = json.loads(resp.read().decode("utf-8"))
+              assert "accessToken" in session and "checkingAccountId" in session
+          print(f"PASS: Post-deployment smoke verification succeeded against {base}")
+          PY

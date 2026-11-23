@@ -14,21 +14,27 @@ The platform unites three core capabilities:
 
 ### Key Documentation & Research Reports
 
+- **[Azure Deployment & Readiness Plan](docs/AZURE_DEPLOYMENT_PLAN.md):** Complete repository audit, service communication matrix, messaging/auth evaluations, and implementation roadmap.
+- **[Azure Cloud Architecture](docs/AZURE_ARCHITECTURE.md):** Azure Container Apps, Bicep IaC (`infra/azure/`), Private VNet PostgreSQL vs. Serverless TLS, and RabbitMQ trade-offs.
+- **[Step-by-Step Azure Deployment Guide](docs/AZURE_DEPLOYMENT_GUIDE.md):** Prerequisites, GitHub Actions OIDC setup, least-privilege DB roles, two-phase migration gate, rollback, and cleanup.
+- **[Azure Cost Estimate & FinOps Controls](docs/AZURE_COST_ESTIMATE.md):** Monthly cost comparison across profiles, idle-billing traps (7-day PostgreSQL auto-restart, worker replicas), and $0 safeguards.
+- **[Security & Threat Model](docs/SECURITY_MODEL.md):** JWT Bearer + Demo Session sandbox, Microsoft Entra ID evaluation, rate limiting, defensive headers, and telemetry redaction.
+- **[Failure Recovery & Consistency Guarantees](docs/FAILURE_RECOVERY.md):** Lost HTTP responses, concurrent debit locking, outbox lease token fencing, dead-letter replay, durable inbox deduplication, and fail-open ML.
+- **[Measured Performance & Scalability Results](docs/PERFORMANCE_RESULTS.md):** Actual k6 transfer/statement latency (`51.11 ms` / `19.57 ms` p95), outbox drain (`409.31 msg/s`), ML latency, and 10x/100x scaling analysis.
+- **[Stripe & Microsoft Software Engineering Interview Guide (2027–2028)](docs/INTERVIEW_GUIDE.md):** 16 in-depth architectural Q&As with sequence diagrams and exact codebase references.
 - **[System Architecture Specification](docs/engineering/intelligence-platform-architecture.md):** Complete end-to-end design, data flow, double-entry invariants, and security boundaries.
 - **[Dataset Audit & Lineage Report](docs/audits/dataset-audit-2026-11-21.md):** Provenance, schema, class imbalance, and leakage guards for CardSim and PaySim datasets.
 - **[Machine Learning Research Report](docs/research/machine-learning-report.md):** Empirical model evaluation, PR-AUC vs. ROC-AUC, Platt calibration, and SHAP explainability.
 - **[Deep Learning Autoencoder Experiment Report](docs/research/deep-learning-autoencoder-report.md):** PyTorch Tabular Autoencoder architecture, MSE reconstruction loss, and comparison with Isolation Forest.
-- **[Azure Cloud Deployment Report](docs/engineering/azure-deployment-architecture-report.md):** Azure Container Apps (ACA), private PostgreSQL VNet topology, Bicep templates, and strict $0 cost control.
-- **[Technical Interview Preparation Guide (25 In-Depth Q&As)](docs/interview-preparation-guide.md):** Comprehensive interview questions and answers covering .NET, distributed transactions, ML, deep learning, and Azure.
 
 ---
 
-**Project status:** Verified local full-stack demonstration.  
-- **.NET Tests:** **464 passed (201 unit, 258 integration, 5 architecture), 0 failed.**  
-- **Python ML Tests:** **134 passed, 0 failed.**  
-- **Playwright Browser Tests:** **63 passed, 0 failed.**  
-- **Release Build:** Clean .NET 10 Release build and Vite production build.  
-- **Cloud Spending:** Strict $0 cloud spending maintained (local verification and validated Bicep templates).  
+**Project status:** Verified local full-stack demonstration & validated Azure Bicep / OIDC CI/CD infrastructure.
+- **.NET Tests:** **487 passed (215 unit, 267 integration, 5 architecture), 0 failed.**
+- **Python ML & Infra Tests:** **140 pytest + 35 script/migration-gate/Bicep tests passed, 0 failed.**
+- **Playwright Browser Tests:** **67 passed, 0 failed.**
+- **Release Build:** Clean .NET 10 Release build, Vite production build, and canonical `infra/azure` `az bicep build` validation.
+- **Cloud Spending:** Strict $0 cloud spending maintained (local verification and validated Bicep templates).
 - **Fictional Data Only:** Does not process real money or connect to external payment rails.
 
 PIX is simulated locally and does not connect to Banco Central or any real payment network.
@@ -249,6 +255,11 @@ Versioned endpoints use `/api/v1`.
 - `GET /api/v1/ledger/journal-entries/{journalEntryId}`
 - `GET /api/v1/ledger/reconciliation` (admin)
 - `GET /api/v1/ledger/trial-balance` (admin)
+- `POST /api/v1/ledger/reconciliation-runs` (admin, persisted immutable reconciliation run)
+- `GET /api/v1/ledger/reconciliation-runs` (admin)
+- `POST /api/v1/transfers/{transferId}/reversal` (admin, idempotent compensating transfer reversal)
+- `GET /api/v1/outbox` (admin, redacted delivery status)
+- `POST /api/v1/outbox/{messageId}/replay` (admin, dead-letter outbox replay to Pending)
 - `POST /api/v1/investigations/transfers/{transferId}` (admin, read-only advisory)
 - `POST /api/v1/assistant/messages` (customer & active demo sessions, read-only Money Assistant)
 - `GET /api/v1/planning/spending-summary?month=YYYY-MM` (customer & active demo sessions)

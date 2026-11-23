@@ -1,4 +1,5 @@
 using System.Data;
+using System.Diagnostics;
 using System.Text.Json;
 using Banking.Application.Abstractions.Persistence;
 using Banking.Application.Auth;
@@ -9,6 +10,7 @@ using Banking.Application.Messaging.IntegrationEvents;
 using Banking.Application.Observability;
 using Banking.Domain.Accounts;
 using Banking.Domain.Accounts.Events;
+using Banking.Domain.Exceptions;
 using Banking.Domain.ValueObjects;
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Idempotency;
@@ -36,52 +38,58 @@ internal sealed class DepositService(
         DepositMoneyCommand command,
         CancellationToken cancellationToken = default)
     {
+        var started = Stopwatch.GetTimestamp();
         using var activity = operationContext.StartOperationActivity("financial.deposit");
-        EnsureIdempotencyKey(command.IdempotencyKey);
-        var requestHash = RequestHasher.Hash(command);
+        try
+        {
+            EnsureIdempotencyKey(command.IdempotencyKey);
+            var requestHash = RequestHasher.Hash(command);
 
-        // Provisioning may own the transaction; ordinary calls retain their own boundary.
-        await using var transaction = dbContext.Database.CurrentTransaction is null
-            ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken)
-            : null;
+            // Provisioning may own the transaction; ordinary calls retain their own boundary.
+            await using var transaction = dbContext.Database.CurrentTransaction is null
+                ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken)
+                : null;
 
-        // Serialize concurrent requests using the same idempotency key.
-        await IdempotencyLocks.AcquireAsync(
-            dbContext,
-            command.RequesterUserId,
-            OperationType,
-            command.IdempotencyKey,
-            cancellationToken);
-
-        var existingRecord = await dbContext.IdempotencyRecords
-            .AsNoTracking()
-            .SingleOrDefaultAsync(record =>
-                record.UserId == command.RequesterUserId
-                && record.OperationType == OperationType
-                && record.IdempotencyKey == command.IdempotencyKey,
+            // Serialize concurrent requests using the same idempotency key.
+            await IdempotencyLocks.AcquireAsync(
+                dbContext,
+                command.RequesterUserId,
+                OperationType,
+                command.IdempotencyKey,
                 cancellationToken);
 
-        if (existingRecord is not null)
-        {
-            if (existingRecord.RequestHash != requestHash)
-            {
-                throw new IdempotencyConflictException(
-                    "The same Idempotency-Key was already used with a different request payload.");
-            }
+            var existingRecord = await dbContext.IdempotencyRecords
+                .AsNoTracking()
+                .SingleOrDefaultAsync(record =>
+                    record.UserId == command.RequesterUserId
+                    && record.OperationType == OperationType
+                    && record.IdempotencyKey == command.IdempotencyKey,
+                    cancellationToken);
 
-            var replay = JsonSerializer.Deserialize<DepositResponse>(
-                existingRecord.ResponsePayload,
-                JsonOptions)
-                ?? throw new InvalidOperationException(
-                    "Stored idempotency response could not be deserialized.");
-
-            OperationResponseMetadata.Restore(existingRecord.ResponsePayload, operationContext);
-            if (transaction is not null)
+            if (existingRecord is not null)
             {
-                await transaction.CommitAsync(cancellationToken);
+                if (existingRecord.RequestHash != requestHash)
+                {
+                    OperationMetrics.RecordIdempotencyConflict(OperationType);
+                    throw new IdempotencyConflictException(
+                        "The same Idempotency-Key was already used with a different request payload.");
+                }
+
+                var replay = JsonSerializer.Deserialize<DepositResponse>(
+                    existingRecord.ResponsePayload,
+                    JsonOptions)
+                    ?? throw new InvalidOperationException(
+                        "Stored idempotency response could not be deserialized.");
+
+                OperationResponseMetadata.Restore(existingRecord.ResponsePayload, operationContext);
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
+                OperationMetrics.RecordIdempotencyReplay(OperationType);
+                OperationMetrics.RecordFinancialOperation(OperationType, "replayed", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                return replay;
             }
-            return replay;
-        }
 
         var locked = await AccountLocks.AcquireAsync(
             dbContext,
@@ -176,15 +184,23 @@ internal sealed class DepositService(
             ExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
         });
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+
+            account.ClearUncommittedEvents();
+            OperationMetrics.RecordFinancialOperation(OperationType, "completed", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+
+            return response;
         }
-
-        account.ClearUncommittedEvents();
-
-        return response;
+        catch (Exception ex)
+        {
+            var outcome = ex is IdempotencyConflictException or ConcurrencyConflictException or DomainException ? "conflict" : "failed";
+            OperationMetrics.RecordFinancialOperation(OperationType, outcome, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            throw;
+        }
     }
 
     private EventMetadata CreateMetadata(Guid requesterUserId)

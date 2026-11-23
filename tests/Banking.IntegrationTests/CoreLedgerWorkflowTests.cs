@@ -227,10 +227,11 @@ public sealed class CoreLedgerWorkflowTests : IClassFixture<BankingApiFactory>
     [Fact]
     public async Task Configured_outbox_attempt_budget_quarantines_without_touching_finances()
     {
+        var (admin, alice, _, _, _) = await Scenario();
         var id = Guid.NewGuid();
         await factory.ExecuteDbContextAsync(async db =>
         {
-            db.OutboxMessages.Add(new OutboxMessageRecord { Id = id, Type = "test", Payload = "{}", OccurredOn = DateTimeOffset.UtcNow.AddYears(-1) });
+            db.OutboxMessages.Add(new OutboxMessageRecord { Id = id, Type = "Banking.Application.Messaging.IntegrationEvents.TransferCompletedIntegrationEvent", Payload = "{}", OccurredOn = DateTimeOffset.UtcNow.AddYears(-1) });
             await db.SaveChangesAsync();
             return 0;
         });
@@ -242,6 +243,53 @@ public sealed class CoreLedgerWorkflowTests : IClassFixture<BankingApiFactory>
         Assert.Equal(id, claimed!.Id);
         Assert.True(await new OutboxMessageCompletion(db, options).MarkFailedAsync(id, claimed.LeaseToken!.Value, 1, "Injected outage", default));
         Assert.Equal(OutboxStatus.Failed, await db.OutboxMessages.Where(x => x.Id == id).Select(x => x.Status).SingleAsync());
+        Assert.Equal(before, await Counts());
+
+        // Customer cannot replay dead-letter outbox messages.
+        using var forbiddenReplay = await Send(HttpMethod.Post, $"/api/v1/outbox/{id}/replay", alice.AccessToken);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenReplay.StatusCode);
+
+        // Missing message returns 404 NotFound.
+        using var missingReplay = await Send(HttpMethod.Post, $"/api/v1/outbox/{Guid.NewGuid()}/replay", admin.AccessToken);
+        Assert.Equal(HttpStatusCode.NotFound, missingReplay.StatusCode);
+
+        // Concurrent admin replays on the same Failed message: exactly one succeeds, the rest return 409 Conflict.
+        var concurrentReplays = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
+            Send(HttpMethod.Post, $"/api/v1/outbox/{id}/replay", admin.AccessToken)));
+        try
+        {
+            Assert.Equal(1, concurrentReplays.Count(r => r.StatusCode == HttpStatusCode.OK));
+            Assert.Equal(3, concurrentReplays.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+            var winner = concurrentReplays.Single(r => r.StatusCode == HttpStatusCode.OK);
+            var replayed = (await winner.Content.ReadFromJsonAsync<DeliveryStatus>())!;
+            Assert.Equal(id, replayed.MessageId);
+            Assert.Equal(OutboxStatus.Pending, replayed.Status);
+            Assert.Equal(0, replayed.Attempts);
+            Assert.False(replayed.HasError);
+        }
+        finally
+        {
+            foreach (var r in concurrentReplays) r.Dispose();
+        }
+
+        // Internal replay metadata stored in jsonb headers must never leak through OperationHeaders.Read.
+        var rawHeaders = await db.OutboxMessages.AsNoTracking().Where(x => x.Id == id).Select(x => x.Headers).SingleAsync();
+        Assert.Contains("X-Replay-Count", rawHeaders, StringComparison.Ordinal);
+        Assert.DoesNotContain("X-Replay-Count", OperationHeaders.Read(rawHeaders).Keys);
+
+        // Exhaust the remaining manual replay budget (total cap = 3); a 4th replay must return 409 Conflict.
+        for (var cycle = 2; cycle <= 3; cycle++)
+        {
+            await factory.ExecuteDbContextAsync(ctx => ctx.OutboxMessages.Where(x => x.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, OutboxStatus.Failed)));
+            using var nextReplay = await Send(HttpMethod.Post, $"/api/v1/outbox/{id}/replay", admin.AccessToken);
+            Assert.Equal(HttpStatusCode.OK, nextReplay.StatusCode);
+        }
+
+        await factory.ExecuteDbContextAsync(ctx => ctx.OutboxMessages.Where(x => x.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, OutboxStatus.Failed)));
+        using var cappedReplay = await Send(HttpMethod.Post, $"/api/v1/outbox/{id}/replay", admin.AccessToken);
+        Assert.Equal(HttpStatusCode.Conflict, cappedReplay.StatusCode);
         Assert.Equal(before, await Counts());
     }
 

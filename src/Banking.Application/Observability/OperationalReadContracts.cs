@@ -14,6 +14,7 @@ public interface IOperationalReadService
     Task<PageResult<TransferHistoryItem>> TransfersAsync(Guid requesterId, string role, Guid? accountId,
         DateTimeOffset? from, DateTimeOffset? to, int page, int pageSize, CancellationToken cancellationToken);
     Task<PageResult<DeliveryStatus>> OutboxAsync(string? status, Guid? correlationId, int page, int pageSize, CancellationToken cancellationToken);
+    Task<DeliveryStatus> ReplayFailedOutboxMessageAsync(Guid messageId, Guid requestedBy, CancellationToken cancellationToken);
     Task<PageResult<AccountAuditEvent>> AuditAsync(Guid accountId, Guid requesterId, string role,
         int page, int pageSize, CancellationToken cancellationToken);
 }

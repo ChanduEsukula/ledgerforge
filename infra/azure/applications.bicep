@@ -24,8 +24,25 @@ param registryServer string
 param registryUsername string
 @secure()
 param registryPassword string
+param otlpEndpoint string = ''
 
 var hasMlService = !empty(mlImage)
+var hasOtlpEndpoint = !empty(otlpEndpoint)
+var otlpEnv = hasOtlpEndpoint ? [
+  {
+    name: 'OTEL_EXPORTER_OTLP_ENDPOINT'
+    value: otlpEndpoint
+  }
+  {
+    name: 'Observability__EnableConsoleExporter'
+    value: 'false'
+  }
+] : [
+  {
+    name: 'Observability__EnableConsoleExporter'
+    value: 'false'
+  }
+]
 var pullSecrets = empty(registryServer) ? [] : [
   {
     name: 'registry-password'
@@ -39,7 +56,7 @@ var registries = empty(registryServer) ? [] : [
     passwordSecretRef: 'registry-password'
   }
 ]
-var runtimeEnv = [
+var runtimeEnv = concat([
   {
     name: 'ConnectionStrings__Postgres'
     secretRef: 'pg-conn'
@@ -56,7 +73,7 @@ var runtimeEnv = [
     name: 'Investigations__Enabled'
     value: 'false'
   }
-]
+], otlpEnv)
 
 // Internal-only Python FastAPI ML Inference Service (no public ingress; scale-to-zero).
 resource ml 'Microsoft.App/containerApps@2025-01-01' = if (hasMlService) {

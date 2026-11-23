@@ -55,6 +55,7 @@ public sealed class TransferAuditConsumer(DurableInbox inbox, TransferAuditHandl
             var outcome = await inbox.ProcessAsync(envelope,
                 ct => handler.VerifyAsync(context.Message, id, ct), context.CancellationToken);
             activity.SetTag("ledgerforge.inbox_status", outcome.ToString());
+            OperationMetrics.RecordInboxOutcome(TransferAuditHandler.ConsumerName, outcome.ToString());
             logger.LogInformation("Inbox {InboxStatus}; consumer {Consumer}; attempt {Attempt}; latency {LatencyMs} ms.",
                 outcome, TransferAuditHandler.ConsumerName, activity.GetTagItem("ledgerforge.inbox_attempt"), Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
@@ -62,12 +63,14 @@ public sealed class TransferAuditConsumer(DurableInbox inbox, TransferAuditHandl
         catch (InboxPermanentException error)
         {
             activity.SetStatus(ActivityStatusCode.Error);
+            OperationMetrics.RecordInboxOutcome(TransferAuditHandler.ConsumerName, "PermanentFailure");
             logger.LogWarning("Inbox terminal failure {Reason}; broker retry {RetryAttempt}.", error.Code, context.GetRetryAttempt());
             throw;
         }
         catch (Exception error)
         {
             activity.SetStatus(ActivityStatusCode.Error);
+            OperationMetrics.RecordInboxOutcome(TransferAuditHandler.ConsumerName, "RetryableFailure");
             var reason = error is InboxRetryableException retryable ? retryable.Code : "InboxStorageUnavailable";
             logger.LogWarning("Inbox retryable failure {Reason}; broker retry {RetryAttempt}.", reason, context.GetRetryAttempt());
             throw new InboxRetryableException(reason);

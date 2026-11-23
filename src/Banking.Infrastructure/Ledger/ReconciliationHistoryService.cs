@@ -39,6 +39,7 @@ internal sealed class ReconciliationHistoryService(BankingDbContext db, ILedgerQ
         });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        OperationMetrics.RecordReconciliationRun(report.IsFullyReconciled, unresolved.Length);
         return result;
     }
     public async Task<ReconciliationRun> GetAsync(Guid id, CancellationToken ct) => Deserialize(

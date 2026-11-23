@@ -33,6 +33,24 @@ jobs:
       - name: Verification script regression tests
         run: python3 scripts/test_verify_release.py
 
+      - name: Azure Bicep & deployment helper unit tests
+        run: |
+          python3 deploy/azure/validate-offline.py
+          python3 -m unittest deploy/azure/test-migration-gate.py -v
+          python3 -m unittest deploy/azure/test-deploy-azure-demo.py -v
+          python3 -m unittest discover -s scripts -p 'test_benchmark_local.py' -v
+
+      - name: .NET NuGet dependency vulnerability scan
+        run: |
+          set -Eeuo pipefail
+          dotnet restore Banking.sln
+          vuln_out="$(dotnet list Banking.sln package --vulnerable --include-transitive 2>&1)"
+          echo "$vuln_out"
+          if echo "$vuln_out" | grep -q "has the following vulnerable packages"; then
+            echo "ERROR: Vulnerable NuGet package detected." >&2
+            exit 1
+          fi
+
       - name: Release verification
         run: bash scripts/verify-release.sh github-${{ github.run_id }}-${{ github.run_attempt }}
 
@@ -336,3 +354,35 @@ jobs:
           path: TestResults/ml-github-${{ github.run_id }}-${{ github.run_attempt }}/
           if-no-files-found: error
           retention-days: 14
+
+  frontend-and-infra-verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies & audit lockfile
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --audit-level=high
+
+      - name: Frontend TypeScript typecheck & production Vite build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Validate canonical Azure Bicep infrastructure templates (infra/azure)
+        run: |
+          set -Eeuo pipefail
+          python3 deploy/azure/validate-offline.py
+          az bicep build --file infra/azure/main.bicep --stdout > /dev/null
+          echo "PASS: Canonical infra/azure Bicep templates compiled with zero errors."
