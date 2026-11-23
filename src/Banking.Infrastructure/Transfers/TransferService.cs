@@ -10,6 +10,7 @@ using Banking.Application.Observability;
 using Banking.Application.Transfers;
 using Banking.Domain.Accounts;
 using Banking.Domain.Exceptions;
+using Banking.Domain.Time;
 using Banking.Domain.ValueObjects;
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Idempotency;
@@ -197,7 +198,7 @@ internal sealed class TransferService(
             amount.Amount,
             CompletedStatus,
             command.Description ?? string.Empty,
-            DateTimeOffset.UtcNow);
+            UtcTimestamp.Now());
 
         await ledgerPoster.StageTransferJournalAsync(
             response.TransferId,

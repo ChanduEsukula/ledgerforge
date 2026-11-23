@@ -10,6 +10,7 @@ using Banking.Application.Observability;
 using Banking.Application.Pix;
 using Banking.Application.Transfers;
 using Banking.Domain.Exceptions;
+using Banking.Domain.Time;
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Idempotency;
 using Banking.Infrastructure.Observability;
@@ -65,7 +66,7 @@ internal sealed class PixService(
             Type = NormalizeType(command.Type),
             Key = command.Key.Trim(),
             NormalizedKey = normalizedKey,
-            CreatedAt = DateTimeOffset.UtcNow
+            CreatedAt = UtcTimestamp.Now()
         };
 
         dbContext.PixKeys.Add(pixKey);

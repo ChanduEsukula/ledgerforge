@@ -55,7 +55,12 @@ public sealed class CoreLedgerWorkflowTests : IClassFixture<BankingApiFactory>
         Assert.Equal(1, await factory.ExecuteDbContextAsync(db => db.OutboxMessages.CountAsync(x => EF.Functions.JsonContains(x.Payload,
             $"{{\"transferId\":\"{reversal.Compensation.TransferId}\"}}"))));
         using var get = await Send(HttpMethod.Get, $"/api/v1/transfers/{transfer.TransferId}/reversal", admin.AccessToken);
-        Assert.Equal(reversal, await get.Content.ReadFromJsonAsync<TransferReversalResponse>());
+        var fetched = (await get.Content.ReadFromJsonAsync<TransferReversalResponse>())!;
+        Assert.Equal(0, reversal.CreatedAt.Ticks % TimeSpan.TicksPerMicrosecond);
+        Assert.Equal(0, reversal.Compensation.OccurredOn.Ticks % TimeSpan.TicksPerMicrosecond);
+        Assert.Equal(reversal, fetched);
+        Assert.Equal(reversal.CreatedAt.Ticks, fetched.CreatedAt.Ticks);
+        Assert.Equal(reversal.Compensation.OccurredOn.Ticks, fetched.Compensation.OccurredOn.Ticks);
         using var conflict = await Reverse(admin.AccessToken, transfer.TransferId, key, "Different reason");
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
         using var duplicate = await Reverse(admin.AccessToken, transfer.TransferId, Guid.NewGuid().ToString());
