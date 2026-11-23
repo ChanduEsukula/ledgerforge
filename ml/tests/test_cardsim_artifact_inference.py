@@ -53,11 +53,40 @@ def test_exported_artifact_files_and_sha256_integrity(exported_artifact_dir: Pat
 
     joblib_sha = hashlib.sha256(joblib_path.read_bytes()).hexdigest()
     spec_sha = hashlib.sha256(spec_path.read_bytes()).hexdigest()
-    dotnet_spec_sha = hashlib.sha256(DOTNET_SPEC_PATH.read_bytes()).hexdigest()
 
     assert manifest["artifacts"][joblib_path.name]["sha256"] == joblib_sha
     assert manifest["artifacts"][spec_path.name]["sha256"] == spec_sha
-    assert dotnet_spec_sha == spec_sha
+
+    # Verify structural, calibration, metric, and prediction parity with the committed .NET JSON spec.
+    # Raw byte SHA-256 of freshly trained OpenMP/L-BFGS floats can differ by ~1e-16 ULP across
+    # CPU architectures (e.g. macOS arm64 vs Linux x86_64), so verify schema + numerical equivalence.
+    exported_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    dotnet_spec = json.loads(DOTNET_SPEC_PATH.read_text(encoding="utf-8"))
+    assert dotnet_spec["schema_type"] == exported_spec["schema_type"]
+    assert dotnet_spec["model_name"] == exported_spec["model_name"]
+    assert dotnet_spec["model_version"] == exported_spec["model_version"]
+    assert dotnet_spec["feature_schema_version"] == exported_spec["feature_schema_version"]
+    assert dotnet_spec["feature_names"] == exported_spec["feature_names"]
+    assert dotnet_spec["elevated_threshold"] == exported_spec["elevated_threshold"]
+    assert dotnet_spec["review_threshold"] == exported_spec["review_threshold"]
+    assert dotnet_spec["reference_baseline"] == exported_spec["reference_baseline"]
+    assert len(dotnet_spec["trees"]) == len(exported_spec["trees"])
+    assert dotnet_spec["baseline_prediction"] == pytest.approx(exported_spec["baseline_prediction"], rel=1e-6, abs=1e-9)
+    assert dotnet_spec["platt_scaling"]["a"] == pytest.approx(exported_spec["platt_scaling"]["a"], rel=1e-6, abs=1e-9)
+    assert dotnet_spec["platt_scaling"]["b"] == pytest.approx(exported_spec["platt_scaling"]["b"], rel=1e-6, abs=1e-9)
+    assert dotnet_spec["verified_test_metrics"]["confusion_matrix"] == exported_spec["verified_test_metrics"]["confusion_matrix"]
+
+    parity_samples = pd.DataFrame([
+        {"amount": 28.50, "credit_card": 0.0, "remote": 0.0, "hour": 14.0, "distance": 3.2},
+        {"amount": 31.95, "credit_card": 0.0, "remote": 1.0, "hour": 3.0, "distance": 80.0},
+        {"amount": 420.00, "credit_card": 1.0, "remote": 1.0, "hour": 3.0, "distance": 75.0},
+    ])
+    np.testing.assert_allclose(
+        CardSimArtifactPredictor(dotnet_spec).predict_proba_portable(parity_samples),
+        CardSimArtifactPredictor(exported_spec).predict_proba_portable(parity_samples),
+        atol=1e-6,
+        rtol=1e-6,
+    )
 
 
 def test_inference_rejects_fraud_labels_and_invalid_feature_ranges() -> None:

@@ -204,13 +204,20 @@ jobs:
             "$VENV_DIR/bin/python" -m pip freeze > "$EVIDENCE_DIR/pip-freeze.txt"
           } 2>&1 | tee "$EVIDENCE_DIR/package-build-install.log"
 
-      - name: Run ML pytest suite
+      - name: Generate deterministic ML artifacts and run ML pytest suite
         run: |
           set -Eeuo pipefail
+          cleanup_ml_artifacts() {
+            rm -rf ml/artifacts
+            find ml -name "__pycache__" -type d -prune -exec rm -rf {} +
+          }
+          trap cleanup_ml_artifacts EXIT
+          "$VENV_DIR/bin/python" ml/scripts/train_and_export_artifacts.py \
+            --output-dir ml/artifacts \
+            --frontend-data-dir "$RUNNER_TEMP/frontend-eval" 2>&1 | tee "$EVIDENCE_DIR/train-and-export.log"
           "$VENV_DIR/bin/pytest" ml/tests -v \
             --junitxml="$EVIDENCE_DIR/pytest.xml" \
             -o cache_dir="$RUNNER_TEMP/pytest_cache" 2>&1 | tee "$EVIDENCE_DIR/pytest.log"
-          find ml -name "__pycache__" -type d -prune -exec rm -rf {} +
 
       - name: Verify CLI entry points and run reproducible synthetic fixture training
         run: |

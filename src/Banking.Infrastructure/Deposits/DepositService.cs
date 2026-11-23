@@ -91,98 +91,98 @@ internal sealed class DepositService(
                 return replay;
             }
 
-        var locked = await AccountLocks.AcquireAsync(
-            dbContext,
-            [command.AccountId],
-            cancellationToken);
+            var locked = await AccountLocks.AcquireAsync(
+                dbContext,
+                [command.AccountId],
+                cancellationToken);
 
-        var accountReadModel = locked[command.AccountId];
+            var accountReadModel = locked[command.AccountId];
 
-        EnsureCanDeposit(
-            accountReadModel,
-            command.RequesterUserId,
-            command.RequesterRole);
+            EnsureCanDeposit(
+                accountReadModel,
+                command.RequesterUserId,
+                command.RequesterRole);
 
-        var events = await eventStore.LoadAsync(
-            new AccountId(command.AccountId),
-            cancellationToken);
+            var events = await eventStore.LoadAsync(
+                new AccountId(command.AccountId),
+                cancellationToken);
 
-        var account = Account.Rehydrate(
-            events.Select(envelope => envelope.Event));
+            var account = Account.Rehydrate(
+                events.Select(envelope => envelope.Event));
 
-        var expectedVersion = account.Version;
-        var amount = Money.FromOperationAmount(command.Amount);
+            var expectedVersion = account.Version;
+            var amount = Money.FromOperationAmount(command.Amount);
 
-        account.Deposit(amount, command.Description);
+            account.Deposit(amount, command.Description);
 
-        var operationId = Guid.NewGuid();
-        operationContext.SetOperation(operationId);
+            var operationId = Guid.NewGuid();
+            operationContext.SetOperation(operationId);
 
-        await eventStore.AppendAsync(
-            account.Id,
-            AggregateType,
-            expectedVersion,
-            account.UncommittedEvents,
-            CreateMetadata(command.RequesterUserId),
-            cancellationToken);
+            await eventStore.AppendAsync(
+                account.Id,
+                AggregateType,
+                expectedVersion,
+                account.UncommittedEvents,
+                CreateMetadata(command.RequesterUserId),
+                cancellationToken);
 
-        accountReadModel.Balance = account.Balance.Amount;
-        accountReadModel.Status = account.Status.ToString();
-        accountReadModel.Version = account.Version;
-        accountReadModel.UpdatedAt = account.UpdatedAt;
+            accountReadModel.Balance = account.Balance.Amount;
+            accountReadModel.Status = account.Status.ToString();
+            accountReadModel.Version = account.Version;
+            accountReadModel.UpdatedAt = account.UpdatedAt;
 
-        var depositedEvent = account.UncommittedEvents
-            .OfType<MoneyDeposited>()
-            .Single();
+            var depositedEvent = account.UncommittedEvents
+                .OfType<MoneyDeposited>()
+                .Single();
 
-        var response = new DepositResponse(
-            account.Id.Value,
-            depositedEvent.Amount.Amount,
-            depositedEvent.BalanceAfter.Amount,
-            depositedEvent.Description ?? string.Empty,
-            depositedEvent.OccurredOn);
+            var response = new DepositResponse(
+                account.Id.Value,
+                depositedEvent.Amount.Amount,
+                depositedEvent.BalanceAfter.Amount,
+                depositedEvent.Description ?? string.Empty,
+                depositedEvent.OccurredOn);
 
-        await ledgerPoster.StageDepositJournalAsync(
-            operationId,
-            account.Id.Value,
-            response.Amount,
-            response.OccurredOn,
-            cancellationToken);
-
-        outboxWriter.Add(
-            new MoneyDepositedIntegrationEvent(
-                response.AccountId,
+            await ledgerPoster.StageDepositJournalAsync(
+                operationId,
+                account.Id.Value,
                 response.Amount,
-                response.BalanceAfter,
-                response.Description,
-                response.OccurredOn),
-            operationContext.CorrelationId);
+                response.OccurredOn,
+                cancellationToken);
 
-        dbContext.StatementEntriesReadModel.Add(new StatementEntryReadModel
-        {
-            Id = Guid.NewGuid(),
-            AccountId = account.Id.Value,
-            OperationId = operationId,
-            OperationType = OperationType,
-            Direction = "Credit",
-            Amount = response.Amount,
-            BalanceAfter = response.BalanceAfter,
-            Description = response.Description,
-            OccurredOn = response.OccurredOn
-        });
+            outboxWriter.Add(
+                new MoneyDepositedIntegrationEvent(
+                    response.AccountId,
+                    response.Amount,
+                    response.BalanceAfter,
+                    response.Description,
+                    response.OccurredOn),
+                operationContext.CorrelationId);
 
-        dbContext.IdempotencyRecords.Add(new IdempotencyRecord
-        {
-            Id = Guid.NewGuid(),
-            UserId = command.RequesterUserId,
-            OperationType = OperationType,
-            IdempotencyKey = command.IdempotencyKey,
-            RequestHash = requestHash,
-            ResponsePayload = OperationResponseMetadata.Serialize(response, operationContext).ToJsonString(JsonOptions),
-            StatusCode = StatusCodes.Created,
-            CreatedAt = DateTimeOffset.UtcNow,
-            ExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
-        });
+            dbContext.StatementEntriesReadModel.Add(new StatementEntryReadModel
+            {
+                Id = Guid.NewGuid(),
+                AccountId = account.Id.Value,
+                OperationId = operationId,
+                OperationType = OperationType,
+                Direction = "Credit",
+                Amount = response.Amount,
+                BalanceAfter = response.BalanceAfter,
+                Description = response.Description,
+                OccurredOn = response.OccurredOn
+            });
+
+            dbContext.IdempotencyRecords.Add(new IdempotencyRecord
+            {
+                Id = Guid.NewGuid(),
+                UserId = command.RequesterUserId,
+                OperationType = OperationType,
+                IdempotencyKey = command.IdempotencyKey,
+                RequestHash = requestHash,
+                ResponsePayload = OperationResponseMetadata.Serialize(response, operationContext).ToJsonString(JsonOptions),
+                StatusCode = StatusCodes.Created,
+                CreatedAt = DateTimeOffset.UtcNow,
+                ExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
+            });
 
             await dbContext.SaveChangesAsync(cancellationToken);
             if (transaction is not null)
