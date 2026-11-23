@@ -27,6 +27,7 @@ RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/wh
 # Install pinned inference runtime dependencies matching artifact serialization versions
 RUN pip install --no-cache-dir \
     fastapi==0.136.1 \
+    starlette==1.0.0 \
     uvicorn==0.46.0 \
     pydantic>=2.8.0 \
     numpy==2.3.1 \
