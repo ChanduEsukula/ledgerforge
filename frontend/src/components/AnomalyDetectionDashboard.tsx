@@ -37,6 +37,7 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
   useEffect(() => {
     let isCurrent = true
     setIsInferring(true)
+    setLiveAnomaly(null)
 
     const timer = setTimeout(() => {
       bankingApi
@@ -58,6 +59,7 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
         })
         .catch(() => {
           if (isCurrent) {
+            setLiveAnomaly(null)
             setInferenceMode('calibrated_local')
             setIsInferring(false)
           }

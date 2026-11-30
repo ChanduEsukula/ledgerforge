@@ -52,6 +52,21 @@ test.describe('LedgerForge Intelligence Dashboards', () => {
     await expect(page.locator('.stat-label').filter({ hasText: 'Trial Balance Reconciliation' })).toBeVisible()
     await expect(page.getByRole('heading', { name: /Transactional Outbox Telemetry/ })).toBeVisible()
     await expect(page.locator('.code-block')).toContainText('SKIP LOCKED')
+
+    // Reconciliation sub-tab renders clean Unicode math and honest unqueried status (no raw LaTeX or fabricated Pass)
+    await page.getByRole('button', { name: /Ledger Reconciliation/ }).click()
+    await expect(page.locator('.recon-status').first()).toContainText('Σ Debits = Σ Credits (Enforced)')
+    await expect(page.getByText('Not queried in demo view (Admin JWT required)')).toBeVisible()
+    await expect(page.locator('body')).not.toContainText('$\\Sigma')
+    await expect(page.locator('body')).not.toContainText('Pass (0 Discrepancies)')
+  })
+
+  test('Architecture diagram FastAPI ML node maps to ML Intelligence details', async ({ page }) => {
+    await page.goto('/#/architecture')
+    const mlNode = page.locator('svg g').filter({ hasText: 'FastAPI ML' }).first()
+    await expect(mlNode).toBeVisible()
+    await mlNode.click()
+    await expect(page.locator('.architecture-inspector, .node-detail-card, main')).toContainText(/CardSim|ML|Fraud/i)
   })
 
   test('Failure Simulation Lab labels conceptual walkthrough outcomes without claiming verification', async ({ page }) => {

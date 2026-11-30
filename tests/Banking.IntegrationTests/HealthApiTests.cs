@@ -96,4 +96,19 @@ public sealed class HealthApiTests(BankingApiFactory factory)
         liveResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         readyResponse.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
+
+    [Fact]
+    public async Task should_disable_swagger_endpoints_in_production_environment()
+    {
+        using var prodHost = factory.WithWebHostBuilder(builder =>
+            builder.UseEnvironment("Production"));
+
+        using var client = prodHost.CreateClient();
+
+        var swaggerJson = await client.GetAsync("/swagger/v1/swagger.json");
+        var swaggerUi = await client.GetAsync("/swagger/index.html");
+
+        swaggerJson.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        swaggerUi.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
 }

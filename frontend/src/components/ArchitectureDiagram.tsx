@@ -284,7 +284,7 @@ export function ArchitectureDiagram() {
             { id: "browser", x: 85, y: 52, label: "React SPA", color: "#38bdf8" },
             { id: "api", x: 290, y: 52, label: ".NET 10 API", color: "#818cf8" },
             { id: "postgres", x: 495, y: 52, label: "PostgreSQL", color: "#a855f7" },
-            { id: "risk-ml", x: 425, y: 135, label: "FastAPI ML", color: "#e879f9" },
+            { id: "cardsim-ml", x: 425, y: 135, label: "FastAPI ML", color: "#e879f9" },
             { id: "rabbitmq", x: 645, y: 135, label: "RabbitMQ", color: "#fbbf24" },
             { id: "durable-inbox", x: 780, y: 135, label: "Inbox Audit", color: "#34d399" },
           ].map((n) => (

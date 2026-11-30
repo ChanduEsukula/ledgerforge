@@ -121,4 +121,43 @@ public sealed class PostgresConnectionResilienceTests
         PostgresConnectionResilience.ResolveOptionalDirectMigrationConnectionString(null, "  ")
             .Should().BeNull();
     }
+
+    [Fact]
+    public async Task ExecuteReadWithColdStartRetryAsync_RetriesTransientFailuresAndRecovers()
+    {
+        var attempts = 0;
+        var result = await PostgresConnectionResilience.ExecuteReadWithColdStartRetryAsync(
+            _ =>
+            {
+                attempts++;
+                if (attempts < 3)
+                {
+                    throw new TimeoutException("Simulated Neon cold-start wake-up timeout.");
+                }
+
+                return Task.FromResult("recovered");
+            },
+            CancellationToken.None,
+            [TimeSpan.Zero, TimeSpan.Zero]);
+
+        result.Should().Be("recovered");
+        attempts.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task ExecuteReadWithColdStartRetryAsync_DoesNotRetryNonTransientErrors()
+    {
+        var attempts = 0;
+        var act = async () => await PostgresConnectionResilience.ExecuteReadWithColdStartRetryAsync<string>(
+            _ =>
+            {
+                attempts++;
+                throw new InvalidOperationException("Domain or logic error");
+            },
+            CancellationToken.None,
+            [TimeSpan.Zero, TimeSpan.Zero]);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        attempts.Should().Be(1);
+    }
 }

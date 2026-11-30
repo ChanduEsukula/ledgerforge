@@ -35,6 +35,12 @@ class FraudPredictionResponse(BaseModel):
     transaction_id: str
     model_name: str
     model_version: str
+    model_type: Literal["calibrated_ml", "deterministic_rule"] = "calibrated_ml"
+    explanation_method: str = "shap"
+    features_used: list[str] = Field(
+        default_factory=lambda: ["amount", "credit_card", "remote", "hour", "distance"]
+    )
+    ignored_optional_features: list[str] = Field(default_factory=list)
     fraud_probability: float = Field(..., ge=0.0, le=1.0)
     risk_band: Literal["Low", "Medium", "High"]
     threshold: float

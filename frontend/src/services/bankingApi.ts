@@ -686,25 +686,45 @@ class BankingApi {
     const res = await fetch(
       `/api/v1/investigations/transfers/${encodeURIComponent(transferId.trim())}/evidence`,
       {
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15_000),
         headers: {
           Authorization: `Bearer ${adminToken.trim()}`,
+          'X-Correlation-ID': crypto.randomUUID(),
         },
       },
     )
     if (!res.ok) {
-      const problem = (await res.json().catch(() => null)) as {
-        title?: string
-        detail?: string
-      } | null
-      throw new Error(
-        `HTTP ${res.status}: ${problem?.detail || problem?.title || 'Could not fetch transfer evidence.'}`,
-      )
+      throw new Error(this.safeHttpError(res.status, 'Could not fetch transfer evidence.'))
     }
     return (await res.json()) as TransferEvidenceBundle
   }
 
+  private safeHttpError(status: number, fallback: string): string {
+    switch (status) {
+      case 400:
+        return 'HTTP 400: The request parameters were rejected by the server.'
+      case 401:
+        return 'HTTP 401: Authentication is required or your token has expired.'
+      case 403:
+        return 'HTTP 403: You do not have permission to access this resource.'
+      case 404:
+        return 'HTTP 404: The requested record was not found.'
+      case 429:
+        return 'HTTP 429: Rate limit reached. Please wait a moment and retry.'
+      case 503:
+      case 504:
+        return `HTTP ${status}: Downstream advisory service is temporarily unavailable or warming up.`
+      default:
+        return `HTTP ${status}: ${fallback}`
+    }
+  }
+
   private mlAuthHeaders(includeJsonContentType = false): Record<string, string> {
-    const headers: Record<string, string> = {}
+    const headers: Record<string, string> = {
+      'X-Correlation-ID': crypto.randomUUID(),
+    }
     if (includeJsonContentType) {
       headers['Content-Type'] = 'application/json'
     }
@@ -714,29 +734,48 @@ class BankingApi {
     return headers
   }
 
-  async getMlEvaluationArtifacts(): Promise<MlEvaluationArtifacts> {
+  async getMlEvaluationArtifactsWithSource(): Promise<{
+    artifacts: MlEvaluationArtifacts
+    source: 'live' | 'fallback'
+  }> {
     try {
       const res = await fetch('/api/v1/ml/evaluation-artifacts', {
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000),
         headers: this.mlAuthHeaders(false),
       })
       if (res.ok) {
-        return (await res.json()) as MlEvaluationArtifacts
+        return {
+          artifacts: (await res.json()) as MlEvaluationArtifacts,
+          source: 'live',
+        }
       }
     } catch {
-      // In standalone, offline, or mock mode: return verified bundled artifacts
+      // In standalone, offline, or scale-to-zero cold start: return verified bundled artifacts
     }
-    return defaultEvaluationArtifacts as unknown as MlEvaluationArtifacts
+    return {
+      artifacts: defaultEvaluationArtifacts as unknown as MlEvaluationArtifacts,
+      source: 'fallback',
+    }
+  }
+
+  async getMlEvaluationArtifacts(): Promise<MlEvaluationArtifacts> {
+    const { artifacts } = await this.getMlEvaluationArtifactsWithSource()
+    return artifacts
   }
 
   async predictLiveFraud(req: LiveFraudInferenceRequest): Promise<LiveFraudInferenceResponse> {
     const res = await fetch('/api/v1/ml/fraud/predict', {
       method: 'POST',
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
       headers: this.mlAuthHeaders(true),
       body: JSON.stringify(req),
     })
     if (!res.ok) {
-      const detail = await res.text().catch(() => '')
-      throw new Error(`ML Fraud Inference failed (HTTP ${res.status}): ${detail}`)
+      throw new Error(this.safeHttpError(res.status, 'ML fraud inference unavailable.'))
     }
     return (await res.json()) as LiveFraudInferenceResponse
   }
@@ -744,12 +783,14 @@ class BankingApi {
   async predictLiveAnomaly(req: LiveAnomalyInferenceRequest): Promise<LiveAnomalyInferenceResponse> {
     const res = await fetch('/api/v1/ml/anomaly/predict', {
       method: 'POST',
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
       headers: this.mlAuthHeaders(true),
       body: JSON.stringify(req),
     })
     if (!res.ok) {
-      const detail = await res.text().catch(() => '')
-      throw new Error(`ML Anomaly Inference failed (HTTP ${res.status}): ${detail}`)
+      throw new Error(this.safeHttpError(res.status, 'ML anomaly inference unavailable.'))
     }
     return (await res.json()) as LiveAnomalyInferenceResponse
   }

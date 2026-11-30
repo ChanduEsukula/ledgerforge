@@ -412,15 +412,22 @@ else
         Results.Ok(new { service = "Banking API" }));
 }
 
-// Swagger.
-app.UseSwagger();
+// Swagger: disabled in Production by default (opt-in via Swagger:Enabled=true).
+var enableSwagger = app.Environment.IsDevelopment()
+    || app.Environment.IsEnvironment("IntegrationTests")
+    || (bool.TryParse(builder.Configuration["Swagger:Enabled"], out var configuredSwagger) && configuredSwagger);
 
-app.UseSwaggerUI(options =>
+if (enableSwagger)
 {
-    options.SwaggerEndpoint(
-        "/swagger/v1/swagger.json",
-        "Banking API v1");
-});
+    app.UseSwagger();
+
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint(
+            "/swagger/v1/swagger.json",
+            "Banking API v1");
+    });
+}
 
 // Middleware.
 app.UseExceptionHandler();

@@ -518,19 +518,30 @@ public sealed class DemoSessionTests(BankingApiFactory factory)
     }
 
     [Fact]
-    public async Task should_prune_only_expired_pending_outbox_rows_when_configured_in_demo_mode()
+    public async Task should_prune_only_expired_demo_owned_pending_outbox_rows_and_preserve_non_demo_and_recent_rows()
     {
-        var oldId = Guid.NewGuid();
-        var recentId = Guid.NewGuid();
+        var expiredDemoOutboxId = Guid.NewGuid();
+        var expiredNonDemoOutboxId = Guid.NewGuid();
+        var recentDemoOutboxId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
 
+        using var host = CreateDemoHost(services =>
+            services.PostConfigure<DemoSessionOptions>(options => options.PruneExpiredPendingOutboxHours = 24));
+        using var client = host.CreateClient();
+
+        // Provision a real demo session and backdate its expiry >24h so its accounts are explicitly expired demo data.
+        var expiredSession = await ProvisionAsync(client);
         await factory.ExecuteDbContextAsync(async db =>
         {
+            await db.DemoSessions
+                .Where(s => s.Id == expiredSession.SessionId)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.ExpiresAt, now.AddHours(-30)));
+
             db.OutboxMessages.Add(new OutboxMessageRecord
             {
-                Id = oldId,
-                Type = "Test.Event",
-                Payload = "{}",
+                Id = expiredDemoOutboxId,
+                Type = "Test.DemoEvent",
+                Payload = $"{{\"accountId\":\"{expiredSession.Accounts[0].AccountId}\"}}",
                 Headers = "{}",
                 OccurredOn = now.AddHours(-30),
                 Status = OutboxStatus.Pending,
@@ -538,9 +549,19 @@ public sealed class DemoSessionTests(BankingApiFactory factory)
             });
             db.OutboxMessages.Add(new OutboxMessageRecord
             {
-                Id = recentId,
-                Type = "Test.Event",
-                Payload = "{}",
+                Id = expiredNonDemoOutboxId,
+                Type = "Test.RealCustomerEvent",
+                Payload = $"{{\"accountId\":\"{Guid.NewGuid()}\"}}",
+                Headers = "{}",
+                OccurredOn = now.AddHours(-30),
+                Status = OutboxStatus.Pending,
+                CorrelationId = Guid.NewGuid()
+            });
+            db.OutboxMessages.Add(new OutboxMessageRecord
+            {
+                Id = recentDemoOutboxId,
+                Type = "Test.RecentDemoEvent",
+                Payload = $"{{\"accountId\":\"{expiredSession.Accounts[0].AccountId}\"}}",
                 Headers = "{}",
                 OccurredOn = now.AddMinutes(-5),
                 Status = OutboxStatus.Pending,
@@ -550,15 +571,13 @@ public sealed class DemoSessionTests(BankingApiFactory factory)
             return true;
         });
 
-        using var host = CreateDemoHost(services =>
-            services.PostConfigure<DemoSessionOptions>(options => options.PruneExpiredPendingOutboxHours = 24));
-        using var client = host.CreateClient();
         _ = await ProvisionAsync(client);
 
         await factory.ExecuteDbContextAsync(async db =>
         {
-            Assert.False(await db.OutboxMessages.AnyAsync(m => m.Id == oldId));
-            Assert.True(await db.OutboxMessages.AnyAsync(m => m.Id == recentId));
+            Assert.False(await db.OutboxMessages.AnyAsync(m => m.Id == expiredDemoOutboxId));
+            Assert.True(await db.OutboxMessages.AnyAsync(m => m.Id == expiredNonDemoOutboxId));
+            Assert.True(await db.OutboxMessages.AnyAsync(m => m.Id == recentDemoOutboxId));
             return true;
         });
     }

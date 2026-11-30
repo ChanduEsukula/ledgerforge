@@ -47,15 +47,26 @@ internal sealed class DemoSessionService(
         if (options.PruneExpiredPendingOutboxHours > 0)
         {
             var outboxCutoff = now.AddHours(-options.PruneExpiredPendingOutboxHours);
+            // Strictly scope destructive cleanup to explicitly identified expired demo session accounts.
+            // Non-demo (Admin/Customer) outbox rows are never pruned, preserving eventual delivery guarantees.
             await dbContext.Database.ExecuteSqlInterpolatedAsync(
                 $"""
                 DELETE FROM outbox_messages
                 WHERE id IN (
-                    SELECT id
-                    FROM outbox_messages
-                    WHERE status = 'Pending'
-                      AND occurred_on < {outboxCutoff}
-                    ORDER BY occurred_on
+                    SELECT om.id
+                    FROM outbox_messages om
+                    WHERE om.status = 'Pending'
+                      AND om.occurred_on < {outboxCutoff}
+                      AND EXISTS (
+                          SELECT 1
+                          FROM demo_sessions ds
+                          WHERE ds.expires_at < {outboxCutoff}
+                            AND (
+                                om.payload::text LIKE '%' || ds.checking_account_id::text || '%'
+                                OR om.payload::text LIKE '%' || ds.savings_account_id::text || '%'
+                            )
+                      )
+                    ORDER BY om.occurred_on
                     LIMIT 200
                 )
                 """,

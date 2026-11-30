@@ -124,6 +124,42 @@ public static class PostgresConnectionResilience
         exception is TimeoutException
             || (exception is NpgsqlException npgsqlEx && (npgsqlEx.IsTransient || npgsqlEx.InnerException is TimeoutException or System.IO.IOException or System.Net.Sockets.SocketException));
 
+    private static readonly TimeSpan[] ReadColdStartRetryDelays =
+    [
+        TimeSpan.FromMilliseconds(500),
+        TimeSpan.FromMilliseconds(1500)
+    ];
+
+    /// <summary>
+    /// Executes a strictly read-only, idempotent query with bounded retries on transient
+    /// Neon scale-to-zero cold-start connection failures. NEVER use for financial writes
+    /// (deposits, transfers, reversals, or ledger postings), which rely on client-supplied
+    /// Idempotency-Key replay rather than blind DB retries.
+    /// </summary>
+    public static async Task<T> ExecuteReadWithColdStartRetryAsync<T>(
+        Func<CancellationToken, Task<T>> readOperation,
+        CancellationToken cancellationToken = default,
+        TimeSpan[]? retryDelaysOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(readOperation);
+        var delays = retryDelaysOverride ?? ReadColdStartRetryDelays;
+
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await readOperation(cancellationToken);
+            }
+            catch (Exception ex) when (
+                attempt < delays.Length
+                && !cancellationToken.IsCancellationRequested
+                && IsTransientConnectionFailure(ex))
+            {
+                await Task.Delay(delays[attempt], cancellationToken);
+            }
+        }
+    }
+
     private static bool IsPostgresUri(string value) =>
         value.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
         || value.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase);

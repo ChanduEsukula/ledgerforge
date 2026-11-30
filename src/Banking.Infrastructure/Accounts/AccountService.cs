@@ -63,16 +63,18 @@ internal sealed class AccountService(
         AccountsQuery query,
         CancellationToken cancellationToken = default)
     {
-        var accounts = query.RequesterRole == UserRoles.Admin
-            ? await dbContext.AccountsReadModel
-                .AsNoTracking()
-                .OrderBy(account => account.CreatedAt)
-                .ToListAsync(cancellationToken)
-            : await dbContext.AccountsReadModel
-                .AsNoTracking()
-                .Where(account => account.OwnerUserId == query.RequesterUserId)
-                .OrderBy(account => account.CreatedAt)
-                .ToListAsync(cancellationToken);
+        var accounts = await PostgresConnectionResilience.ExecuteReadWithColdStartRetryAsync(
+            ct => query.RequesterRole == UserRoles.Admin
+                ? dbContext.AccountsReadModel
+                    .AsNoTracking()
+                    .OrderBy(account => account.CreatedAt)
+                    .ToListAsync(ct)
+                : dbContext.AccountsReadModel
+                    .AsNoTracking()
+                    .Where(account => account.OwnerUserId == query.RequesterUserId)
+                    .OrderBy(account => account.CreatedAt)
+                    .ToListAsync(ct),
+            cancellationToken);
 
         return accounts.Select(ToResponse).ToArray();
     }

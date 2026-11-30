@@ -221,20 +221,26 @@ function AdminInvestigationPanel() {
         `/api/v1/investigations/transfers/${encodeURIComponent(transferId.trim())}`,
         {
           method: "POST",
+          credentials: "omit",
+          cache: "no-store",
+          signal: AbortSignal.timeout(30_000),
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${adminToken.trim()}`,
+            "X-Correlation-ID": crypto.randomUUID(),
           },
           body: JSON.stringify({ question: question.trim() }),
         },
       )
       if (!response.ok) {
-        const problem = (await response.json().catch(() => null)) as {
-          title?: string
-          detail?: string
-        } | null
         setPanelError(
-          `HTTP ${response.status}: ${problem?.detail || problem?.title || "Investigation request failed."}`,
+          response.status === 401
+            ? "HTTP 401: Admin authentication failed or token expired."
+            : response.status === 403
+            ? "HTTP 403: Admin role is required for transfer investigations."
+            : response.status === 503
+            ? "HTTP 503: AI investigation assistant is disabled in this environment."
+            : `HTTP ${response.status}: Investigation request could not be completed.`,
         )
         return
       }

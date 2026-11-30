@@ -1,7 +1,7 @@
 {
   "metadata": {
     "title": "LedgerForge Intelligence Model Evaluation Artifacts",
-    "createdAtUtc": "2026-11-22T01:29:31Z",
+    "createdAtUtc": "2026-11-30T20:50:43Z",
     "environment": {
       "pythonVersion": "3.13.7",
       "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
@@ -29,7 +29,7 @@
       "random_forest.joblib": "37b5f38589e08ed81682c17d683ba88cb30836524392ad72854be8624bd44aa7",
       "logistic_regression.joblib": "cc5e4e6f17618d99bff569955abcad60339b9a7756e4f23eb6aa1e67f6b23ee8",
       "rule_baseline.joblib": "2253fd07c4f1eb5832dfb7ed990301c00661b94b8fc477d069d8702062357e9a",
-      "autoencoder.joblib": "eaa64f512062902643407ebf329019bfb56b725fe9c194e99c565cc9f1e49c51",
+      "autoencoder.joblib": "77eb9b29273c9d77734ea3c37852a359857b3f7423218d7db7dc41bf966cbbed",
       "isolation_forest.joblib": "189b6158b95609dca4245ad69eac59bb8088381a4d869716e8b76eff301cd2f8",
       "statistical.joblib": "5bb68e0e4b2d9663737f0bdd07d953d1bd09cbdfbfdcd975a1abd703d7591b31"
     }
@@ -41,6 +41,8 @@
       "algorithm": "Gradient Boosted Trees (sklearn)",
       "version": "1.0.0",
       "isPrimary": true,
+      "modelType": "calibrated_ml",
+      "featureImportanceMethod": "permutation_importance_val",
       "threshold": 0.24,
       "sampleCount": 1330,
       "positiveCount": 8,
@@ -54,7 +56,7 @@
       "falsePositiveRate": 0.003,
       "brierScore": 0.0043,
       "ece": 0.005,
-      "latencyMs": 2.18,
+      "latencyMs": 2.67,
       "confusionMatrix": {
         "tn": 1318,
         "fp": 4,
@@ -64,23 +66,23 @@
       "featureImportance": [
         {
           "feature": "amount",
-          "importance": 0.28
+          "importance": 0.3563
         },
         {
           "feature": "credit_card",
-          "importance": 0.05
+          "importance": 0.2408
         },
         {
           "feature": "remote",
-          "importance": 0.35
+          "importance": 0.0686
         },
         {
           "feature": "hour",
-          "importance": 0.12
+          "importance": 0.1739
         },
         {
           "feature": "distance",
-          "importance": 0.2
+          "importance": 0.1604
         }
       ]
     },
@@ -90,6 +92,8 @@
       "algorithm": "Cost-Sensitive Balanced Random Forest (100 Trees)",
       "version": "1.0.0",
       "isPrimary": false,
+      "modelType": "calibrated_ml",
+      "featureImportanceMethod": "gini_importance",
       "threshold": 0.24,
       "sampleCount": 1330,
       "positiveCount": 8,
@@ -103,7 +107,7 @@
       "falsePositiveRate": 0.0053,
       "brierScore": 0.0049,
       "ece": 0.0025,
-      "latencyMs": 11.03,
+      "latencyMs": 10.88,
       "confusionMatrix": {
         "tn": 1315,
         "fp": 7,
@@ -139,6 +143,8 @@
       "algorithm": "L2-Penalized Logistic Regression with StandardScaler",
       "version": "1.0.0",
       "isPrimary": false,
+      "modelType": "calibrated_ml",
+      "featureImportanceMethod": "standardized_abs_coef",
       "threshold": 0.09,
       "sampleCount": 1330,
       "positiveCount": 8,
@@ -152,7 +158,7 @@
       "falsePositiveRate": 0.0068,
       "brierScore": 0.0054,
       "ece": 0.0022,
-      "latencyMs": 0.48,
+      "latencyMs": 0.37,
       "confusionMatrix": {
         "tn": 1313,
         "fp": 9,
@@ -188,6 +194,8 @@
       "algorithm": "Quantile Domain Heuristics",
       "version": "1.0.0",
       "isPrimary": false,
+      "modelType": "deterministic_rule",
+      "featureImportanceMethod": "deterministic_rule_weights",
       "threshold": 0.51,
       "sampleCount": 1330,
       "positiveCount": 8,
@@ -201,7 +209,7 @@
       "falsePositiveRate": 0.0113,
       "brierScore": 0.0513,
       "ece": 0.1477,
-      "latencyMs": 0.09,
+      "latencyMs": 0.05,
       "confusionMatrix": {
         "tn": 1307,
         "fp": 15,
@@ -248,7 +256,7 @@
       "falsePositiveRate": 0.034,
       "prAuc": 0.2,
       "rocAuc": 0.92,
-      "latencyMs": 3.94,
+      "latencyMs": 3.3,
       "confusionMatrix": {
         "tn": 1277,
         "fp": 45,
@@ -278,7 +286,7 @@
       "falsePositiveRate": 0.0265,
       "prAuc": 0.213,
       "rocAuc": 0.938,
-      "latencyMs": 5.11,
+      "latencyMs": 4.89,
       "confusionMatrix": {
         "tn": 1287,
         "fp": 35,

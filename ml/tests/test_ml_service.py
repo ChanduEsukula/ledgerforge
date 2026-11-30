@@ -262,3 +262,41 @@ def test_registry_loads_verified_frozen_artifacts_in_production_without_training
     reg.initialize()
     assert reg.is_initialized is True
     assert reg.loaded_from_disk is True
+
+
+def test_models_use_calibrated_thresholds_own_explainers_and_report_ignored_features(client: TestClient) -> None:
+    artifacts = client.get("/api/v1/ml/evaluation-artifacts").json()
+    hgb_art = next(m for m in artifacts["supervisedModels"] if m["key"] == "hist_gradient_boosting")
+    lr_art = next(m for m in artifacts["supervisedModels"] if m["key"] == "logistic_regression")
+    rule_art = next(m for m in artifacts["supervisedModels"] if m["key"] == "rule_baseline")
+
+    # HGB must use genuine validation permutation importance, not rule_baseline heuristic weights
+    assert hgb_art["featureImportanceMethod"] == "permutation_importance_val"
+    assert rule_art["featureImportanceMethod"] == "deterministic_rule_weights"
+
+    # Per-model explainers exist for every loaded fraud model
+    for model_key in registry.fraud_models:
+        assert model_key in registry.explainers
+
+    # HGB vs LR vs Rule Baseline return model-specific thresholds and model_type
+    base_payload = {
+        "transaction_id": "TX-P2-1",
+        "amount": 250.0,
+        "credit_card": 1,
+        "remote": 1,
+        "hour": 2,
+        "distance": 80.0,
+        "payer_prior_tx_count_24h": 5,
+    }
+    hgb_resp = client.post("/api/v1/ml/fraud/predict", json={**base_payload, "model_preference": "hist_gradient_boosting"}).json()
+    lr_resp = client.post("/api/v1/ml/fraud/predict", json={**base_payload, "model_preference": "logistic_regression"}).json()
+    rule_resp = client.post("/api/v1/ml/fraud/predict", json={**base_payload, "model_preference": "rule_baseline"}).json()
+
+    assert hgb_resp["threshold"] == pytest.approx(hgb_art["threshold"], abs=1e-3)
+    assert lr_resp["threshold"] == pytest.approx(lr_art["threshold"], abs=1e-3)
+    assert rule_resp["threshold"] == pytest.approx(rule_art["threshold"], abs=1e-3)
+    assert hgb_resp["model_type"] == "calibrated_ml"
+    assert rule_resp["model_type"] == "deterministic_rule"
+    assert rule_resp["explanation_method"] == "deterministic_rule_weights"
+    assert hgb_resp["features_used"] == ["amount", "credit_card", "remote", "hour", "distance"]
+    assert hgb_resp["ignored_optional_features"] == ["payer_prior_tx_count_24h"]

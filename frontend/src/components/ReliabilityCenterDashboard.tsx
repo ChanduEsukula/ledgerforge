@@ -225,7 +225,7 @@ LIMIT 10;`}
                   <b>1. Zero Trial Balance Sum</b>
                   <span>Every journal entry contains equal Debits and Credits in USD minor units.</span>
                 </div>
-                <span className="recon-status status--ok">Verified ($\Sigma D = \Sigma C$)</span>
+                <span className="recon-status status--ok">Σ Debits = Σ Credits (Enforced)</span>
               </div>
 
               <div className="recon-row">
@@ -233,7 +233,7 @@ LIMIT 10;`}
                   <b>2. Clearing Asset vs. Customer Liability Conservation</b>
                   <span>System external clearing asset accounts exactly balance total customer liability accounts.</span>
                 </div>
-                <span className="recon-status status--ok">Conserved</span>
+                <span className="recon-status status--ok">Schema-Enforced</span>
               </div>
 
               <div className="recon-row">
@@ -241,7 +241,7 @@ LIMIT 10;`}
                   <b>3. Account Projection / Event Store Parity</b>
                   <span>Replaying the event stream produces the exact current balance in <code>accounts_read_model</code>.</span>
                 </div>
-                <span className="recon-status status--ok">100% Parity</span>
+                <span className="recon-status status--ok">Auditable via Admin API</span>
               </div>
 
               <div className="recon-row">
@@ -257,7 +257,7 @@ LIMIT 10;`}
           <div className="glass-card panel-card">
             <div className="panel-header">
               <h3>Reconciliation Run History</h3>
-              <span className="panel-sub">Repeatable-read snapshot verification history</span>
+              <span className="panel-sub">Repeatable-read snapshot verification (Admin-only endpoint)</span>
             </div>
 
             <div className="recon-history-preview">
@@ -267,16 +267,16 @@ LIMIT 10;`}
               </p>
               <div className="recon-stat-box">
                 <div className="stat-mini">
-                  <span>Last Automated Run:</span>
-                  <b>Pass (0 Discrepancies)</b>
+                  <span>Live Reconciliation Status:</span>
+                  <b>Not queried in demo view (Admin JWT required)</b>
                 </div>
                 <div className="stat-mini">
-                  <span>Accounts Audited:</span>
-                  <b>100% Active Accounts</b>
+                  <span>Verification Endpoint:</span>
+                  <b><code>GET /api/v1/ledger/reconciliation</code></b>
                 </div>
                 <div className="stat-mini">
-                  <span>Resolved Observations:</span>
-                  <b>None (Consistent Baseline)</b>
+                  <span>Async Worker Mode:</span>
+                  <b>Optional (disabled by default in $0 cloud demo; core ledger unaffected)</b>
                 </div>
               </div>
             </div>

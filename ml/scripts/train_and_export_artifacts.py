@@ -171,25 +171,46 @@ def main() -> None:
 
         cal_analysis = analyze_calibration(y_test, test_proba, method_name="sigmoid")
 
-        # Feature importances
+        # Feature importances (model-specific; never substitute rule weights for learned models)
+        from sklearn.inspection import permutation_importance
+
         feature_importance_list: list[dict[str, Any]] = []
+        importance_method = "unknown"
         if hasattr(base_model, "feature_importances_"):
             fi = getattr(base_model, "feature_importances_")
             total = float(np.sum(fi)) or 1.0
+            importance_method = "gini_importance"
             for feat_name, imp in zip(feature_cols, fi):
                 feature_importance_list.append({"feature": feat_name, "importance": round(float(imp / total), 4)})
-        elif hasattr(base_model, "named_steps") and "clf" in base_model.named_steps:
+        elif hasattr(base_model, "named_steps") and "clf" in base_model.named_steps and hasattr(base_model.named_steps["clf"], "coef_"):
             clf = base_model.named_steps["clf"]
-            if hasattr(clf, "coef_"):
-                abs_coef = np.abs(clf.coef_[0])
-                total = float(np.sum(abs_coef)) or 1.0
-                for feat_name, imp in zip(feature_cols, abs_coef):
-                    feature_importance_list.append({"feature": feat_name, "importance": round(float(imp / total), 4)})
-        else:
-            # Domain-weighted importance heuristic for rule baseline
+            abs_coef = np.abs(clf.coef_[0])
+            total = float(np.sum(abs_coef)) or 1.0
+            importance_method = "standardized_abs_coef"
+            for feat_name, imp in zip(feature_cols, abs_coef):
+                feature_importance_list.append({"feature": feat_name, "importance": round(float(imp / total), 4)})
+        elif model_key == "rule_baseline":
+            # Deterministic rule baseline uses explicit domain-weighted heuristic rules (not learned)
+            importance_method = "deterministic_rule_weights"
             rule_weights = {"remote": 0.35, "amount": 0.28, "distance": 0.20, "hour": 0.12, "credit_card": 0.05}
             for feat_name in feature_cols:
                 feature_importance_list.append({"feature": feat_name, "importance": rule_weights.get(feat_name, 0.1)})
+        else:
+            # HistGradientBoostingClassifier and other non-Gini estimators:
+            # compute genuine validation-fold permutation importance (average precision)
+            perm = permutation_importance(
+                base_model,
+                X_val,
+                y_val,
+                scoring="average_precision",
+                n_repeats=10,
+                random_state=42,
+            )
+            clipped = np.maximum(0.0, perm.importances_mean)
+            total = float(np.sum(clipped)) or 1.0
+            importance_method = "permutation_importance_val"
+            for feat_name, imp in zip(feature_cols, clipped):
+                feature_importance_list.append({"feature": feat_name, "importance": round(float(imp / total), 4)})
 
         report = {
             "key": model_key,
@@ -197,6 +218,8 @@ def main() -> None:
             "algorithm": algo_desc,
             "version": "1.0.0",
             "isPrimary": model_key == "hist_gradient_boosting",
+            "modelType": "deterministic_rule" if model_key == "rule_baseline" else "calibrated_ml",
+            "featureImportanceMethod": importance_method,
             "threshold": round(best_thresh, 3),
             "sampleCount": len(X_test),
             "positiveCount": int(np.sum(y_test == 1)),

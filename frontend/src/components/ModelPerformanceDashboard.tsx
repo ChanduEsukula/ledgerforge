@@ -4,12 +4,16 @@ import { EChartWrapper } from './EChartWrapper'
 
 export const ModelPerformanceDashboard: React.FC = () => {
   const [artifacts, setArtifacts] = useState<MlEvaluationArtifacts | null>(null)
+  const [artifactSource, setArtifactSource] = useState<'live' | 'fallback'>('fallback')
   const [selectedKey, setSelectedKey] = useState<string>('hist_gradient_boosting')
 
   useEffect(() => {
     let isMounted = true
-    bankingApi.getMlEvaluationArtifacts().then((data) => {
-      if (isMounted) setArtifacts(data)
+    bankingApi.getMlEvaluationArtifactsWithSource().then(({ artifacts: data, source }) => {
+      if (isMounted) {
+        setArtifacts(data)
+        setArtifactSource(source)
+      }
     })
     return () => {
       isMounted = false
@@ -67,7 +71,9 @@ export const ModelPerformanceDashboard: React.FC = () => {
           </p>
         </div>
         <div className="section-badge-cluster">
-          <span className="badge badge--advisory">Evaluation Artifacts</span>
+          <span className="badge badge--advisory">
+            {artifactSource === 'live' ? 'Live ML Service Artifacts' : 'Bundled Offline Artifact Fallback'}
+          </span>
           <span className="badge badge--model">Fixed Seed (42) · Chronological Split</span>
           <span className="badge badge--active">Test Split: N={totalTestSamples}</span>
         </div>

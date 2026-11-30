@@ -336,7 +336,7 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
         <Suspense fallback={<div className="fraud-3d-fallback">Loading interactive 3D feature space...</div>}>
           <FraudSpace3D
             points={points3D}
-            selectedId={selectedPoint?.id ?? 'LIVE-PROBE'}
+            selectedId={selectedPoint?.id ?? (liveResult ? 'API-PROBE' : 'ILLUSTRATIVE-PROBE')}
             onSelect={(pt) => {
               setSelectedPoint(pt)
               setInteractiveFeatures({

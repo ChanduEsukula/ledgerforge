@@ -46,6 +46,7 @@ class ModelRegistry:
         self.fraud_models: dict[str, Any] = {}
         self.anomaly_models: dict[str, Any] = {}
         self.explainers: dict[str, TransactionExplainer] = {}
+        self.model_thresholds: dict[str, float] = {}
         self.model_summaries: list[ModelSummaryDto] = []
         self.evaluation_artifacts_payload: dict[str, Any] | None = None
         self.is_initialized: bool = False
@@ -152,11 +153,7 @@ class ModelRegistry:
         if (models_dir / "statistical.joblib").exists():
             self.anomaly_models["statistical"] = joblib.load(models_dir / "statistical.joblib")
 
-        # Initialize SHAP explainer on base estimator
-        primary_hgb = self.fraud_models["hist_gradient_boosting"]
-        base_estimator = getattr(primary_hgb, "base_estimator", primary_hgb)
-
-        # Generate a small deterministic background sample for SHAP
+        # Generate a small deterministic background sample for per-model SHAP explainers
         bg_df = pd.DataFrame(
             [
                 [15.0, 0.0, 0.0, 12.0, 2.0],
@@ -167,20 +164,25 @@ class ModelRegistry:
             ],
             columns=self.feature_names,
         )
-        self.explainers["hist_gradient_boosting"] = TransactionExplainer(
-            model=base_estimator,
-            feature_names=self.feature_names,
-            background_data=bg_df,
-        )
+        # Initialize model-specific explainers so each selected model explains its own predictions.
+        for key, loaded_model in self.fraud_models.items():
+            base_estimator = getattr(loaded_model, "base_estimator", loaded_model)
+            self.explainers[key] = TransactionExplainer(
+                model=base_estimator,
+                feature_names=self.feature_names,
+                background_data=bg_df,
+            )
 
-        # Load evaluation metrics if json exists
+        # Load evaluation metrics and calibrated model-specific thresholds if json exists
         if eval_json_path.exists():
             eval_payload = json.loads(eval_json_path.read_text(encoding="utf-8"))
             self.evaluation_artifacts_payload = eval_payload
 
-            # Build summaries from verified metrics
+            # Build summaries and calibrated decision thresholds from verified metrics
             summaries: list[ModelSummaryDto] = []
             for m in eval_payload.get("supervisedModels", []):
+                if "threshold" in m and m["threshold"] is not None:
+                    self.model_thresholds[m["key"]] = float(m["threshold"])
                 summaries.append(
                     ModelSummaryDto(
                         name=f"cardsim-{m['key'].replace('_', '-')}-v1",
@@ -359,29 +361,38 @@ class ModelRegistry:
         self.initialize()
         t0 = time.perf_counter()
 
-        model = self.fraud_models.get(model_name, self.fraud_models["hist_gradient_boosting"])
+        resolved_model_name = model_name if model_name in self.fraud_models else "hist_gradient_boosting"
+        model = self.fraud_models[resolved_model_name]
         X_df = pd.DataFrame([[features.get(col, 0.0) for col in self.feature_names]], columns=self.feature_names)
+        ignored_optional = sorted(k for k in features.keys() if k not in self.feature_names)
 
         if hasattr(model, "predict_proba"):
             p1 = float(model.predict_proba(X_df)[0, 1])
         else:
             p1 = float(model.predict(X_df)[0])
 
-        if p1 >= 0.70:
+        calibrated_threshold = self.model_thresholds.get(resolved_model_name, 0.50)
+        high_threshold = max(calibrated_threshold, 0.50)
+        if p1 >= high_threshold:
             band = "High"
-        elif p1 >= 0.30:
+        elif p1 >= calibrated_threshold:
             band = "Medium"
         else:
             band = "Low"
 
-        # Generate feature explanations
-        explainer = self.explainers.get(model_name)
-        if explainer is None:
-            explainer = self.explainers.get("hist_gradient_boosting")
+        # Generate model-specific explanations (never silently substitute another model's SHAP explainer)
+        explainer = self.explainers.get(resolved_model_name)
+        is_rule_model = resolved_model_name == "rule_baseline"
+        explanation_method = "deterministic_rule_weights" if is_rule_model else "shap"
 
         top_contribs_dto: list[FeatureContributionDto] = []
         if explainer is not None:
             explanation = explainer.explain_transaction(features, top_k=4)
+            explanation_method = (
+                "deterministic_rule_weights"
+                if is_rule_model
+                else ("shap" if getattr(explainer, "_explainer", None) is not None else "counterfactual_heuristic")
+            )
             for c in explanation.top_contributions:
                 top_contribs_dto.append(
                     FeatureContributionDto(
@@ -398,11 +409,15 @@ class ModelRegistry:
 
         return FraudPredictionResponse(
             transaction_id=transaction_id,
-            model_name=model_name,
+            model_name=resolved_model_name,
             model_version="1.0.0",
+            model_type="deterministic_rule" if is_rule_model else "calibrated_ml",
+            explanation_method=explanation_method,
+            features_used=list(self.feature_names),
+            ignored_optional_features=ignored_optional,
             fraud_probability=float(np.clip(p1, 0.001, 0.999)),
             risk_band=band,
-            threshold=0.50,
+            threshold=round(calibrated_threshold, 4),
             top_contributing_features=top_contribs_dto,
             inference_latency_ms=round(latency_ms, 2),
         )
