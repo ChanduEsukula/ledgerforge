@@ -2,12 +2,13 @@ using System.Data;
 using Banking.Infrastructure.Persistence;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Banking.Infrastructure.Outbox;
 
-public sealed class OutboxMessageClaimer(BankingDbContext dbContext)
+public sealed class OutboxMessageClaimer(BankingDbContext dbContext, IOptions<OutboxDeliveryOptions>? options = null)
 {
-    private const int MaxAttempts = 5;
+    private readonly OutboxDeliveryOptions policy = options?.Value ?? new();
 
     public async Task<OutboxMessageRecord?> ClaimNextAsync(
         CancellationToken cancellationToken)
@@ -57,7 +58,7 @@ public sealed class OutboxMessageClaimer(BankingDbContext dbContext)
                     Failed = OutboxStatus.Failed,
                     Pending = OutboxStatus.Pending,
                     Processing = OutboxStatus.Processing,
-                    MaxAttempts
+                    MaxAttempts = policy.MaxAttempts
                 },
                 cancellationToken: cancellationToken));
 
@@ -92,7 +93,7 @@ public sealed class OutboxMessageClaimer(BankingDbContext dbContext)
                 SET
                     status = @Processing,
                     lease_token = @LeaseToken,
-                    lease_expires_at = NOW() + INTERVAL '60 seconds',
+                    lease_expires_at = NOW() + (@LeaseSeconds * INTERVAL '1 second'),
                     next_attempt_at = NULL,
                     retry_count = message.retry_count + 1
                 FROM candidate
@@ -120,7 +121,8 @@ public sealed class OutboxMessageClaimer(BankingDbContext dbContext)
                     Pending = OutboxStatus.Pending,
                     Processing = OutboxStatus.Processing,
                     LeaseToken = leaseToken,
-                    MaxAttempts
+                    MaxAttempts = policy.MaxAttempts,
+                    policy.LeaseSeconds
                 },
                 cancellationToken: cancellationToken);
 

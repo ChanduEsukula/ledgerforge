@@ -44,6 +44,37 @@ internal sealed class DemoSessionService(
             return null;
         }
 
+        if (options.PruneExpiredPendingOutboxHours > 0)
+        {
+            var outboxCutoff = now.AddHours(-options.PruneExpiredPendingOutboxHours);
+            // Strictly scope destructive cleanup to explicitly identified expired demo session accounts
+            // using structured JSONB field extraction (no fragile substring matching).
+            // Non-demo (Admin/Customer) outbox rows are never pruned, preserving eventual delivery guarantees.
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                DELETE FROM outbox_messages
+                WHERE id IN (
+                    SELECT om.id
+                    FROM outbox_messages om
+                    WHERE om.status = 'Pending'
+                      AND om.occurred_on < {outboxCutoff}
+                      AND EXISTS (
+                          SELECT 1
+                          FROM demo_sessions ds
+                          WHERE ds.expires_at < {outboxCutoff}
+                            AND (
+                                om.payload ->> 'accountId' IN (ds.checking_account_id::text, ds.savings_account_id::text)
+                                OR om.payload ->> 'sourceAccountId' IN (ds.checking_account_id::text, ds.savings_account_id::text)
+                                OR om.payload ->> 'destinationAccountId' IN (ds.checking_account_id::text, ds.savings_account_id::text)
+                            )
+                      )
+                    ORDER BY om.occurred_on
+                    LIMIT 200
+                )
+                """,
+                cancellationToken);
+        }
+
         var id = Guid.NewGuid();
         var email = $"demo-{id:N}@ledgerforge.invalid";
         var user = new UserRecord

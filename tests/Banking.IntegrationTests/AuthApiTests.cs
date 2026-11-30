@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Banking.Infrastructure.Seed;
 using Banking.IntegrationTests.Support;
 using FluentAssertions;
 
@@ -62,5 +63,22 @@ public sealed class AuthApiTests(BankingApiFactory factory)
         });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Theory]
+    [InlineData("customer@test.com", "Customer")]
+    [InlineData("admin@test.com", "Admin")]
+    public async Task should_login_seeded_development_users(string seededEmail, string expectedRole)
+    {
+        await factory.Services.SeedDevelopmentDataAsync();
+
+        using var httpClient = factory.CreateClient();
+        var api = new BankingApiClient(httpClient);
+
+        var response = await api.LoginAsync(seededEmail);
+
+        response.Email.Should().Be(seededEmail);
+        response.Role.Should().Be(expectedRole);
+        response.AccessToken.Should().NotBeNullOrWhiteSpace();
     }
 }

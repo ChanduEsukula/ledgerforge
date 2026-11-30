@@ -177,6 +177,8 @@ public sealed class OutboxPublisherWorker(
                 }
                 else
                 {
+                    var lagMs = (DateTimeOffset.UtcNow - message.OccurredOn).TotalMilliseconds;
+                    OperationMetrics.RecordOutboxPublished(message.RetryCount, lagMs);
                     logger.LogInformation(
                         "Published outbox message {MessageId}. Attempt {Attempt}.",
                         message.Id,
@@ -199,6 +201,7 @@ public sealed class OutboxPublisherWorker(
                     message.RetryCount);
 
                 activity.SetStatus(ActivityStatusCode.Error);
+                OperationMetrics.RecordOutboxFailure(message.RetryCount);
                 var error = exception.Message;
 
                 // Keep the error within the database column limit.

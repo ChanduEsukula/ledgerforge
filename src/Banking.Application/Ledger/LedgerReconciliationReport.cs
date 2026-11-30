@@ -20,4 +20,7 @@ public sealed record LedgerReconciliationReport(
     bool AllCustomerAccountsReconciled,
     bool IsFullyReconciled,
     DateTimeOffset CheckedAt,
-    IReadOnlyCollection<LedgerAccountBalanceDiscrepancy> Discrepancies);
+    IReadOnlyCollection<LedgerAccountBalanceDiscrepancy> Discrepancies)
+{
+    public IReadOnlyCollection<LedgerOperationDiscrepancy> OperationDiscrepancies { get; init; } = [];
+}

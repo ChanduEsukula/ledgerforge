@@ -44,7 +44,8 @@ public sealed class OutboxMessageClaimerTests(BankingApiFactory factory)
         claimed!.Id.Should().Be(messageId);
         claimed.Status.Should().Be(OutboxStatus.Processing);
         claimed.LeaseToken.Should().NotBeNull();
-        claimed.LeaseExpiresAt.Should().BeAfter(DateTimeOffset.UtcNow);
+        claimed.LeaseExpiresAt.Should().BeAfter(await dbContext.Database
+            .SqlQuery<DateTimeOffset>($"SELECT clock_timestamp() AS \"Value\"").SingleAsync());
         claimed.RetryCount.Should().Be(1);
     }
 
@@ -102,12 +103,9 @@ public sealed class OutboxMessageClaimerTests(BankingApiFactory factory)
         // Simulate the first worker's lease expiring.
         await factory.ExecuteDbContextAsync(async context =>
         {
-            await context.OutboxMessages
-                .Where(message => message.Id == messageId)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(
-                        message => message.LeaseExpiresAt,
-                        DateTimeOffset.UtcNow.AddMinutes(-1)));
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE outbox_messages SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE id = {messageId}
+                """);
 
             return true;
         });
@@ -153,12 +151,9 @@ public sealed class OutboxMessageClaimerTests(BankingApiFactory factory)
         // Simulate Worker A's lease expiring.
         await factory.ExecuteDbContextAsync(async context =>
         {
-            await context.OutboxMessages
-                .Where(message => message.Id == messageId)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(
-                        message => message.LeaseExpiresAt,
-                        DateTimeOffset.UtcNow.AddMinutes(-1)));
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE outbox_messages SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE id = {messageId}
+                """);
 
             return true;
         });
@@ -220,12 +215,9 @@ public sealed class OutboxMessageClaimerTests(BankingApiFactory factory)
         // Simulate Worker A's lease expiring.
         await factory.ExecuteDbContextAsync(async context =>
         {
-            await context.OutboxMessages
-                .Where(message => message.Id == messageId)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(
-                        message => message.LeaseExpiresAt,
-                        DateTimeOffset.UtcNow.AddMinutes(-1)));
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE outbox_messages SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE id = {messageId}
+                """);
 
             return true;
         });
@@ -304,7 +296,8 @@ public sealed class OutboxMessageClaimerTests(BankingApiFactory factory)
         claimed!.Id.Should().Be(messageId);
         claimed.Status.Should().Be(OutboxStatus.Processing);
         claimed.LeaseToken.Should().NotBeNull();
-        claimed.LeaseExpiresAt.Should().BeAfter(DateTimeOffset.UtcNow);
+        claimed.LeaseExpiresAt.Should().BeAfter(await dbContext.Database
+            .SqlQuery<DateTimeOffset>($"SELECT clock_timestamp() AS \"Value\"").SingleAsync());
         claimed.RetryCount.Should().Be(1);
     }
 
@@ -358,21 +351,11 @@ public sealed class OutboxMessageClaimerTests(BankingApiFactory factory)
         // Simulate a worker crashing during its fifth attempt.
         await factory.ExecuteDbContextAsync(async context =>
         {
-            await context.OutboxMessages
-                .Where(message => message.Id == messageId)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(
-                        message => message.Status,
-                        OutboxStatus.Processing)
-                    .SetProperty(
-                        message => message.RetryCount,
-                        5)
-                    .SetProperty(
-                        message => message.LeaseToken,
-                        Guid.NewGuid())
-                    .SetProperty(
-                        message => message.LeaseExpiresAt,
-                        DateTimeOffset.UtcNow.AddMinutes(-1)));
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE outbox_messages SET status = {OutboxStatus.Processing}, retry_count = 5,
+                    lease_token = {Guid.NewGuid()}, lease_expires_at = NOW() - INTERVAL '1 minute'
+                WHERE id = {messageId}
+                """);
 
             return true;
         });

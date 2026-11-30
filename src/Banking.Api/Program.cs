@@ -1,8 +1,11 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using Banking.Api.Demo;
+using Banking.Api.Diagnostics;
 using Banking.Api.Middleware;
+using Banking.Api.Ml;
 using Banking.Application.Observability;
 using Banking.Application.PaySim;
 using Banking.Infrastructure;
@@ -12,9 +15,12 @@ using Banking.Infrastructure.Seed;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
@@ -40,7 +46,11 @@ builder.Services.AddControllers(options =>
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 builder.Services.AddProblemDetails();
-builder.Services.AddHealthChecks();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseReadinessHealthCheck>("database", tags: ["ready"]);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    Banking.Api.Networking.ForwardedHeadersConfiguration.Configure(options, builder.Configuration));
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(options =>
@@ -78,6 +88,16 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
+var enableConsoleExporter = !bool.TryParse(
+    builder.Configuration["Observability:EnableConsoleExporter"],
+    out var configuredConsoleExporter) || configuredConsoleExporter;
+var enableConsoleMetricsExporter = bool.TryParse(
+    builder.Configuration["Observability:EnableConsoleMetricsExporter"],
+    out var configuredConsoleMetrics) && configuredConsoleMetrics;
+var otlpEndpoint = OtlpEndpointValidator.ParseOptional(
+    builder.Configuration["Observability:OtlpEndpoint"]
+    ?? builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
+
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource =>
         resource.AddService("Banking.Api"))
@@ -98,11 +118,68 @@ builder.Services.AddOpenTelemetry()
                 foreach (var baggage in activity.Baggage.ToArray())
                     activity.SetBaggage(baggage.Key, null);
             })
-            .AddHttpClientInstrumentation()
-            .AddConsoleExporter();
+            .AddHttpClientInstrumentation();
+
+        if (enableConsoleExporter)
+        {
+            tracing.AddConsoleExporter();
+        }
+
+        if (otlpEndpoint is not null)
+        {
+            tracing.AddOtlpExporter(options => options.Endpoint = otlpEndpoint);
+        }
+    })
+    .WithMetrics(metrics =>
+    {
+        metrics
+            .AddMeter(OperationMetrics.MeterName)
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation();
+
+        if (enableConsoleMetricsExporter)
+        {
+            metrics.AddConsoleExporter();
+        }
+
+        if (otlpEndpoint is not null)
+        {
+            metrics.AddOtlpExporter(options => options.Endpoint = otlpEndpoint);
+        }
     });
 
+var configuredCorsOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>()?
+    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Select(origin => origin.Trim().TrimEnd('/'))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray() ?? [];
+
+if (configuredCorsOrigins.Length > 0)
+{
+    builder.Services.AddCors(options =>
+    {
+        options.AddPolicy("ConfiguredFrontendOrigins", policy =>
+        {
+            policy.WithOrigins(configuredCorsOrigins)
+                .WithMethods("GET", "POST", "PUT", "PATCH", "OPTIONS")
+                .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-ID", "traceparent")
+                .WithExposedHeaders("X-Correlation-ID", "X-Request-ID", "X-Operation-ID", "X-Trace-ID");
+        });
+    });
+}
+
 builder.Services.AddInfrastructure(builder.Configuration);
+
+builder.Services.Configure<MlServiceOptions>(
+    builder.Configuration.GetSection(MlServiceOptions.SectionName));
+builder.Services.AddHttpClient<IMlProxyClient, MlProxyClient>()
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        AllowAutoRedirect = false
+    });
 
 builder.Services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
 builder.Services.AddOptions<JwtOptions>().ValidateOnStart();
@@ -172,6 +249,101 @@ builder.Services.AddRateLimiter(options =>
                     AutoReplenishment = true
                 });
         });
+
+    var investigationPermitLimit =
+        int.TryParse(builder.Configuration["Investigations:PermitLimitPerMinute"], out var configuredLimit)
+        && configuredLimit is >= 1 and <= 60
+            ? configuredLimit
+            : 10;
+
+    options.AddPolicy("InvestigationLimiter", context =>
+    {
+        var partitionKey =
+            context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
+            ?? context.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"investigation:{partitionKey}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = investigationPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    var assistantPermitLimit =
+        int.TryParse(builder.Configuration["MoneyAssistant:PermitLimitPerMinute"], out var configuredAssistantLimit)
+        && configuredAssistantLimit is >= 1 and <= 60
+            ? configuredAssistantLimit
+            : 15;
+
+    options.AddPolicy("MoneyAssistantLimiter", context =>
+    {
+        var partitionKey =
+            context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
+            ?? context.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"money-assistant:{partitionKey}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = assistantPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    var authPermitLimit =
+        int.TryParse(builder.Configuration["Auth:PermitLimitPerMinute"], out var configuredAuthLimit)
+        && configuredAuthLimit is >= 1 and <= 10_000
+            ? configuredAuthLimit
+            : 10;
+
+    options.AddPolicy("AuthLimiter", context =>
+    {
+        var partitionKey =
+            context.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"auth:{partitionKey}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = authPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    var mlProxyPermitLimit =
+        int.TryParse(builder.Configuration["MlService:PermitLimitPerMinute"], out var configuredMlLimit)
+        && configuredMlLimit is >= 1 and <= 120
+            ? configuredMlLimit
+            : 30;
+
+    options.AddPolicy("MlProxyLimiter", context =>
+    {
+        var partitionKey =
+            context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
+            ?? context.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"ml-proxy:{partitionKey}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = mlProxyPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
 });
 
 var app = builder.Build();
@@ -179,8 +351,21 @@ var app = builder.Build();
 // Validate JWT configuration before touching the database.
 _ = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
 
-// Apply database migrations.
-await app.Services.ApplyDatabaseMigrationsAsync();
+// Apply database migrations when configured (default true for dev/test) or when invoked with --migrate-only.
+var isMigrateOnlyCli = args.Contains("--migrate-only", StringComparer.Ordinal);
+var applyMigrationsOnStartup = !bool.TryParse(
+    builder.Configuration["Database:ApplyMigrationsOnStartup"],
+    out var configuredMigrateOnStartup) || configuredMigrateOnStartup;
+
+if (applyMigrationsOnStartup || isMigrateOnlyCli)
+{
+    await app.Services.ApplyDatabaseMigrationsAsync();
+}
+
+if (isMigrateOnlyCli)
+{
+    return 0;
+}
 
 // Seed development users only in the development environment.
 if (app.Environment.IsDevelopment())
@@ -194,21 +379,63 @@ if (PaySimCliParser.IsPaySimImportCommand(args))
     return await RunPaySimImportCliAsync(app, args);
 }
 
-// Root endpoint.
-app.MapGet("/", () =>
-    Results.Ok(new { service = "Banking API" }));
-
-// Swagger.
-app.UseSwagger();
-
-app.UseSwaggerUI(options =>
+// Apply defensive security headers to all responses, including static SPA assets, Swagger, health, and API routes.
+app.Use(async (context, next) =>
 {
-    options.SwaggerEndpoint(
-        "/swagger/v1/swagger.json",
-        "Banking API v1");
+    context.Response.OnStarting(() =>
+    {
+        var headers = context.Response.Headers;
+        headers.TryAdd("X-Content-Type-Options", "nosniff");
+        headers.TryAdd("X-Frame-Options", "DENY");
+        headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+        headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+        return Task.CompletedTask;
+    });
+    await next();
 });
 
+var webRootPath = !string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
+    ? app.Environment.WebRootPath
+    : Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+var spaIndexFile = Path.Combine(webRootPath, "index.html");
+var hasColocatedSpaBundle = File.Exists(spaIndexFile);
+
+if (hasColocatedSpaBundle)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
+else
+{
+    // Root endpoint when running API without colocated static bundle.
+    app.MapGet("/", () =>
+        Results.Ok(new { service = "Banking API" }));
+}
+
+// Swagger: disabled in Production by default (opt-in via Swagger:Enabled=true).
+var enableSwagger = app.Environment.IsDevelopment()
+    || app.Environment.IsEnvironment("IntegrationTests")
+    || (bool.TryParse(builder.Configuration["Swagger:Enabled"], out var configuredSwagger) && configuredSwagger);
+
+if (enableSwagger)
+{
+    app.UseSwagger();
+
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint(
+            "/swagger/v1/swagger.json",
+            "Banking API v1");
+    });
+}
+
 // Middleware.
+app.UseExceptionHandler();
+app.UseForwardedHeaders();
+if (configuredCorsOrigins.Length > 0)
+{
+    app.UseCors("ConfiguredFrontendOrigins");
+}
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseSerilogRequestLogging(options =>
 {
@@ -238,8 +465,31 @@ app.UseAuthorization();
 app.MapControllers();
 
 // Health checks.
-app.MapHealthChecks("/health/live");
-app.MapHealthChecks("/health/ready");
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false
+});
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = registration => registration.Tags.Contains("ready")
+});
+
+if (hasColocatedSpaBundle)
+{
+    app.MapFallback(async context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+            || context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase)
+            || context.Request.Path.StartsWithSegments("/swagger", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(spaIndexFile);
+    });
+}
 
 app.Run();
 return 0;

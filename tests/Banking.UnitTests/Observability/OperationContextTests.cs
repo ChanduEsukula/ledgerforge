@@ -168,4 +168,77 @@ public sealed class OperationContextTests
         Assert.Same(unrelated, Activity.Current);
     }
 
+    [Fact]
+    public void OperationMetrics_emits_bounded_tags_for_financial_outbox_inbox_and_reconciliation_events()
+    {
+        var measurements = new List<(string Instrument, object Value, KeyValuePair<string, object?>[] Tags)>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Meter.Name == OperationMetrics.MeterName)
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, measurement, tags, _) =>
+            measurements.Add((instrument.Name, measurement, tags.ToArray())));
+        listener.SetMeasurementEventCallback<double>((instrument, measurement, tags, _) =>
+            measurements.Add((instrument.Name, measurement, tags.ToArray())));
+        listener.Start();
+
+        OperationMetrics.RecordFinancialOperation("Transfer", "completed", 12.5);
+        OperationMetrics.RecordIdempotencyReplay("Transfer");
+        OperationMetrics.RecordIdempotencyConflict("Deposit");
+        OperationMetrics.RecordOutboxPublished(attempt: 2, lagMs: 45.0);
+        OperationMetrics.RecordOutboxFailure(attempt: 1);
+        OperationMetrics.RecordOutboxReplay();
+        OperationMetrics.RecordInboxOutcome("transfer-audit-v1", "Duplicate");
+        OperationMetrics.RecordReconciliationRun(isFullyReconciled: false, unresolvedDiscrepancies: 2);
+
+        Assert.Contains(measurements, m => m.Instrument == "ledgerforge.financial.operations.total");
+        Assert.Contains(measurements, m => m.Instrument == "ledgerforge.financial.operation.duration.ms");
+        Assert.Contains(measurements, m => m.Instrument == "ledgerforge.idempotency.events.total"
+            && m.Tags.Any(t => t.Key == "outcome" && Equals(t.Value, "replay")));
+        Assert.Contains(measurements, m => m.Instrument == "ledgerforge.idempotency.events.total"
+            && m.Tags.Any(t => t.Key == "outcome" && Equals(t.Value, "conflict")));
+        Assert.Contains(measurements, m => m.Instrument == "ledgerforge.outbox.messages.total"
+            && m.Tags.Any(t => t.Key == "outcome" && Equals(t.Value, "published")));
+        Assert.Contains(measurements, m => m.Instrument == "ledgerforge.outbox.messages.total"
+            && m.Tags.Any(t => t.Key == "outcome" && Equals(t.Value, "dead_letter_replayed")));
+        Assert.Contains(measurements, m => m.Instrument == "ledgerforge.outbox.delivery.lag.ms");
+        Assert.Contains(measurements, m => m.Instrument == "ledgerforge.inbox.messages.total"
+            && m.Tags.Any(t => t.Key == "outcome" && Equals(t.Value, "Duplicate")));
+        Assert.Contains(measurements, m => m.Instrument == "ledgerforge.reconciliation.runs.total"
+            && m.Tags.Any(t => t.Key == "status" && Equals(t.Value, "discrepancy_detected")));
+        Assert.Contains(measurements, m => m.Instrument == "ledgerforge.reconciliation.discrepancies.count" && Equals(m.Value, 2L));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void OtlpEndpointValidator_returns_null_when_unset(string? raw)
+    {
+        Assert.Null(OtlpEndpointValidator.ParseOptional(raw));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:4317")]
+    [InlineData("https://otlp.eastus2.azurecontainerapps.io:4318")]
+    public void OtlpEndpointValidator_accepts_valid_http_and_https_endpoints(string raw)
+    {
+        var uri = OtlpEndpointValidator.ParseOptional(raw);
+        Assert.NotNull(uri);
+        Assert.Equal(new Uri(raw), uri);
+    }
+
+    [Theory]
+    [InlineData("not-a-uri")]
+    [InlineData("ftp://collector.example.com:4317")]
+    [InlineData("https://user:secret@collector.example.com:4317")]
+    public void OtlpEndpointValidator_rejects_malformed_or_credentialed_endpoints(string raw)
+    {
+        Assert.Throws<InvalidOperationException>(() => OtlpEndpointValidator.ParseOptional(raw));
+    }
+
 }

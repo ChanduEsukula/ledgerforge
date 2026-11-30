@@ -1,4 +1,5 @@
 using System.Data;
+using System.Diagnostics;
 using System.Text.Json;
 using Banking.Application.Abstractions.Persistence;
 using Banking.Application.Auth;
@@ -9,6 +10,7 @@ using Banking.Application.Observability;
 using Banking.Application.Transfers;
 using Banking.Domain.Accounts;
 using Banking.Domain.Exceptions;
+using Banking.Domain.Time;
 using Banking.Domain.ValueObjects;
 using Banking.Infrastructure.Accounts;
 using Banking.Infrastructure.Idempotency;
@@ -37,74 +39,89 @@ internal sealed class TransferService(
         TransferMoneyCommand command,
         CancellationToken cancellationToken = default)
     {
+        var started = Stopwatch.GetTimestamp();
         using var activity = operationContext.StartOperationActivity("financial.transfer");
-        EnsureIdempotencyKey(command.IdempotencyKey);
-        var requestHash = RequestHasher.Hash(command);
+        try
+        {
+            EnsureIdempotencyKey(command.IdempotencyKey);
+            var requestHash = RequestHasher.Hash(command);
 
-        // Begin the transaction before checking idempotency.
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(
-            IsolationLevel.ReadCommitted,
-            cancellationToken);
-
-        // Serialize concurrent requests using the same idempotency key.
-        await IdempotencyLocks.AcquireAsync(
-            dbContext,
-            command.RequesterUserId,
-            OperationType,
-            command.IdempotencyKey,
-            cancellationToken);
-
-        var existingRecord = await dbContext.IdempotencyRecords
-            .AsNoTracking()
-            .SingleOrDefaultAsync(record =>
-                record.UserId == command.RequesterUserId
-                && record.OperationType == OperationType
-                && record.IdempotencyKey == command.IdempotencyKey,
+            // Begin the transaction before checking idempotency.
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(
+                IsolationLevel.ReadCommitted,
                 cancellationToken);
 
-        if (existingRecord is not null)
-        {
-            if (existingRecord.RequestHash != requestHash)
+            // Serialize concurrent requests using the same idempotency key.
+            await IdempotencyLocks.AcquireAsync(
+                dbContext,
+                command.RequesterUserId,
+                OperationType,
+                command.IdempotencyKey,
+                cancellationToken);
+
+            var existingRecord = await dbContext.IdempotencyRecords
+                .AsNoTracking()
+                .SingleOrDefaultAsync(record =>
+                    record.UserId == command.RequesterUserId
+                    && record.OperationType == OperationType
+                    && record.IdempotencyKey == command.IdempotencyKey,
+                    cancellationToken);
+
+            if (existingRecord is not null)
             {
-                throw new IdempotencyConflictException(
-                    "The same Idempotency-Key was already used with a different request payload.");
+                if (existingRecord.RequestHash != requestHash)
+                {
+                    OperationMetrics.RecordIdempotencyConflict(OperationType);
+                    throw new IdempotencyConflictException(
+                        "The same Idempotency-Key was already used with a different request payload.");
+                }
+
+                var replay = JsonSerializer.Deserialize<TransferResponse>(
+                    existingRecord.ResponsePayload,
+                    JsonOptions)
+                    ?? throw new InvalidOperationException(
+                        "Stored idempotency response could not be deserialized.");
+
+                OperationResponseMetadata.Restore(existingRecord.ResponsePayload, operationContext, replay.TransferId);
+                await transaction.CommitAsync(cancellationToken);
+                OperationMetrics.RecordIdempotencyReplay(OperationType);
+                OperationMetrics.RecordFinancialOperation(OperationType, "replayed", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                return replay;
             }
 
-            var replay = JsonSerializer.Deserialize<TransferResponse>(
-                existingRecord.ResponsePayload,
-                JsonOptions)
-                ?? throw new InvalidOperationException(
-                    "Stored idempotency response could not be deserialized.");
+            var response = await PostAsync(command, cancellationToken);
 
-            OperationResponseMetadata.Restore(existingRecord.ResponsePayload, operationContext, replay.TransferId);
+            dbContext.IdempotencyRecords.Add(new IdempotencyRecord
+            {
+                Id = Guid.NewGuid(),
+                UserId = command.RequesterUserId,
+                OperationType = OperationType,
+                IdempotencyKey = command.IdempotencyKey,
+                RequestHash = requestHash,
+                ResponsePayload = SerializeDirectResponse(response),
+                StatusCode = StatusCodes.Created,
+                CreatedAt = DateTimeOffset.UtcNow,
+                ExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
+            });
+
+            await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return replay;
+            OperationMetrics.RecordFinancialOperation(OperationType, "completed", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+
+            return response;
         }
-
-        var response = await PostAsync(command, cancellationToken);
-
-        dbContext.IdempotencyRecords.Add(new IdempotencyRecord
+        catch (Exception ex)
         {
-            Id = Guid.NewGuid(),
-            UserId = command.RequesterUserId,
-            OperationType = OperationType,
-            IdempotencyKey = command.IdempotencyKey,
-            RequestHash = requestHash,
-            ResponsePayload = SerializeDirectResponse(response),
-            StatusCode = StatusCodes.Created,
-            CreatedAt = DateTimeOffset.UtcNow,
-            ExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
-        });
-
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-
-        return response;
+            var outcome = ex is IdempotencyConflictException or ConcurrencyConflictException or DomainException ? "conflict" : "failed";
+            OperationMetrics.RecordFinancialOperation(OperationType, outcome, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            throw;
+        }
     }
 
     internal async Task<TransferResponse> PostAsync(
         TransferMoneyCommand command,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool authorizedReversal = false)
     {
         if (dbContext.Database.CurrentTransaction is null)
         {
@@ -126,10 +143,10 @@ internal sealed class TransferService(
         var sourceReadModel = locked[command.SourceAccountId];
         var destinationReadModel = locked[command.DestinationAccountId];
 
-        EnsureCanTransfer(
-            sourceReadModel,
-            command.RequesterUserId,
-            command.RequesterRole);
+        if (!(authorizedReversal && command.RequesterRole == UserRoles.Admin))
+        {
+            EnsureCanTransfer(sourceReadModel, command.RequesterUserId, command.RequesterRole);
+        }
 
         var sourceEvents = await eventStore.LoadAsync(
             new AccountId(command.SourceAccountId),
@@ -181,7 +198,7 @@ internal sealed class TransferService(
             amount.Amount,
             CompletedStatus,
             command.Description ?? string.Empty,
-            DateTimeOffset.UtcNow);
+            UtcTimestamp.Now());
 
         await ledgerPoster.StageTransferJournalAsync(
             response.TransferId,

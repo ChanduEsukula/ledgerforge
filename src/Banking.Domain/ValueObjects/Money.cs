@@ -13,6 +13,9 @@ public readonly record struct Money : IComparable<Money>
             throw new InvalidMoneyAmountException("Money amount cannot be negative.");
         }
 
+        if (amount > 9_999_999_999_999_999.99m)
+            throw new InvalidMoneyAmountException("USD balance exceeds numeric(18,2) capacity.");
+
         Amount = decimal.Round(amount, 2, MidpointRounding.ToEven);
     }
 
@@ -25,6 +28,11 @@ public readonly record struct Money : IComparable<Money>
         if (amount <= 0)
         {
             throw new InvalidMoneyAmountException("Operation amount must be greater than zero.");
+        }
+
+        if (amount != decimal.Round(amount, 2) || amount > 9_999_999_999_999_999.99m)
+        {
+            throw new InvalidMoneyAmountException("USD operation amounts must have at most two decimal places and fit numeric(18,2).");
         }
 
         return new Money(amount);

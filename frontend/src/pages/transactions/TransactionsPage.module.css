@@ -1,0 +1,21 @@
+.transactionsWrap { width:100%; min-width:0; }
+.table { container-type:inline-size; min-width:0; }
+.table table { width:100%; }
+.table th { text-align:start; font-size:.6875rem; letter-spacing:.06em; }
+.table td[data-label="Amount (USD)"], .table th:nth-last-child(3) { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.table :global(.table-action-btn) { min-height:44px; }
+@container(max-width:640px) {
+  .table table, .table tbody { display:block; min-width:0; width:100%; }
+  .table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .table tbody { display:grid; gap:1rem; }
+  .table tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:1rem; border:1px solid var(--lf-border-subtle); border-radius:var(--lf-radius-md); background:var(--lf-bg-surface-1); }
+  .table td { padding:.65rem .35rem; min-width:0; border:0; overflow-wrap:anywhere; }
+  .table td::before { content:attr(data-label); display:block; color:var(--lf-text-muted); font-size:.6875rem; margin-bottom:.35rem; font-weight:500; }
+  .table td:first-child { grid-column:1/-1; display:flex; gap:.75rem; align-items:center; padding-bottom:1rem; border-bottom:1px solid var(--lf-border-subtle); }
+  .table td:first-child::before { display:none; }
+  .table td[data-label="Payment & risk"] { grid-column:1/-1; }
+  .table td[data-label="Amount (USD)"] { font-weight:700; white-space:normal; }
+  .table td[data-label="Details"] { display:flex; align-items:end; justify-content:end; }
+  .table td[data-label="Details"]::before { display:none; }
+  .table :global(.badge-row) { align-items:start; flex-wrap:wrap; }
+}

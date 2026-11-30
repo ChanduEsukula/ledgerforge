@@ -1,20 +1,19 @@
 using System.Data;
 using Banking.Application.Abstractions.Clock;
-using Banking.Application.Abstractions.Persistence;
 using Banking.Application.Auth;
 using Banking.Application.Exceptions;
 using Banking.Application.Ledger;
+using Banking.Application.Observability;
 using Banking.Domain.Accounts;
 using Banking.Domain.Ledger;
-using Banking.Domain.ValueObjects;
 using Banking.Infrastructure.Persistence;
+using Banking.Infrastructure.Persistence.EventStore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Banking.Infrastructure.Ledger;
 
 internal sealed class LedgerQueryService(
     BankingDbContext dbContext,
-    IEventStore eventStore,
     IClock clock) : ILedgerQueryService
 {
     public async Task<PagedLedgerAccountEntriesResponse> GetAccountEntriesAsync(
@@ -23,6 +22,8 @@ internal sealed class LedgerQueryService(
     {
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
+        PageRequest.Validate(page, pageSize);
+        if (query.From > query.To) throw new ArgumentException("from must be before to.");
 
         await using var transaction = dbContext.Database.CurrentTransaction is null
             ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
@@ -45,16 +46,12 @@ internal sealed class LedgerQueryService(
                 cancellationToken)
             ?? throw new NotFoundException("Ledger account mapping was not found.");
 
-        var accountPostings = await dbContext.JournalPostings
+        var netBalanceMinorUnits = await dbContext.JournalPostings
             .AsNoTracking()
             .Where(posting => posting.LedgerAccountId == ledgerAccount.Id)
-            .Select(posting => new { posting.Direction, posting.AmountMinorUnits })
-            .ToListAsync(cancellationToken);
-
-        var netBalanceMinorUnits = accountPostings.Sum(posting =>
-            posting.Direction == nameof(PostingDirection.Credit)
+            .SumAsync(posting => (long?)(posting.Direction == nameof(PostingDirection.Credit)
                 ? posting.AmountMinorUnits
-                : -posting.AmountMinorUnits);
+                : -posting.AmountMinorUnits), cancellationToken) ?? 0L;
 
         var filteredQuery =
             from posting in dbContext.JournalPostings.AsNoTracking()
@@ -241,6 +238,15 @@ internal sealed class LedgerQueryService(
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
+        var transfers = await dbContext.TransfersReadModel.AsNoTracking().ToListAsync(cancellationToken);
+        var statements = await dbContext.StatementEntriesReadModel.AsNoTracking().ToListAsync(cancellationToken);
+        var bankingIds = ledgerAccounts.ToDictionary(x => x.Id, x => x.BankingAccountId);
+        var operationDiscrepancies = OperationReconciliation.Compare(
+            transfers.Select(x => new OperationReconciliation.Transfer(x.Id, x.SourceAccountId, x.DestinationAccountId, x.Amount, x.Status)),
+            journalEntries.Select(x => new OperationReconciliation.Entry(x.Id, x.OperationType, x.OperationId)),
+            journalPostings.Select(x => new OperationReconciliation.Posting(x.JournalEntryId, bankingIds.GetValueOrDefault(x.LedgerAccountId), x.Direction, x.AmountMinorUnits, x.Currency)),
+            statements.Select(x => new OperationReconciliation.Statement(x.OperationId, x.OperationType, x.AccountId, x.Direction, x.Amount)));
+
         var totalDebitsMinorUnits = journalPostings
             .Where(posting => posting.Direction == nameof(PostingDirection.Debit))
             .Sum(posting => posting.AmountMinorUnits);
@@ -324,16 +330,19 @@ internal sealed class LedgerQueryService(
 
         var discrepancies = new List<LedgerAccountBalanceDiscrepancy>();
         var reconciledAccountsCount = 0;
+        var streamRecords = await dbContext.EventStore.AsNoTracking().Where(x => x.AggregateType == "Account")
+            .OrderBy(x => x.AggregateId).ThenBy(x => x.AggregateVersion).ToListAsync(cancellationToken);
+        var streams = streamRecords.ToLookup(x => x.AggregateId);
 
         foreach (var account in accounts)
         {
             var projectionBalanceMinorUnits = UsdMinorUnits.FromNonNegativeDecimal(account.Balance);
-            var envelopes = await eventStore.LoadAsync(new AccountId(account.Id), cancellationToken);
+            var envelopes = streams[account.Id].Select(PostgresEventStore.ToEnvelope).ToArray();
 
             long eventStreamBalanceMinorUnits = -1;
             var eventStreamMatchesProjection = false;
 
-            if (envelopes.Count > 0)
+            if (envelopes.Length > 0)
             {
                 var rehydrated = Account.Rehydrate(envelopes.Select(envelope => envelope.Event));
                 eventStreamBalanceMinorUnits = UsdMinorUnits.FromNonNegativeDecimal(rehydrated.Balance.Amount);
@@ -393,7 +402,8 @@ internal sealed class LedgerQueryService(
         var isFullyReconciled =
             isTrialBalanceBalanced
             && isClearingBalancedWithCustomerLiabilities
-            && allCustomerAccountsReconciled;
+            && allCustomerAccountsReconciled
+            && operationDiscrepancies.Count == 0;
 
         return new LedgerReconciliationReport(
             "USD",
@@ -415,6 +425,7 @@ internal sealed class LedgerQueryService(
             allCustomerAccountsReconciled,
             isFullyReconciled,
             clock.UtcNow,
-            discrepancies);
+            discrepancies)
+        { OperationDiscrepancies = operationDiscrepancies };
     }
 }

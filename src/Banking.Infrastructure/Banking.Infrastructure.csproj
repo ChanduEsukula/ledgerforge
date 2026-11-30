@@ -7,8 +7,7 @@
 
   <ItemGroup>
     <PackageReference Include="Dapper" Version="2.1.35" />
-    <PackageReference Include="MassTransit" Version="8.2.5" />
-    <PackageReference Include="MassTransit.RabbitMQ" Version="8.2.5" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.13" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.13" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.13">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -28,6 +27,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Banking.IntegrationTests" />
     <InternalsVisibleTo Include="Banking.UnitTests" />
+    <EmbeddedResource Include="Risk\Models\cardsim_hgb_baseline_sigmoid_v1.json" />
   </ItemGroup>
 
 </Project>

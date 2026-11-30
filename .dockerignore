@@ -11,5 +11,24 @@ coverage/
 .env
 .env.*
 !.env.example
-# The React client runs separately; keep its dependencies out of backend image builds.
-frontend/
+# Exclude local frontend and Python build/cache directories while allowing multi-stage UI packaging.
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+ml/.venv/
+ml/.pytest_cache/
+**/__pycache__/
+artifacts/
+
+# Exclude local operator state and private runtime output from build contexts.
+.aws/
+.codex/
+.agents/
+.local-logs/
+.local-pids/
+
+# Exclude nested dotenv files (including frontend build-time secrets).
+**/.env
+**/.env.*
+!**/.env.example

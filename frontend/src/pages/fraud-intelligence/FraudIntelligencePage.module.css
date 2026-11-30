@@ -1,0 +1,22 @@
+.pageContainer { width: 100%; }
+.pageContainer { min-width:0; }
+.pageContainer :global(.fraud-3d-stage) { min-width:0; isolation:isolate; }
+.pageContainer :global(.fraud-3d-stage canvas) { display:block; }
+.pageContainer :global(.simulator-controls) { background:var(--lf-surface-solid); border-radius:var(--lf-radius-md); }
+.pageContainer :global(.result-card) { border-radius:var(--lf-radius-md); }
+.pageContainer :global(.tooltip-3d) { max-width:min(100%,200px); font-size:.75rem; }
+@media(max-width:600px) { .pageContainer :global(.fraud-3d-hud) { position:relative; inset:auto; padding:.65rem; } .pageContainer :global(.simulator-controls > div) { min-width:0; } .pageContainer :global(.tooltip-3d) { display:none; } }
+
+.pageContainer :global(.form-group) { min-width:0; }
+.pageContainer :global(select), .pageContainer :global(input) { min-width:0; max-width:100%; width:100%; }
+@media(max-width:600px) {
+ .pageContainer :global(.form-row-2) { grid-template-columns:minmax(0,1fr); }
+ .pageContainer :global(.model-comparison-table-wrapper thead) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+ .pageContainer :global(.model-comparison-table-wrapper table), .pageContainer :global(.model-comparison-table-wrapper tbody) { display:block; }
+ .pageContainer :global(.model-comparison-table-wrapper tr) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border:1px solid var(--lf-border-subtle); border-radius:12px; margin-bottom:1rem; padding:.5rem; }
+ .pageContainer :global(.model-comparison-table-wrapper td) { display:flex; flex-direction:column; gap:.25rem; border:0; padding:.6rem; font-variant-numeric:tabular-nums; }
+ .pageContainer :global(.model-comparison-table-wrapper td:first-child) { grid-column:1 / -1; }
+ .pageContainer :global(.model-comparison-table-wrapper td)::before { content:attr(data-label); color:var(--lf-text-muted); font-size:.6875rem; }
+ .pageContainer :global(.model-name-cell) { gap:.5rem; align-items:start; }
+ .pageContainer :global(.model-name-cell .pill-badge) { white-space:normal; }
+}

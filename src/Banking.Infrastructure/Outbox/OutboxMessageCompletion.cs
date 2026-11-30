@@ -1,11 +1,12 @@
 using Banking.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Banking.Infrastructure.Outbox;
 
-public sealed class OutboxMessageCompletion(BankingDbContext dbContext)
+public sealed class OutboxMessageCompletion(BankingDbContext dbContext, IOptions<OutboxDeliveryOptions>? options = null)
 {
-    private const int MaxAttempts = 5;
+    private readonly OutboxDeliveryOptions policy = options?.Value ?? new();
 
     public async Task<bool> MarkProcessedAsync(
         Guid messageId,
@@ -38,15 +39,15 @@ public sealed class OutboxMessageCompletion(BankingDbContext dbContext)
         string error,
         CancellationToken cancellationToken)
     {
-        var finalFailure = attemptCount >= MaxAttempts;
+        var finalFailure = attemptCount >= policy.MaxAttempts;
 
         var nextStatus = finalFailure
             ? OutboxStatus.Failed
             : OutboxStatus.Pending;
 
         var retryDelaySeconds = Math.Min(
-            60,
-            (int)Math.Pow(2, attemptCount));
+            policy.MaxRetryDelaySeconds,
+            (int)Math.Pow(2, Math.Clamp(attemptCount, 0, 20)));
 
         var updated = await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE outbox_messages

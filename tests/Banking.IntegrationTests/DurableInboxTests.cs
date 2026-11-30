@@ -488,9 +488,10 @@ public sealed class DurableInboxTests(BankingApiFactory factory)
 
     private Task<int> ReceiptCountAsync(Guid operation) => factory.ExecuteDbContextAsync(db => db.TransferAuditReceipts.CountAsync(r => r.TransferId == operation));
 
-    private Task ExpireAsync(Setup setup) => factory.ExecuteDbContextAsync(db => db.InboxMessages
-        .Where(r => r.Consumer == setup.Envelope.Consumer && r.MessageId == setup.Envelope.MessageId)
-        .ExecuteUpdateAsync(s => s.SetProperty(r => r.LeaseExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+    private Task ExpireAsync(Setup setup) => factory.ExecuteDbContextAsync(db => db.Database.ExecuteSqlInterpolatedAsync($"""
+        UPDATE inbox_messages SET lease_expires_at = clock_timestamp() - INTERVAL '1 minute'
+        WHERE consumer = {setup.Envelope.Consumer} AND message_id = {setup.Envelope.MessageId}
+        """));
 
     private Task<string> SnapshotAsync(TransferCompletedIntegrationEvent message) => factory.ExecuteDbContextAsync(async db =>
     {

@@ -1,0 +1,100 @@
+{
+  "date": "2026-11-10",
+  "viewport": "1440x900",
+  "engine": "Installed Chromium",
+  "reducedMotion": true,
+  "method": "Computed opaque foreground vs rendered background screenshot with text/descendant strokes hidden; 15 interior spatial samples per element. sRGB relative luminance. Not a WCAG audit; no all-state/all-viewport or nontext/focus/disabled claim.",
+  "samples": [
+    {
+      "name": "headline",
+      "foreground": "rgb(27, 18, 46)",
+      "backgroundCapture": "contrast-1.png",
+      "minimum": 13.77,
+      "maximum": 14.32
+    },
+    {
+      "name": "headline accent",
+      "foreground": "rgb(95, 61, 196)",
+      "backgroundCapture": "contrast-2.png",
+      "minimum": 5.47,
+      "maximum": 5.68
+    },
+    {
+      "name": "hero sentence",
+      "foreground": "rgb(76, 61, 110)",
+      "backgroundCapture": "contrast-3.png",
+      "minimum": 7.43,
+      "maximum": 7.67
+    },
+    {
+      "name": "primary CTA",
+      "foreground": "rgb(255, 255, 255)",
+      "backgroundCapture": "contrast-4.png",
+      "minimum": 5.79,
+      "maximum": 6.49
+    },
+    {
+      "name": "secondary CTA",
+      "foreground": "rgb(76, 40, 137)",
+      "backgroundCapture": "contrast-5.png",
+      "minimum": 8.99,
+      "maximum": 9.12
+    },
+    {
+      "name": "disclosure",
+      "foreground": "rgb(76, 61, 110)",
+      "backgroundCapture": "contrast-6.png",
+      "minimum": 7.55,
+      "maximum": 7.67
+    },
+    {
+      "name": "illustration heading",
+      "foreground": "rgb(76, 40, 137)",
+      "backgroundCapture": "contrast-7.png",
+      "minimum": 7.5,
+      "maximum": 8.95
+    },
+    {
+      "name": "illustration foot",
+      "foreground": "rgb(76, 61, 110)",
+      "backgroundCapture": "contrast-8.png",
+      "minimum": 6.57,
+      "maximum": 7.45
+    },
+    {
+      "name": "illustration caption",
+      "foreground": "rgb(76, 61, 110)",
+      "backgroundCapture": "contrast-9.png",
+      "minimum": 6.98,
+      "maximum": 7.33
+    },
+    {
+      "name": "technology label",
+      "foreground": "rgb(76, 61, 110)",
+      "backgroundCapture": "contrast-10.png",
+      "minimum": 7.64,
+      "maximum": 7.78
+    },
+    {
+      "name": "technology item",
+      "foreground": "rgb(54, 41, 88)",
+      "backgroundCapture": "contrast-11.png",
+      "minimum": 10.38,
+      "maximum": 10.65
+    },
+    {
+      "name": "step body",
+      "foreground": "rgb(76, 61, 110)",
+      "backgroundCapture": "contrast-12.png",
+      "minimum": 7.69,
+      "maximum": 7.81
+    },
+    {
+      "name": "footer text",
+      "foreground": "rgb(76, 61, 110)",
+      "backgroundCapture": "contrast-13.png",
+      "minimum": 7.65,
+      "maximum": 7.72
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+# Preparation only: do not install without Chandu's approval.
+# Resolve and pin exact compatible versions in an isolated venv during setup.
+google-adk[litellm]

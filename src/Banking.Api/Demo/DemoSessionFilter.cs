@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Banking.Api.Controllers;
 using Banking.Application.Abstractions.Clock;
+using Banking.Application.Auth;
 using Banking.Application.Demo;
 using Banking.Infrastructure.Demo;
 using Microsoft.AspNetCore.Mvc;
@@ -37,12 +38,21 @@ public sealed class DemoSessionFilter(
 
         var user = context.HttpContext.User;
         var authenticated = user.Identity?.IsAuthenticated == true;
+        if (authenticated && (user.IsInRole(UserRoles.Admin) || user.HasClaim("role", UserRoles.Admin)))
+        {
+            await next();
+            return;
+        }
+
+        var isDemoScenario = (action.ControllerName, action.ActionName) is
+            ("Planning", "LoadDemoScenario")
+            or ("Risk", "SimulateCardTransaction");
         var subject = user.FindFirst(JwtRegisteredClaimNames.Sub)?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         var session = authenticated && Guid.TryParse(subject, out var userId)
             ? await sessions.GetAsync(userId, context.HttpContext.RequestAborted)
             : null;
         var demoClaim = user.FindFirst("demo_session")?.Value;
-        if (demoClaim is not null && (session is null || demoClaim != subject))
+        if ((demoClaim is not null || session is not null) && (session is null || demoClaim != subject))
         {
             Reject(context, 401, "Invalid demo session");
             return;
@@ -50,7 +60,19 @@ public sealed class DemoSessionFilter(
 
         if (session is null)
         {
-            if (options.Value.Enabled)
+            var isAllowedAdminAuthRoute = !authenticated
+                && options.Value.Enabled
+                && options.Value.AllowAdminLogin
+                && action.ControllerTypeInfo.AsType() == typeof(AuthController)
+                && action.ActionName is nameof(AuthController.Login) or nameof(AuthController.Refresh);
+
+            if (isAllowedAdminAuthRoute)
+            {
+                await next();
+                return;
+            }
+
+            if (options.Value.Enabled || isDemoScenario)
             {
                 Reject(context, authenticated ? 403 : 401, "An active demo session is required");
                 return;
@@ -69,16 +91,30 @@ public sealed class DemoSessionFilter(
 
         var financialWrite = (action.ControllerName, action.ActionName) is
             ("Deposits", "Deposit") or ("Transfers", "Transfer");
+        var consumesWriteBudget = financialWrite || isDemoScenario;
         var allowedRead = (action.ControllerName, action.ActionName) is
             ("Accounts", "GetAccounts") or ("Accounts", "GetById")
-            or ("Statement", "GetStatement") or ("Transfers", "GetById");
-        if (!financialWrite && !allowedRead)
+            or ("Statement", "GetStatement") or ("Transfers", "GetById")
+            or ("Ledger", "GetAccountEntries") or ("Ledger", "GetJournalEntryById")
+            or ("Assistant", "SendMessage")
+            or ("Planning", "GetSpendingSummary")
+            or ("Planning", "UpsertBudget")
+            or ("Planning", "AssignTransactionCategory")
+            or ("Risk", "EvaluateFeatures")
+            or ("Risk", "ReconcileSimulatedCardTransaction")
+            or ("Risk", "GetMyAssessments")
+            or ("Risk", "GetAssessmentByOperationId")
+            or ("Risk", "ExplainAssessment")
+            or ("MlProxy", "GetEvaluationArtifacts")
+            or ("MlProxy", "PredictFraud")
+            or ("MlProxy", "PredictAnomaly");
+        if (!consumesWriteBudget && !allowedRead)
         {
             Reject(context, 403, "Endpoint unavailable to demo sessions");
             return;
         }
 
-        if (financialWrite)
+        if (consumesWriteBudget)
         {
             var id = Guid.Parse(subject!);
             if (!await sessions.TryConsumeWriteAsync(id, context.HttpContext.RequestAborted))
@@ -86,7 +122,10 @@ public sealed class DemoSessionFilter(
                 Reject(context, session.ExpiresAt <= clock.UtcNow ? 401 : 429, "Demo write budget exhausted or session expired");
                 return;
             }
+        }
 
+        if (financialWrite)
+        {
             context.ActionArguments.TryGetValue("request", out var request);
             var amount = request switch
             {

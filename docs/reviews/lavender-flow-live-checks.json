@@ -1,0 +1,8 @@
+{
+  "preview": "http://127.0.0.1:5173",
+  "apiProxy": "http://127.0.0.1:5088",
+  "assistantStatus": 503,
+  "adminEvidenceStatus": 200,
+  "anonymousEvidenceStatus": 401,
+  "demoEvidenceStatus": 403
+}

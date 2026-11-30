@@ -1,0 +1,7 @@
+.pageContainer { width: 100%; }
+.pageContainer { min-width:0; }
+.pageContainer :global(.outbox-status-grid) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; }
+.pageContainer :global(.outbox-metric-item) { min-width:0; padding:1rem; border-radius:var(--lf-radius-md); }
+.pageContainer :global(.metric-num) { font-size:1.5rem; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.pageContainer :global(.inbox-item) { padding:1rem; border-radius:var(--lf-radius-md); }
+@media(max-width:480px) { .pageContainer :global(.outbox-status-grid) { grid-template-columns:minmax(0,1fr); } }

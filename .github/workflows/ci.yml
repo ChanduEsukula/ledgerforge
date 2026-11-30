@@ -30,8 +30,29 @@ jobs:
         with:
           python-version: '3.x'
 
+      - name: Setup k6
+        uses: grafana/setup-k6-action@v1
+
       - name: Verification script regression tests
         run: python3 scripts/test_verify_release.py
+
+      - name: Azure Bicep & deployment helper unit tests
+        run: |
+          python3 deploy/azure/validate-offline.py
+          python3 -m unittest deploy/azure/test-migration-gate.py -v
+          python3 -m unittest deploy/azure/test-deploy-azure-demo.py -v
+          python3 -m unittest discover -s scripts -p 'test_benchmark_local.py' -v
+
+      - name: .NET NuGet dependency vulnerability scan
+        run: |
+          set -Eeuo pipefail
+          dotnet restore Banking.sln
+          vuln_out="$(dotnet list Banking.sln package --vulnerable --include-transitive 2>&1)"
+          echo "$vuln_out"
+          if echo "$vuln_out" | grep -q "has the following vulnerable packages"; then
+            echo "ERROR: Vulnerable NuGet package detected." >&2
+            exit 1
+          fi
 
       - name: Release verification
         run: bash scripts/verify-release.sh github-${{ github.run_id }}-${{ github.run_attempt }}
@@ -45,15 +66,64 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Docker compose build
+      - name: Docker compose build and single-origin smoke verification
         env:
           JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
+          POSTGRES_PASSWORD: ci-postgres-password
+          RABBITMQ_PASSWORD: ci-rabbitmq-password
         run: |
+          set -Eeuo pipefail
           if [ -z "$JWT_SIGNING_KEY" ]; then
             JWT_SIGNING_KEY="$(openssl rand -base64 32)"
             export JWT_SIGNING_KEY
           fi
-          docker compose build
+          cleanup() {
+            docker compose -f docker-compose.yml -f frontend/compose.demo.yml down -v || true
+          }
+          trap cleanup EXIT
+
+          docker compose -f docker-compose.yml -f frontend/compose.demo.yml build
+          docker compose -f docker-compose.yml -f frontend/compose.demo.yml up -d postgres rabbitmq
+          docker compose -f docker-compose.yml -f frontend/compose.demo.yml run --rm -e Database__ApplyMigrationsOnStartup=false api --migrate-only
+          APPLY_MIGRATIONS_ON_STARTUP=false docker compose -f docker-compose.yml -f frontend/compose.demo.yml up -d api worker
+
+          python3 - <<'PY'
+          import json, urllib.request, uuid
+
+          base = "http://127.0.0.1:5000"
+          root_html = urllib.request.urlopen(f"{base}/").read().decode("utf-8")
+          assert 'id="root"' in root_html
+          assert urllib.request.urlopen(f"{base}/health/live").status == 200
+          assert urllib.request.urlopen(f"{base}/health/ready").status == 200
+
+          req = urllib.request.Request(f"{base}/api/v1/demo/sessions", data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+          session = json.loads(urllib.request.urlopen(req).read().decode("utf-8"))
+          headers = {"Authorization": f"Bearer {session['accessToken']}", "Content-Type": "application/json"}
+
+          payload = {"amount": 240.00, "creditCard": 1, "remote": 1, "hour": 2, "distance": 45.0, "merchantDescriptor": "CI Smoke Test"}
+          sim_req = urllib.request.Request(
+              f"{base}/api/v1/risk/simulated-card-transactions",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={**headers, "Idempotency-Key": str(uuid.uuid4())},
+              method="POST",
+          )
+          sim = json.loads(urllib.request.urlopen(sim_req).read().decode("utf-8"))
+          assert sim["riskAssessment"]["operationId"] == sim["transfer"]["transferId"]
+          assert sim["riskAssessment"]["modelVersion"] == "cardsim-hgb-baseline-sigmoid-v1"
+          assert sim["riskAssessment"]["riskCategory"] == "High"
+
+          op_id = sim["riskAssessment"]["operationId"]
+          exp_req = urllib.request.Request(
+              f"{base}/api/v1/risk/assessments/{op_id}/explain",
+              data=json.dumps({"question": "Explain risk score"}).encode("utf-8"),
+              headers=headers,
+              method="POST",
+          )
+          exp = json.loads(urllib.request.urlopen(exp_req).read().decode("utf-8"))
+          assert exp["status"] == "completed"
+          assert any(c["kind"] == "risk_assessment" for c in exp["evidenceCards"])
+          print("PASS: Single-origin Docker container, --migrate-only, CardSim inference, and AI explanation verified.")
+          PY
 
   ml-verify:
     runs-on: ubuntu-24.04
@@ -134,13 +204,20 @@ jobs:
             "$VENV_DIR/bin/python" -m pip freeze > "$EVIDENCE_DIR/pip-freeze.txt"
           } 2>&1 | tee "$EVIDENCE_DIR/package-build-install.log"
 
-      - name: Run ML pytest suite
+      - name: Generate deterministic ML artifacts and run ML pytest suite
         run: |
           set -Eeuo pipefail
+          cleanup_ml_artifacts() {
+            rm -rf ml/artifacts
+            find ml -name "__pycache__" -type d -prune -exec rm -rf {} +
+          }
+          trap cleanup_ml_artifacts EXIT
+          "$VENV_DIR/bin/python" ml/scripts/train_and_export_artifacts.py \
+            --output-dir ml/artifacts \
+            --frontend-data-dir "$RUNNER_TEMP/frontend-eval" 2>&1 | tee "$EVIDENCE_DIR/train-and-export.log"
           "$VENV_DIR/bin/pytest" ml/tests -v \
             --junitxml="$EVIDENCE_DIR/pytest.xml" \
             -o cache_dir="$RUNNER_TEMP/pytest_cache" 2>&1 | tee "$EVIDENCE_DIR/pytest.log"
-          find ml -name "__pycache__" -type d -prune -exec rm -rf {} +
 
       - name: Verify CLI entry points and run reproducible synthetic fixture training
         run: |
@@ -287,3 +364,35 @@ jobs:
           path: TestResults/ml-github-${{ github.run_id }}-${{ github.run_attempt }}/
           if-no-files-found: error
           retention-days: 14
+
+  frontend-and-infra-verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies & audit lockfile
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --audit-level=high
+
+      - name: Frontend TypeScript typecheck & production Vite build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Validate canonical Azure Bicep infrastructure templates (infra/azure)
+        run: |
+          set -Eeuo pipefail
+          python3 deploy/azure/validate-offline.py
+          az bicep build --file infra/azure/main.bicep --stdout > /dev/null
+          echo "PASS: Canonical infra/azure Bicep templates compiled with zero errors."

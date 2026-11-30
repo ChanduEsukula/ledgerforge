@@ -43,6 +43,10 @@ public sealed class BankingApiFactory : WebApplicationFactory<Program>, IAsyncLi
 
     public string RabbitMqPassword => "guest";
 
+    // Used only by a demonstration with its own disposable factory, never the shared fixture.
+    internal Task StopBrokerAsync() => _rabbitMq.StopAsync();
+    internal Task StartBrokerAsync() => _rabbitMq.StartAsync();
+
     public async Task InitializeAsync()
     {
         await Task.WhenAll(
@@ -112,6 +116,8 @@ public sealed class BankingApiFactory : WebApplicationFactory<Program>, IAsyncLi
                     ["Jwt:AccessTokenMinutes"] = "15",
 
                     ["Jwt:RefreshTokenDays"] = "7",
+
+                    ["Auth:PermitLimitPerMinute"] = "1000",
 
                     ["PaySimImport:Enabled"] = "true"
                 });

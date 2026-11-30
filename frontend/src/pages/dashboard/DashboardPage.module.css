@@ -1,0 +1,78 @@
+.dashboardWrap { width: 100%; min-width: 0; }
+.dashboardWrap :global(.dashboard-main) { min-width: 0; }
+.dashboardWrap :global(.dashboard-heading) { gap: var(--lf-space-5); align-items: end; }
+.dashboardWrap :global(.dashboard-heading h1) { font-size: var(--lf-type-title); text-wrap: balance; }
+.dashboardWrap :global(.nav-tab[aria-current="page"]) { color: white !important; }
+.dashboardWrap :global(.account-card) { min-width: 0; display: flex; flex-direction: column; }
+.dashboardWrap :global(.account-card__balance),
+.dashboardWrap :global(.total-balance strong),
+.dashboardWrap :global(.stat-value) { font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+.dashboardWrap :global(.home-flow) { align-items: stretch; }
+.dashboardWrap :global(.home-assistant) { display: flex; flex-direction: column; gap: .75rem; }
+.dashboardWrap :global(.home-assistant .button) { margin-top: auto; }
+.dashboardWrap :global(.home-assistant p) { margin: 0; }
+.dashboardWrap :global(.home-actions) { display: flex; flex-direction: column; justify-content: center; }
+.dashboardWrap :global(.intelligence-dashboard),
+.dashboardWrap :global(.intelligence-dashboard > *),
+.dashboardWrap :global(.panel-card),
+.dashboardWrap :global(.panel-header > *) { min-width: 0; }
+.dashboardWrap :global(.intelligence-grid-4) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.dashboardWrap :global(.intelligence-grid-2) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.dashboardWrap :global(.intelligence-split-layout) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; }
+.dashboardWrap :global(.dashboard-section-header),
+.dashboardWrap :global(.panel-header),
+.dashboardWrap :global(.model-tabs-bar) { flex-wrap: wrap; gap: .75rem; }
+.dashboardWrap :global(.panel-header h3) { line-height: 1.4; }
+.dashboardWrap :global(.panel-sub),
+.dashboardWrap :global(.stat-hint) { font-size: var(--lf-type-xs); line-height: var(--lf-line-body); }
+.dashboardWrap :global(.panel-card) { padding: clamp(1rem, 2vw, 1.5rem); }
+.dashboardWrap :global(.glass-table) { width: 100%; table-layout: fixed; }
+.dashboardWrap :global(.glass-table th),
+.dashboardWrap :global(.glass-table td) { overflow-wrap: anywhere; }
+.dashboardWrap :global(.model-tab-btn) { min-height: 44px; white-space: normal; text-align: start; }
+.dashboardWrap :global(.stat-card) { min-height: 140px; border-radius: var(--lf-radius-md); }
+.dashboardWrap :global(.stat-value) { font-size: clamp(1.3rem, 2.2vw, 1.8rem); overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .dashboardWrap :global(.dashboard-heading__actions) { display: grid; width: 100%; }
+  .dashboardWrap :global(.horizontal-nav-tabs) { justify-content: start; gap: .25rem; }
+  .dashboardWrap :global(.nav-tab), .dashboardWrap :global(.nav-disclosure summary) { min-height: 44px; padding-inline: .65rem; }
+  .dashboardWrap :global(.model-tabs-bar) { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .dashboardWrap :global(.section-badge-cluster) { justify-content: start; }
+  .dashboardWrap :global(.simulator-grid) { grid-template-columns: minmax(0, 1fr); }
+}
+.pending { min-height:400px; display:grid; place-items:center; color:var(--lf-text-secondary); }
+.dashboardWrap[data-view="assistant"] :global(.recent-card) { max-width:960px; margin-inline:auto; width:100%; }
+.dashboardWrap[data-view="assistant"] :global(.recent-card > form) { padding:clamp(1rem,3vw,2rem); }
+.dashboardWrap[data-view="assistant"] :global(textarea) { min-height:104px; font-size:1rem; line-height:1.6; }
+.dashboardWrap[data-view="assistant"] :global(.form-card) { border-radius:var(--lf-radius-md); }
+.dashboardWrap[data-view="spending"] :global(.account-grid) { grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); }
+.dashboardWrap[data-view="spending"] :global(.table-scroll) { max-width:100%; }
+.dashboardWrap[data-view="accounts"] :global(.account-grid) { align-items:stretch; }
+/* These controller-owned views still inherited pale legacy surfaces. Keep their correction local. */
+.dashboardWrap:is([data-view="assistant"],[data-view="spending"],[data-view="risk"]) :global(.recent-card),
+.dashboardWrap :global(.transaction-detail-panel) {
+  background:var(--lf-surface-solid); color:var(--lf-text-primary);
+  border:1px solid var(--lf-border-glass); border-radius:var(--lf-radius-lg); box-shadow:var(--lf-shadow-card);
+}
+.dashboardWrap:is([data-view="assistant"],[data-view="spending"],[data-view="risk"]) :global(.form-card) {
+  background:var(--lf-bg-canvas) !important; box-shadow:none !important;
+}
+.dashboardWrap :global(.review-summary-card), .dashboardWrap :global(.empty-state) {
+  background:var(--lf-bg-surface-2); color:var(--lf-text-secondary); border-color:var(--lf-border-subtle);
+}
+.dashboardWrap :global(.review-summary-card--active) { border-color:var(--lf-accent-cyan); }
+.dashboardWrap :global(.review-summary-grid small), .dashboardWrap :global(.receipt-grid small) { color:var(--lf-text-muted); }
+.dashboardWrap :global(.review-summary-grid b), .dashboardWrap :global(.receipt-grid b) { color:var(--lf-text-primary); }
+.dashboardWrap :global(.empty-state > span) { background:var(--lf-bg-surface-3); color:var(--lf-accent-cyan); }
+.dashboardWrap:is([data-view="assistant"],[data-view="spending"],[data-view="risk"]) :global(.section-bar p) { color:var(--lf-text-secondary); line-height:1.6; }
+.dashboardWrap[data-view="assistant"] :global(.form-card input) { min-height:48px; font-size:1rem; line-height:1.5; }
+.dashboardWrap[data-view="assistant"] :global(.empty-state) { min-height:200px; display:grid; align-content:center; gap:.75rem; }
+.dashboardWrap[data-view="assistant"] :global(.empty-state h3), .dashboardWrap[data-view="assistant"] :global(.empty-state p) { margin:0; }
+@media(max-width:640px) {
+ .dashboardWrap[data-view="spending"] :global(.table-scroll table), .dashboardWrap[data-view="spending"] :global(.table-scroll tbody) { display:block; min-width:0; width:100%; }
+ .dashboardWrap[data-view="spending"] :global(.table-scroll thead) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+ .dashboardWrap[data-view="spending"] :global(.table-scroll tr) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:1rem; padding:.6rem; border:1px solid var(--lf-border-subtle); border-radius:var(--lf-radius-md); }
+ .dashboardWrap[data-view="spending"] :global(.table-scroll td) { padding:.65rem; min-width:0; white-space:normal; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+ .dashboardWrap[data-view="spending"] :global(.table-scroll td)::before { content:attr(data-label); display:block; color:var(--lf-text-muted); font-size:.6875rem; margin-bottom:.4rem; }
+ .dashboardWrap[data-view="spending"] :global(.table-scroll td:first-child), .dashboardWrap[data-view="spending"] :global(.table-scroll td:last-child) { grid-column:1/-1; }
+}
