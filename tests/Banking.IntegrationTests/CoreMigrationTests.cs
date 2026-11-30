@@ -19,7 +19,7 @@ public sealed class CoreMigrationTests
     [Fact]
     public async Task Additive_upgrade_preserves_existing_financial_data_and_enables_reversal_and_history()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();
         await postgres.StartAsync();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {

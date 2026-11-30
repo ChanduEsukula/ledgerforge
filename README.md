@@ -1,6 +1,6 @@
 # LedgerForge — Financial Infrastructure, Double-Entry Ledger & Applied ML Platform
 
-**LedgerForge** is a production-styled financial infrastructure and applied ML/AI engineering portfolio project built with **.NET 10 (C#)**, **PostgreSQL 16 (Neon Serverless)**, **Python 3.13 (FastAPI / scikit-learn / PyTorch / SHAP)**, **React 19 + TypeScript**, and **Azure Container Apps (Bicep IaC + GitHub Actions OIDC)**.
+**LedgerForge** is a production-styled financial infrastructure and applied ML/AI engineering portfolio project built with **.NET 10 (C#)**, **PostgreSQL 18 (Neon Serverless)**, **Python 3.13 (FastAPI / scikit-learn / PyTorch / SHAP)**, **React 19 + TypeScript**, and **Azure Container Apps (Bicep IaC + GitHub Actions OIDC)**.
 
 > **Educational Portfolio Notice:** LedgerForge is a non-commercial graduate student engineering project using 100% synthetic/fictional data. It does not process real money or real customer PII.
 
@@ -73,7 +73,7 @@ python3 -m unittest deploy/azure/test-migration-gate.py deploy/azure/test-deploy
 
 | Scope | Status | Details |
 |---|---|---|
-| **Local Automated Verification** | **Verified (`750 / 750` passed)** | 224 .NET unit, 5 architecture, 274 Testcontainers PG 16/RMQ 3/Redis 7 integration, 144 Python ML, 68 Playwright E2E, 18 Azure script, 17 repo script tests; API & ML Docker builds; `az bicep build`; 0 NuGet/npm CVEs. |
+| **Local Automated Verification** | **Verified (`750 / 750` passed)** | 224 .NET unit, 5 architecture, 274 Testcontainers PG 18/RMQ 3/Redis 7 integration, 144 Python ML, 68 Playwright E2E, 18 Azure script, 17 repo script tests; API & ML Docker builds; `az bicep build`; 0 NuGet/npm CVEs. |
 | **Live Cloud Verification (Neon + Azure)** | **Pending Phase 4 Deploy** | Live Neon TLS/PgBouncer/auto-suspend and live Azure Container Apps OIDC deployment are verified during Phase 4 cloud rollout. |
 
 **Explicit Limitations:**
@@ -89,7 +89,7 @@ python3 -m unittest deploy/azure/test-migration-gate.py deploy/azure/test-deploy
 |---|---|---|---|
 | **API + React SPA** | Azure Container Apps (`ledgerforge-api`, `0.5 vCPU / 1 GiB`) | `minReplicas: 0`, `maxReplicas: 2` | `$0.00 / mo` |
 | **Python ML Service** | Azure Container Apps (`ledgerforge-ml`, internal, `0.75 vCPU / 1.5 GiB`) | `minReplicas: 0`, `maxReplicas: 1` | `$0.00 / mo` |
-| **Database** | Neon PostgreSQL 16 Free (`aws-us-east-1`) | 5-min auto-suspend, 100 CU-h/mo, 1 GB | `$0.00 / mo` |
+| **Database** | Neon PostgreSQL 18 Free (`aws-us-east-1`) | 5-min auto-suspend, 100 CU-h/mo, 1 GB | `$0.00 / mo` |
 | **Migrations** | Azure Container Apps Manual Job (`ledgerforge-migrate`) | One-shot `--migrate-only` on deploy | `$0.00 / mo` |
 | **Worker & RabbitMQ** | Optional (`deployWorker=false` default; CloudAMQP LavinMQ Free for live demos) | Off between demos | `$0.00 / mo` |
 | **Logs & Registry** | Azure Log Analytics (`0.1 GB/day` cap < 5 GB free) + GHCR (`ghcr.io`) | Hard-capped | `$0.00 / mo` |

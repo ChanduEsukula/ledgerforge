@@ -2,8 +2,8 @@
 
 **Database Provider:** Neon Serverless PostgreSQL (Free Tier — `$0.00/month`)  
 **Target Region:** `aws-us-east-1` (lowest cross-cloud latency to Azure `eastus2`)  
-**PostgreSQL Version:** 16  
-**Local vs. Cloud Verification Status:** All EF Core migrations, triggers, advisory locks, and isolation tests are verified locally against PostgreSQL 16 (Testcontainers). **Live Neon cloud verification must be executed by the operator after creating the Neon project below.**
+**PostgreSQL Version:** 18 (verified locally on `postgres:18-alpine` — 274/274 integration tests passing; cloud target Neon PostgreSQL 18.7)  
+**Local vs. Cloud Verification Status:** All EF Core migrations, triggers, advisory locks, and isolation tests are verified locally against PostgreSQL 18 (Testcontainers). **Live Neon cloud verification must be executed by the operator after creating/configuring the Neon project below.**
 
 ---
 

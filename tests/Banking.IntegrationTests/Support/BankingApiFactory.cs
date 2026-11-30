@@ -18,7 +18,7 @@ public sealed class BankingApiFactory : WebApplicationFactory<Program>, IAsyncLi
 
     private readonly string _signingKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:16-alpine")
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18-alpine")
         .WithDatabase("banking_api_tests")
         .WithUsername("banking")
         .WithPassword("banking")
