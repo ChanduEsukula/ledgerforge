@@ -151,6 +151,31 @@ export interface TransferEvidenceObservation {
   observedAt: string
   facts: Record<string, unknown>
 }
+export interface JournalPosting {
+  postingId: string
+  ledgerAccountId: string
+  bankingAccountId: string | null
+  accountType: string
+  direction: 'Debit' | 'Credit' | string
+  amountMinorUnits: number
+  amount: number
+  currency: string
+}
+
+export interface JournalEntryDetail {
+  journalEntryId: string
+  operationType: string
+  operationId: string
+  currency: string
+  totalDebitsMinorUnits: number
+  totalCreditsMinorUnits: number
+  totalDebits: number
+  totalCredits: number
+  isBalanced: boolean
+  occurredOn: string
+  postings: JournalPosting[]
+}
+
 export interface TransferEvidenceBundle {
   transferId: string
   generatedAt: string
@@ -676,6 +701,31 @@ class BankingApi {
       { question: question?.trim() || null },
       undefined,
       'POST',
+    )
+  }
+
+  async getLedgerJournalForOperation(
+    accountKey: AccountId,
+    operationId: string,
+  ): Promise<JournalEntryDetail | null> {
+    const session = this.activeSession()
+    const accountId = session.accounts[accountKey === 'checking' ? 0 : 1]?.accountId
+    if (!accountId) {
+      return null
+    }
+    const paged = await this.request<{
+      items: Array<{
+        journalEntryId: string
+        operationId: string
+      }>
+    }>(`ledger/accounts/${accountId}/entries?page=1&pageSize=100`, session)
+    const match = paged.items.find((entry) => entry.operationId === operationId)
+    if (!match) {
+      return null
+    }
+    return this.request<JournalEntryDetail>(
+      `ledger/journal-entries/${match.journalEntryId}`,
+      session,
     )
   }
 

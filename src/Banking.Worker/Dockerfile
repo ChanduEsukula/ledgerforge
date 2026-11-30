@@ -9,7 +9,7 @@ COPY src/Banking.Application/Banking.Application.csproj src/Banking.Application/
 COPY src/Banking.Domain/Banking.Domain.csproj src/Banking.Domain/
 COPY src/Banking.Infrastructure/Banking.Infrastructure.csproj src/Banking.Infrastructure/
 RUN dotnet restore src/Banking.Worker/Banking.Worker.csproj
-COPY . .
+COPY src/ src/
 RUN dotnet publish src/Banking.Worker/Banking.Worker.csproj -c Release -o /app/publish --no-restore
 
 FROM runtime AS final

@@ -95,6 +95,7 @@ public sealed class DemoSessionFilter(
         var allowedRead = (action.ControllerName, action.ActionName) is
             ("Accounts", "GetAccounts") or ("Accounts", "GetById")
             or ("Statement", "GetStatement") or ("Transfers", "GetById")
+            or ("Ledger", "GetAccountEntries") or ("Ledger", "GetJournalEntryById")
             or ("Assistant", "SendMessage")
             or ("Planning", "GetSpendingSummary")
             or ("Planning", "UpsertBudget")

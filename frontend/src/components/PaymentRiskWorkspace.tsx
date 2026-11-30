@@ -8,6 +8,7 @@ import {
 import {
   bankingApi,
   type AssistantResponse,
+  type JournalEntryDetail,
   type PaymentRiskAssessment,
   type Transaction,
 } from "../services/bankingApi"
@@ -137,13 +138,47 @@ export function TransactionDetailInspector({
   const [explanation, setExplanation] = useState<AssistantResponse | null>(null)
   const [explaining, setExplaining] = useState(false)
   const [detailError, setDetailError] = useState("")
+  const [journalEntry, setJournalEntry] = useState<JournalEntryDetail | null>(null)
+  const [journalLoading, setJournalLoading] = useState(false)
+  const [journalError, setJournalError] = useState("")
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
     setExplanation(null)
     setDetailError("")
+    setJournalEntry(null)
+    setJournalError("")
     closeButtonRef.current?.focus()
-  }, [transaction.id])
+
+    const accountKey =
+      transaction.source === "checking" || transaction.source === "savings"
+        ? transaction.source
+        : transaction.destination === "checking" || transaction.destination === "savings"
+          ? transaction.destination
+          : null
+
+    if (!accountKey) return
+    let active = true
+    setJournalLoading(true)
+    bankingApi
+      .getLedgerJournalForOperation(accountKey, transaction.id)
+      .then((entry) => {
+        if (active) {
+          setJournalEntry(entry)
+          setJournalLoading(false)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setJournalError("Could not load double-entry journal postings for this operation.")
+          setJournalLoading(false)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [transaction.id, transaction.source, transaction.destination])
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -251,8 +286,66 @@ export function TransactionDetailInspector({
         </div>
         <div>
           <small>Ledger Settlement</small>
-          <b>{transaction.status} (Double-Entry Journal)</b>
+          <b>
+            {journalEntry
+              ? `${transaction.status} · ${journalEntry.isBalanced ? "Balanced (Σ Debits = Σ Credits)" : "Imbalanced"}`
+              : `${transaction.status} (Double-Entry Journal)`}
+          </b>
         </div>
+      </div>
+
+      <div className="review-summary-card" aria-label="Double-entry journal postings">
+        <div className="section-bar">
+          <div>
+            <span className="kicker">DOUBLE-ENTRY JOURNAL (LIVE LEDGER API)</span>
+            <h4>
+              {journalLoading
+                ? "Loading journal postings…"
+                : journalEntry
+                  ? `${journalEntry.operationType} · ${journalEntry.isBalanced ? "Balanced" : "Unbalanced"}`
+                  : "Journal Postings"}
+            </h4>
+            {journalEntry ? (
+              <small>
+                Journal ID: <code>{journalEntry.journalEntryId}</code> · Debits:{" "}
+                <strong className="tabular-nums">{formatUsd(journalEntry.totalDebits)}</strong> · Credits:{" "}
+                <strong className="tabular-nums">{formatUsd(journalEntry.totalCredits)}</strong> ({journalEntry.currency})
+              </small>
+            ) : null}
+          </div>
+          {journalEntry ? (
+            <span className="pill-badge pill-badge--primary">
+              {journalEntry.isBalanced ? "Σ D = Σ C Verified" : "Balance Mismatch"}
+            </span>
+          ) : null}
+        </div>
+
+        {journalError ? <p className="detail-error">{journalError}</p> : null}
+
+        {!journalLoading && !journalError && journalEntry ? (
+          <div className="receipt-grid">
+            {journalEntry.postings.map((posting) => (
+              <div key={posting.postingId}>
+                <small>
+                  {posting.direction.toUpperCase()} · {posting.accountType}
+                </small>
+                <b className="tabular-nums">
+                  {posting.direction === "Debit" ? "DR " : "CR "}
+                  {formatUsd(posting.amount)} {posting.currency}
+                </b>
+                <small>
+                  Ledger Acct: <code>{posting.ledgerAccountId.slice(0, 8)}…</code>
+                </small>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {!journalLoading && !journalError && !journalEntry ? (
+          <p className="empty-copy">
+            No matching double-entry journal entry was returned for this operation.
+          </p>
+        ) : null}
       </div>
 
       {assessment ? (
