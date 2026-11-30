@@ -69,6 +69,20 @@ python3 -m unittest deploy/azure/test-migration-gate.py deploy/azure/test-deploy
 
 ---
 
+## Verification Status & Engineering Limitations
+
+| Scope | Status | Details |
+|---|---|---|
+| **Local Automated Verification** | **Verified (`750 / 750` passed)** | 224 .NET unit, 5 architecture, 274 Testcontainers PG 16/RMQ 3/Redis 7 integration, 144 Python ML, 68 Playwright E2E, 18 Azure script, 17 repo script tests; API & ML Docker builds; `az bicep build`; 0 NuGet/npm CVEs. |
+| **Live Cloud Verification (Neon + Azure)** | **Pending Phase 4 Deploy** | Live Neon TLS/PgBouncer/auto-suspend and live Azure Container Apps OIDC deployment are verified during Phase 4 cloud rollout. |
+
+**Explicit Limitations:**
+- LedgerForge is a non-commercial educational portfolio project using synthetic/fictional USD units. It is **not** PCI-DSS/SOC2 certified and does **not** process real money or real payment rails.
+- Optional background worker (`deployWorker=false`) and OpenAI LLM endpoints (`MoneyAssistant__Enabled=false`, `Investigations__Enabled=false`) are disabled by default in public cloud demo mode to prevent idle billing and uncontrolled API spend. When the worker is disabled, `outbox_messages` rows are not published to RabbitMQ, and expired demo-owned pending outbox rows are bounded via structured JSONB pruning.
+- `$0.00/mo` idle/demo hosting is a FinOps target within current Azure and Neon free grants, **not a guarantee** — always configure Azure Cost Management budget alerts.
+
+---
+
 ## Cloud Hosting Summary (Target `$0.00/mo` Idle & Demo)
 
 | Component | Cloud Service | Scaling / Cap | Idle / Demo Est. |
