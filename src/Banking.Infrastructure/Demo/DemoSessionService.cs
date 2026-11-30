@@ -44,6 +44,24 @@ internal sealed class DemoSessionService(
             return null;
         }
 
+        if (options.PruneExpiredPendingOutboxHours > 0)
+        {
+            var outboxCutoff = now.AddHours(-options.PruneExpiredPendingOutboxHours);
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                DELETE FROM outbox_messages
+                WHERE id IN (
+                    SELECT id
+                    FROM outbox_messages
+                    WHERE status = 'Pending'
+                      AND occurred_on < {outboxCutoff}
+                    ORDER BY occurred_on
+                    LIMIT 200
+                )
+                """,
+                cancellationToken);
+        }
+
         var id = Guid.NewGuid();
         var email = $"demo-{id:N}@ledgerforge.invalid";
         var user = new UserRecord

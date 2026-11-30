@@ -45,11 +45,24 @@ def check():
         platform = (directory / 'platform.bicep').read_text()
         apps = (directory / 'applications.bicep').read_text()
         job = (directory / 'migration.bicep').read_text()
-        for expected in ["phase string = 'migration'", "if (phase == 'application')", "apiImage: apiImage"]:
+        for expected in ["phase string = 'migration'", "if (phase == 'application')", "apiImage: apiImage", "param deployWorker bool = false"]:
             assert expected in main, (directory, expected)
         for expected in ["publicNetworkAccess: 'Disabled'", "Microsoft.DBforPostgreSQL/flexibleServers", "privateDnsZoneArmResourceId", "workloadProfileType: 'Consumption'"]:
             assert expected in platform, (directory, expected)
-        for expected in ["allowInsecure: false", "'/health/live'", "'/health/ready'", "minReplicas: 0", "maxReplicas: 2", "minReplicas: 1", "'5671'", "'RabbitMq__UseSsl'"]:
+        for expected in [
+            "allowInsecure: false",
+            "'/health/live'",
+            "'/health/ready'",
+            "minReplicas: 0",
+            "maxReplicas: 2",
+            "if (deployWorker)",
+            "minReplicas: 1",
+            "'5671'",
+            "'RabbitMq__UseSsl'",
+            "'ForwardedHeaders__TrustPrivateNetworkProxies'",
+            "'Demo__AllowAdminLogin'",
+            "'Demo__PruneExpiredPendingOutboxHours'",
+        ]:
             assert expected in apps, (directory, expected)
         for text in [apps, job]:
             assert "name: 'MoneyAssistant__Enabled'" in text and "name: 'Investigations__Enabled'" in text
@@ -57,7 +70,18 @@ def check():
             assert 'passwordSecretRef' in text
         for expected in ["triggerType: 'Manual'", 'replicaTimeout: 300', 'replicaRetryLimit: 1', "'--migrate-only'", 'image: apiImage']:
             assert expected in job, (directory, expected)
-    print(f'PASS: {len(FILES)} Bicep files satisfy bounded text/structure policy checks (not compilation).')
+
+    workflow_path = ROOT / '.github/workflows/azure-deploy.yml'
+    if workflow_path.is_file():
+        wf = workflow_path.read_text()
+        assert 'ghcr.io/${{ github.repository_owner }}' not in wf, 'GHCR tags must use lowercased owner_lc'
+        assert 'train_and_export_artifacts.py' in wf, 'azure-deploy.yml must export frozen ML artifacts before docker build'
+        assert 'deploy_worker:' in wf and 'default: false' in wf, 'deploy_worker must default to false'
+        scan_pos = wf.index('aquasecurity/trivy-action')
+        push_pos = wf.index('push: true')
+        assert scan_pos < push_pos, 'Trivy security scan must run before pushing images to GHCR'
+
+    print(f'PASS: {len(FILES)} Bicep files and azure-deploy.yml satisfy bounded text/structure policy checks (not compilation).')
     compiler = shutil.which('bicep')
     if compiler:
         with tempfile.TemporaryDirectory(prefix='ledgerforge-bicep-') as td:

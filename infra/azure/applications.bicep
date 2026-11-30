@@ -3,7 +3,8 @@ param prefix string
 param tags object
 param environmentId string
 param apiImage string
-param workerImage string
+param deployWorker bool = false
+param workerImage string = ''
 param mlImage string = ''
 @secure()
 param mlApiKey string = ''
@@ -13,12 +14,12 @@ param staticWebAppLocation string = 'eastus2'
 param runtimeConnection string
 @secure()
 param jwtSigningKey string
-param rabbitHost string
-param rabbitVhost string
+param rabbitHost string = ''
+param rabbitVhost string = ''
 @secure()
-param rabbitUsername string
+param rabbitUsername string = ''
 @secure()
-param rabbitPassword string
+param rabbitPassword string = ''
 param registryServer string
 @secure()
 param registryUsername string
@@ -108,8 +109,8 @@ resource ml 'Microsoft.App/containerApps@2025-01-01' = if (hasMlService) {
           name: 'ml'
           image: mlImage
           resources: {
-            cpu: json('0.5')
-            memory: '1Gi'
+            cpu: json('0.75')
+            memory: '1.5Gi'
           }
           env: [
             {
@@ -253,12 +254,24 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
               value: 'true'
             }
             {
+              name: 'Demo__AllowAdminLogin'
+              value: 'true'
+            }
+            {
               name: 'Demo__MaxSessionsPerDay'
               value: '100'
             }
             {
               name: 'Demo__MaxSessionsPerIpPerHour'
               value: '10'
+            }
+            {
+              name: 'Demo__PruneExpiredPendingOutboxHours'
+              value: deployWorker ? '0' : '24'
+            }
+            {
+              name: 'ForwardedHeaders__TrustPrivateNetworkProxies'
+              value: 'true'
             }
             {
               name: 'Jwt__Issuer'
@@ -273,17 +286,20 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
               secretRef: 'jwt-key'
             }
           ])
+          // Startup probe verifies PostgreSQL connectivity (/health/ready) once on cold start/rollout.
+          // Liveness and Readiness probes use /health/live (zero DB queries) so Neon PostgreSQL can
+          // auto-suspend after 5 minutes of inactivity and ACA can scale cleanly to zero.
           probes: [
             {
               type: 'Startup'
               httpGet: {
-                path: '/health/live'
+                path: '/health/ready'
                 port: 8080
                 scheme: 'HTTP'
               }
               periodSeconds: 5
-              timeoutSeconds: 2
-              failureThreshold: 60
+              timeoutSeconds: 5
+              failureThreshold: 12
             }
             {
               type: 'Liveness'
@@ -292,18 +308,18 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
                 port: 8080
                 scheme: 'HTTP'
               }
-              periodSeconds: 10
+              periodSeconds: 15
               timeoutSeconds: 2
               failureThreshold: 3
             }
             {
               type: 'Readiness'
               httpGet: {
-                path: '/health/ready'
+                path: '/health/live'
                 port: 8080
                 scheme: 'HTTP'
               }
-              periodSeconds: 5
+              periodSeconds: 15
               timeoutSeconds: 2
               failureThreshold: 3
             }
@@ -318,7 +334,10 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
   }
 }
 
-resource worker 'Microsoft.App/containerApps@2025-01-01' = {
+// Optional background outbox publisher & durable inbox consumer.
+// Disabled by default (deployWorker = false) because 5-second PostgreSQL polling prevents
+// Neon Free auto-suspend and exceeds ACA's monthly free compute grant if left running 24/7.
+resource worker 'Microsoft.App/containerApps@2025-01-01' = if (deployWorker) {
   name: '${prefix}-worker'
   location: location
   tags: tags

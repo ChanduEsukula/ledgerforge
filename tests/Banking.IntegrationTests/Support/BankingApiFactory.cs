@@ -117,6 +117,8 @@ public sealed class BankingApiFactory : WebApplicationFactory<Program>, IAsyncLi
 
                     ["Jwt:RefreshTokenDays"] = "7",
 
+                    ["Auth:PermitLimitPerMinute"] = "1000",
+
                     ["PaySimImport:Enabled"] = "true"
                 });
         });

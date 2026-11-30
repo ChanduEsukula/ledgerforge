@@ -20,16 +20,16 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install CPU-only PyTorch first to avoid pulling multi-GB CUDA runtime packages
+# Install CPU-only PyTorch (pinned to match artifact serialization environment)
 RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
-    torch
+    torch==2.15.0
 
 # Install pinned inference runtime dependencies matching artifact serialization versions
 RUN pip install --no-cache-dir \
     fastapi==0.136.1 \
     starlette==1.0.0 \
     uvicorn==0.46.0 \
-    pydantic>=2.8.0 \
+    pydantic==2.13.3 \
     numpy==2.3.1 \
     pandas==2.3.2 \
     scikit-learn==1.8.0 \

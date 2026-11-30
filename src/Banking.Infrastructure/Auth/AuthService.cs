@@ -2,6 +2,7 @@ using System.Data;
 using Banking.Application.Abstractions.Clock;
 using Banking.Application.Auth;
 using Banking.Application.Exceptions;
+using Banking.Infrastructure.Demo;
 using Banking.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -13,7 +14,8 @@ internal sealed class AuthService(
     IPasswordHasher passwordHasher,
     IRefreshTokenProtector refreshTokenProtector,
     IClock clock,
-    IOptions<JwtOptions> jwtOptions) : IAuthService
+    IOptions<JwtOptions> jwtOptions,
+    IOptions<DemoSessionOptions>? demoOptions = null) : IAuthService
 {
     public async Task<AuthResult> RegisterAsync(
         RegisterRequest request,
@@ -69,6 +71,12 @@ internal sealed class AuthService(
             throw new AuthenticationFailedException("Invalid email or password.");
         }
 
+        if (demoOptions?.Value.Enabled == true
+            && !string.Equals(user.Role, UserRoles.Admin, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AuthenticationFailedException("Invalid email or password.");
+        }
+
         var result = IssueTokens(user);
 
         dbContext.RefreshTokens.Add(CreateRefreshTokenRecord(user.Id, result.RefreshToken, result.RefreshTokenExpiresOn));
@@ -91,6 +99,12 @@ internal sealed class AuthService(
             .SingleOrDefaultAsync(token => token.TokenHash == tokenHash, cancellationToken);
 
         if (refreshToken is null || SyntheticUserIdentity.IsSyntheticUser(refreshToken.User) || !refreshToken.IsActive(clock.UtcNow))
+        {
+            throw new AuthenticationFailedException("Refresh token is invalid or expired.");
+        }
+
+        if (demoOptions?.Value.Enabled == true
+            && !string.Equals(refreshToken.User.Role, UserRoles.Admin, StringComparison.OrdinalIgnoreCase))
         {
             throw new AuthenticationFailedException("Refresh token is invalid or expired.");
         }

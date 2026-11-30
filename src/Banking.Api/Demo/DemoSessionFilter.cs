@@ -60,6 +60,18 @@ public sealed class DemoSessionFilter(
 
         if (session is null)
         {
+            var isAllowedAdminAuthRoute = !authenticated
+                && options.Value.Enabled
+                && options.Value.AllowAdminLogin
+                && action.ControllerTypeInfo.AsType() == typeof(AuthController)
+                && action.ActionName is nameof(AuthController.Login) or nameof(AuthController.Refresh);
+
+            if (isAllowedAdminAuthRoute)
+            {
+                await next();
+                return;
+            }
+
             if (options.Value.Enabled || isDemoScenario)
             {
                 Reject(context, authenticated ? 403 : 401, "An active demo session is required");

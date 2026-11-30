@@ -19,8 +19,11 @@ param phase string = 'migration'
 @description('Immutable linux/amd64 API container image (digest-pinned recommended for production rollouts).')
 param apiImage string
 
-@description('Immutable linux/amd64 background worker container image.')
-param workerImage string
+@description('Deploy optional background worker + RabbitMQ consumer (disabled by default to preserve $0 Neon and ACA free tiers; enable for live async-messaging demos).')
+param deployWorker bool = false
+
+@description('Immutable linux/amd64 background worker container image; required only when deployWorker is true.')
+param workerImage string = ''
 
 @description('Database hosting mode: external-neon (initial supported path: external PostgreSQL over TLS) or azure-postgres (future private VNet Flexible Server option; requires separate VNet role-bootstrap).')
 @allowed([
@@ -65,19 +68,19 @@ param runtimeConnection string
 @description('Base64-encoded HMAC-SHA256 JWT signing key (>= 32 bytes).')
 param jwtSigningKey string
 
-@description('External managed RabbitMQ hostname (AMQPS port 5671).')
-param rabbitHost string
+@description('External managed RabbitMQ hostname (AMQPS port 5671); required only when deployWorker is true.')
+param rabbitHost string = ''
 
-@description('RabbitMQ virtual host.')
-param rabbitVhost string
-
-@secure()
-@description('RabbitMQ username.')
-param rabbitUsername string
+@description('RabbitMQ virtual host; required only when deployWorker is true.')
+param rabbitVhost string = ''
 
 @secure()
-@description('RabbitMQ password.')
-param rabbitPassword string
+@description('RabbitMQ username; required only when deployWorker is true.')
+param rabbitUsername string = ''
+
+@secure()
+@description('RabbitMQ password; required only when deployWorker is true.')
+param rabbitPassword string = ''
 
 @description('Optional private container registry hostname (e.g., ghcr.io); leave empty for public images.')
 param registryServer string = ''
@@ -137,6 +140,7 @@ module applications 'applications.bicep' = if (phase == 'application') {
     tags: tags
     environmentId: platform.outputs.environmentId
     apiImage: apiImage
+    deployWorker: deployWorker
     workerImage: workerImage
     mlImage: mlImage
     mlApiKey: mlApiKey

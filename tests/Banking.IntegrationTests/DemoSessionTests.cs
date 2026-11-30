@@ -472,6 +472,97 @@ public sealed class DemoSessionTests(BankingApiFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    [Fact]
+    public async Task should_allow_admin_login_in_demo_mode_only_when_opted_in_and_still_block_customers_and_registration()
+    {
+        var adminEmail = $"admin-demo-{Guid.NewGuid():N}@example.com";
+        var customerEmail = $"cust-demo-{Guid.NewGuid():N}@example.com";
+        const string password = "StrongPassword123!";
+
+        using var standardClient = factory.CreateClient();
+        var regCust = await standardClient.PostAsJsonAsync("/api/v1/auth/register", new { email = customerEmail, password });
+        Assert.Equal(HttpStatusCode.Created, regCust.StatusCode);
+
+        var regAdmin = await standardClient.PostAsJsonAsync("/api/v1/auth/register", new { email = adminEmail, password });
+        Assert.Equal(HttpStatusCode.Created, regAdmin.StatusCode);
+
+        await factory.ExecuteDbContextAsync(async db =>
+        {
+            await db.Users
+                .Where(u => u.NormalizedEmail == adminEmail.ToLowerInvariant())
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Role, "Admin"));
+            return true;
+        });
+
+        using var host = CreateDemoHost(services =>
+            services.PostConfigure<DemoSessionOptions>(options => options.AllowAdminLogin = true));
+        using var demoClient = host.CreateClient();
+
+        // Public registration remains blocked in demo mode.
+        using var blockedRegister = await demoClient.PostAsJsonAsync("/api/v1/auth/register", new { email = $"new-{Guid.NewGuid():N}@example.com", password });
+        Assert.Equal(HttpStatusCode.Unauthorized, blockedRegister.StatusCode);
+
+        // Non-admin customer password login is rejected even with valid credentials.
+        using var blockedCustomerLogin = await demoClient.PostAsJsonAsync("/api/v1/auth/login", new { email = customerEmail, password });
+        Assert.Equal(HttpStatusCode.Unauthorized, blockedCustomerLogin.StatusCode);
+
+        // Admin login succeeds and grants access to admin reconciliation endpoint.
+        using var adminLogin = await demoClient.PostAsJsonAsync("/api/v1/auth/login", new { email = adminEmail, password });
+        Assert.Equal(HttpStatusCode.OK, adminLogin.StatusCode);
+        using var authDoc = await System.Text.Json.JsonDocument.ParseAsync(await adminLogin.Content.ReadAsStreamAsync());
+        var accessToken = authDoc.RootElement.GetProperty("accessToken").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(accessToken));
+        demoClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var reconcileResponse = await demoClient.GetAsync("/api/v1/ledger/reconciliation");
+        Assert.Equal(HttpStatusCode.OK, reconcileResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task should_prune_only_expired_pending_outbox_rows_when_configured_in_demo_mode()
+    {
+        var oldId = Guid.NewGuid();
+        var recentId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        await factory.ExecuteDbContextAsync(async db =>
+        {
+            db.OutboxMessages.Add(new OutboxMessageRecord
+            {
+                Id = oldId,
+                Type = "Test.Event",
+                Payload = "{}",
+                Headers = "{}",
+                OccurredOn = now.AddHours(-30),
+                Status = OutboxStatus.Pending,
+                CorrelationId = Guid.NewGuid()
+            });
+            db.OutboxMessages.Add(new OutboxMessageRecord
+            {
+                Id = recentId,
+                Type = "Test.Event",
+                Payload = "{}",
+                Headers = "{}",
+                OccurredOn = now.AddMinutes(-5),
+                Status = OutboxStatus.Pending,
+                CorrelationId = Guid.NewGuid()
+            });
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        using var host = CreateDemoHost(services =>
+            services.PostConfigure<DemoSessionOptions>(options => options.PruneExpiredPendingOutboxHours = 24));
+        using var client = host.CreateClient();
+        _ = await ProvisionAsync(client);
+
+        await factory.ExecuteDbContextAsync(async db =>
+        {
+            Assert.False(await db.OutboxMessages.AnyAsync(m => m.Id == oldId));
+            Assert.True(await db.OutboxMessages.AnyAsync(m => m.Id == recentId));
+            return true;
+        });
+    }
+
     private WebApplicationFactory<Program> CreateDemoHost(Action<IServiceCollection>? configure = null)
         => factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
         {

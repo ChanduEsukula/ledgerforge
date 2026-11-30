@@ -50,25 +50,7 @@ builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseReadinessHealthCheck>("database", tags: ["ready"]);
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.ForwardLimit = 1;
-
-    var configuredProxies = builder.Configuration
-        .GetSection("ForwardedHeaders:KnownProxies")
-        .Get<string[]>();
-
-    if (configuredProxies is not null)
-    {
-        foreach (var rawIp in configuredProxies)
-        {
-            if (IPAddress.TryParse(rawIp, out var proxyIp))
-            {
-                options.KnownProxies.Add(proxyIp);
-            }
-        }
-    }
-});
+    Banking.Api.Networking.ForwardedHeadersConfiguration.Configure(options, builder.Configuration));
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(options =>
@@ -310,6 +292,29 @@ builder.Services.AddRateLimiter(options =>
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = assistantPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    var authPermitLimit =
+        int.TryParse(builder.Configuration["Auth:PermitLimitPerMinute"], out var configuredAuthLimit)
+        && configuredAuthLimit is >= 1 and <= 10_000
+            ? configuredAuthLimit
+            : 10;
+
+    options.AddPolicy("AuthLimiter", context =>
+    {
+        var partitionKey =
+            context.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"auth:{partitionKey}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = authPermitLimit,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

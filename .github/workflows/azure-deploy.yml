@@ -27,6 +27,11 @@ on:
         required: true
         default: true
         type: boolean
+      deploy_worker:
+        description: 'Deploy optional background worker + RabbitMQ consumer (off by default to preserve $0 Neon/ACA free tiers)'
+        required: true
+        default: false
+        type: boolean
       deploy_static_web_app:
         description: 'Provision optional Azure Static Web Apps Free tier'
         required: true
@@ -63,8 +68,106 @@ jobs:
           python3 -m unittest deploy/azure/test-migration-gate.py -v
           az bicep build --file infra/azure/main.bicep --stdout > /dev/null
 
+      - name: Normalize GHCR owner name (lowercase OCI repository requirement)
+        id: meta_init
+        run: |
+          set -Eeuo pipefail
+          owner_lc="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "owner_lc=${owner_lc}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate reproducible frozen ML model artifacts & SHA-256 manifest
+        if: ${{ inputs.deploy_ml_service }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Export and verify frozen ML artifacts before Docker build
+        if: ${{ inputs.deploy_ml_service }}
+        run: |
+          set -Eeuo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+          python -m pip install -e ./ml
+          python ml/scripts/train_and_export_artifacts.py
+          test -f ml/artifacts/manifest.json
+          test -f ml/artifacts/evaluation_artifacts.json
+          test -f ml/artifacts/models/hist_gradient_boosting.joblib
+          test -f ml/artifacts/models/autoencoder.joblib
+          test -f ml/artifacts/models/isolation_forest.joblib
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      # Build local images first and run blocking Trivy CRITICAL/HIGH scans BEFORE publishing to GHCR.
+      - name: Build Banking.Api image locally for pre-publish scan (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Banking.Api/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ledgerforge-api:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan Banking.Api image for CRITICAL/HIGH vulnerabilities (Trivy, pre-publish gate)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ledgerforge-api:scan
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Build Banking.Worker image locally for pre-publish scan (linux/amd64, optional)
+        if: ${{ inputs.deploy_worker }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Banking.Worker/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ledgerforge-worker:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan Banking.Worker image for CRITICAL/HIGH vulnerabilities (Trivy, pre-publish gate)
+        if: ${{ inputs.deploy_worker }}
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ledgerforge-worker:scan
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Build ledgerforge-ml image locally for pre-publish scan (linux/amd64, optional)
+        if: ${{ inputs.deploy_ml_service }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ml
+          file: ml/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ledgerforge-ml:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan ledgerforge-ml image for CRITICAL/HIGH vulnerabilities (Trivy, pre-publish gate)
+        if: ${{ inputs.deploy_ml_service }}
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ledgerforge-ml:scan
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
 
       - name: Log in to GitHub Container Registry (GHCR)
         uses: docker/login-action@v3
@@ -73,7 +176,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push Banking.Api image (linux/amd64)
+      - name: Push scanned Banking.Api image to GHCR (linux/amd64)
         id: build_api
         uses: docker/build-push-action@v6
         with:
@@ -81,23 +184,22 @@ jobs:
           file: src/Banking.Api/Dockerfile
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/ledgerforge-api:sha-${{ github.sha }}
+          tags: ghcr.io/${{ steps.meta_init.outputs.owner_lc }}/ledgerforge-api:sha-${{ github.sha }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
 
-      - name: Build and push Banking.Worker image (linux/amd64)
+      - name: Push scanned Banking.Worker image to GHCR (linux/amd64, optional)
         id: build_worker
+        if: ${{ inputs.deploy_worker }}
         uses: docker/build-push-action@v6
         with:
           context: .
           file: src/Banking.Worker/Dockerfile
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/ledgerforge-worker:sha-${{ github.sha }}
+          tags: ghcr.io/${{ steps.meta_init.outputs.owner_lc }}/ledgerforge-worker:sha-${{ github.sha }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
 
-      - name: Build and push ledgerforge-ml image (linux/amd64, optional)
+      - name: Push scanned ledgerforge-ml image to GHCR (linux/amd64, optional)
         id: build_ml
         if: ${{ inputs.deploy_ml_service }}
         uses: docker/build-push-action@v6
@@ -106,50 +208,20 @@ jobs:
           file: ml/Dockerfile
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/ledgerforge-ml:sha-${{ github.sha }}
+          tags: ghcr.io/${{ steps.meta_init.outputs.owner_lc }}/ledgerforge-ml:sha-${{ github.sha }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      # Block deployment on any fixable CRITICAL or HIGH vulnerability across ALL deployed images.
-      # Narrowly scoped exception: ignore-unfixed: true ignores only upstream OS/library CVEs with no released patch.
-      - name: Scan Banking.Api image for CRITICAL/HIGH vulnerabilities (Trivy, blocking)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/ledgerforge-api@${{ steps.build_api.outputs.digest }}
-          format: 'table'
-          exit-code: '1'
-          ignore-unfixed: true
-          vuln-type: 'os,library'
-          severity: 'CRITICAL,HIGH'
-
-      - name: Scan Banking.Worker image for CRITICAL/HIGH vulnerabilities (Trivy, blocking)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/ledgerforge-worker@${{ steps.build_worker.outputs.digest }}
-          format: 'table'
-          exit-code: '1'
-          ignore-unfixed: true
-          vuln-type: 'os,library'
-          severity: 'CRITICAL,HIGH'
-
-      - name: Scan ledgerforge-ml image for CRITICAL/HIGH vulnerabilities (Trivy, blocking)
-        if: ${{ inputs.deploy_ml_service }}
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/ledgerforge-ml@${{ steps.build_ml.outputs.digest }}
-          format: 'table'
-          exit-code: '1'
-          ignore-unfixed: true
-          vuln-type: 'os,library'
-          severity: 'CRITICAL,HIGH'
 
       - name: Export immutable digest-pinned image references
         id: meta
         run: |
           set -Eeuo pipefail
-          owner_lc="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          owner_lc="${{ steps.meta_init.outputs.owner_lc }}"
           echo "api_image=ghcr.io/${owner_lc}/ledgerforge-api@${{ steps.build_api.outputs.digest }}" >> "$GITHUB_OUTPUT"
-          echo "worker_image=ghcr.io/${owner_lc}/ledgerforge-worker@${{ steps.build_worker.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.deploy_worker }}" = "true" ]; then
+            echo "worker_image=ghcr.io/${owner_lc}/ledgerforge-worker@${{ steps.build_worker.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "worker_image=" >> "$GITHUB_OUTPUT"
+          fi
           if [ "${{ inputs.deploy_ml_service }}" = "true" ]; then
             echo "ml_image=ghcr.io/${owner_lc}/ledgerforge-ml@${{ steps.build_ml.outputs.digest }}" >> "$GITHUB_OUTPUT"
           else
@@ -230,6 +302,7 @@ jobs:
               phase="migration" \
               databaseMode="external-neon" \
               apiImage="${{ needs.build-scan-publish.outputs.api_image }}" \
+              deployWorker=${{ inputs.deploy_worker }} \
               workerImage="${{ needs.build-scan-publish.outputs.worker_image }}" \
               mlImage="${{ needs.build-scan-publish.outputs.ml_image }}" \
               mlApiKey="$ML_API_KEY" \
@@ -278,6 +351,7 @@ jobs:
               phase="application" \
               databaseMode="external-neon" \
               apiImage="${{ needs.build-scan-publish.outputs.api_image }}" \
+              deployWorker=${{ inputs.deploy_worker }} \
               workerImage="${{ needs.build-scan-publish.outputs.worker_image }}" \
               mlImage="${{ needs.build-scan-publish.outputs.ml_image }}" \
               mlApiKey="$ML_API_KEY" \

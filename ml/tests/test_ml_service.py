@@ -208,3 +208,57 @@ def test_rate_limit_enforced(monkeypatch: pytest.MonkeyPatch, client: TestClient
     assert third.status_code == 429
     assert "Retry-After" in third.headers
     rate_limiter.reset()
+
+
+def test_registry_fails_closed_in_production_when_artifacts_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    from ledgerforge_ml.service.registry import ModelRegistry
+
+    monkeypatch.setenv("LEDGERFORGE_ML_ENV", "production")
+    monkeypatch.setenv("LEDGERFORGE_ML_ARTIFACTS_DIR", str(tmp_path / "missing"))
+    reg = ModelRegistry()
+    with pytest.raises(RuntimeError, match="frozen model artifacts are missing"):
+        reg.initialize()
+    assert reg.is_initialized is False
+
+
+def test_registry_fails_closed_in_production_on_manifest_sha256_tampering(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    import shutil
+    from pathlib import Path
+    from ledgerforge_ml.service.registry import ModelRegistry
+
+    source_artifacts = Path(__file__).resolve().parents[1] / "artifacts"
+    staged = tmp_path / "artifacts"
+    shutil.copytree(source_artifacts, staged)
+
+    # Tamper with a single byte of hist_gradient_boosting.joblib without updating manifest.json
+    target_model = staged / "models" / "hist_gradient_boosting.joblib"
+    target_model.write_bytes(target_model.read_bytes() + b"\x00")
+
+    monkeypatch.setenv("LEDGERFORGE_ML_ENV", "production")
+    monkeypatch.setenv("LEDGERFORGE_ML_ARTIFACTS_DIR", str(staged))
+    reg = ModelRegistry()
+    with pytest.raises(RuntimeError, match="SHA-256 integrity check failed"):
+        reg.initialize()
+    assert reg.is_initialized is False
+
+
+def test_registry_loads_verified_frozen_artifacts_in_production_without_training(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ledgerforge_ml.service.registry import ModelRegistry
+
+    monkeypatch.setenv("LEDGERFORGE_ML_ENV", "production")
+    monkeypatch.delenv("LEDGERFORGE_ML_ARTIFACTS_DIR", raising=False)
+    reg = ModelRegistry()
+
+    def _forbid_training() -> None:
+        raise AssertionError("Production startup must never invoke online synthesis/training")
+
+    monkeypatch.setattr(reg, "_initialize_from_synthesis", _forbid_training)
+    reg.initialize()
+    assert reg.is_initialized is True
+    assert reg.loaded_from_disk is True

@@ -74,8 +74,10 @@ public static class DependencyInjection
             {
                 var section = configuration.GetSection("Demo");
                 options.Enabled = bool.TryParse(section["Enabled"], out var enabled) && enabled;
+                options.AllowAdminLogin = bool.TryParse(section["AllowAdminLogin"], out var allowAdminLogin) && allowAdminLogin;
                 options.MaxSessionsPerDay = int.TryParse(section["MaxSessionsPerDay"] ?? "100", out var daily) ? daily : 0;
                 options.MaxSessionsPerIpPerHour = int.TryParse(section["MaxSessionsPerIpPerHour"] ?? "5", out var hourly) ? hourly : 0;
+                options.PruneExpiredPendingOutboxHours = int.TryParse(section["PruneExpiredPendingOutboxHours"] ?? "0", out var pruneHours) && pruneHours > 0 ? pruneHours : 0;
             })
             .Validate(options => options.MaxSessionsPerDay > 0 && options.MaxSessionsPerIpPerHour > 0,
                 "Demo provisioning limits must be positive.")

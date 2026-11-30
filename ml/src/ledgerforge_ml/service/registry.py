@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
+import os
 from pathlib import Path
 import time
 from typing import Any
@@ -49,16 +52,27 @@ class ModelRegistry:
         self.loaded_from_disk: bool = False
 
     def initialize(self) -> None:
-        """Initializes models by loading frozen disk artifacts or running reproducible synthesis."""
+        """Initializes models by loading integrity-verified frozen disk artifacts.
+
+        In production (LEDGERFORGE_ML_ENV=production), missing or tampered artifacts fail
+        closed immediately — models are never retrained during application startup.
+        """
         if self.is_initialized:
             return
 
         t0 = time.perf_counter()
         logger.info("Initializing LedgerForge ML Model Registry...")
 
-        artifacts_base = Path(__file__).resolve().parents[3] / "artifacts"
+        configured_dir = os.environ.get("LEDGERFORGE_ML_ARTIFACTS_DIR", "").strip()
+        artifacts_base = (
+            Path(configured_dir).resolve()
+            if configured_dir
+            else Path(__file__).resolve().parents[3] / "artifacts"
+        )
         models_dir = artifacts_base / "models"
         eval_json_path = artifacts_base / "evaluation_artifacts.json"
+        manifest_path = artifacts_base / "manifest.json"
+        is_production = os.environ.get("LEDGERFORGE_ML_ENV", "development").strip().lower() == "production"
 
         # Check if serialized artifacts exist on disk
         has_disk_artifacts = (
@@ -70,19 +84,57 @@ class ModelRegistry:
 
         if has_disk_artifacts:
             try:
+                self._verify_artifact_manifest(models_dir, manifest_path)
                 self._load_from_artifacts(models_dir, eval_json_path)
                 self.loaded_from_disk = True
                 t1 = time.perf_counter()
                 self.is_initialized = True
-                logger.info("Model Registry loaded frozen disk artifacts in %.2f seconds.", t1 - t0)
+                logger.info("Model Registry loaded verified frozen disk artifacts in %.2f seconds.", t1 - t0)
                 return
             except Exception as exc:
-                logger.warning("Failed to load disk artifacts (%s); falling back to online training: %s", exc, exc)
+                if is_production:
+                    raise RuntimeError(
+                        f"Production ML startup aborted: failed to verify/load frozen artifacts from '{artifacts_base}': {exc}"
+                    ) from exc
+                logger.warning("Failed to load disk artifacts (%s); falling back to online training in non-production mode.", exc)
+        elif is_production:
+            raise RuntimeError(
+                f"Production ML startup aborted: required frozen model artifacts are missing under '{models_dir}'. "
+                "Generate artifacts during CI/build via ml/scripts/train_and_export_artifacts.py."
+            )
 
         self._initialize_from_synthesis()
         t1 = time.perf_counter()
         self.is_initialized = True
         logger.info("Model Registry initialized from synthesis in %.2f seconds.", t1 - t0)
+
+    @staticmethod
+    def _verify_artifact_manifest(models_dir: Path, manifest_path: Path) -> None:
+        """Verifies SHA-256 digests in manifest.json before deserializing any joblib artifact."""
+        if not manifest_path.is_file():
+            raise RuntimeError(f"Artifact integrity manifest not found at '{manifest_path}'.")
+
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        expected_hashes = manifest.get("artifacts_sha256")
+        if not isinstance(expected_hashes, dict) or not expected_hashes:
+            raise RuntimeError("Artifact manifest is missing a valid 'artifacts_sha256' mapping.")
+
+        required_files = ("hist_gradient_boosting.joblib", "autoencoder.joblib", "isolation_forest.joblib")
+        for req in required_files:
+            if req not in expected_hashes:
+                raise RuntimeError(f"Artifact manifest is missing required model entry '{req}'.")
+
+        for filename, expected_sha in expected_hashes.items():
+            if "/" in filename or "\\" in filename or ".." in filename:
+                raise RuntimeError(f"Invalid artifact filename '{filename}' in manifest.")
+            target = models_dir / filename
+            if not target.is_file():
+                raise RuntimeError(f"Manifest artifact '{filename}' is missing from '{models_dir}'.")
+            actual_sha = hashlib.sha256(target.read_bytes()).hexdigest()
+            if not hmac.compare_digest(actual_sha, str(expected_sha).lower()):
+                raise RuntimeError(
+                    f"SHA-256 integrity check failed for '{filename}': expected {expected_sha}, got {actual_sha}."
+                )
 
     def _load_from_artifacts(self, models_dir: Path, eval_json_path: Path) -> None:
         """Loads frozen model weights from disk artifacts."""
