@@ -2,8 +2,8 @@
 
 **Database Provider:** Neon Serverless PostgreSQL (Free Tier — `$0.00/month`)  
 **Target Region:** `aws-us-east-1` (lowest cross-cloud latency to Azure `eastus2`)  
-**PostgreSQL Version:** 18 (verified locally on `postgres:18-alpine` — 274/274 integration tests passing; cloud target Neon PostgreSQL 18.7)  
-**Local vs. Cloud Verification Status:** All EF Core migrations, triggers, advisory locks, and isolation tests are verified locally against PostgreSQL 18 (Testcontainers). **Live Neon cloud verification must be executed by the operator after creating/configuring the Neon project below.**
+**PostgreSQL Version:** 18 (verified locally on `postgres:18-alpine` — 274/274 integration tests passing; **live Neon PostgreSQL 18.7 verified 2026-12-01** — see [`docs/LIVE_NEON_VERIFICATION_REPORT.md`](./LIVE_NEON_VERIFICATION_REPORT.md))  
+**Local vs. Cloud Verification Status:** Both local PostgreSQL 18 (Testcontainers) and live Neon PostgreSQL 18.7 (`verify-integration` branch: TLS 1.3 `verify-full`, 18/18 migrations, `ledgerforge_runtime` least-privilege checks, pooled `pg_advisory_xact_lock`, concurrent transfers, immutability triggers, and 5-minute auto-suspend + cold-start recovery) have been verified. Live Azure Container Apps connectivity remains pending Step 3–4.
 
 ---
 

@@ -21,7 +21,8 @@
 | Document | Purpose |
 |---|---|
 | [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) | End-to-end architecture, Clean Architecture boundaries, financial invariants, ML serving & trust boundaries |
-| [`docs/NEON_SETUP_GUIDE.md`](docs/NEON_SETUP_GUIDE.md) | Neon PostgreSQL 16 provisioning, least-privilege DML role bootstrap, pooled vs. direct URIs, cold-start & auto-suspend checks |
+| [`docs/NEON_SETUP_GUIDE.md`](docs/NEON_SETUP_GUIDE.md) | Neon PostgreSQL 18 provisioning, least-privilege DML role bootstrap, pooled vs. direct URIs, cold-start & auto-suspend checks |
+| [`docs/LIVE_NEON_VERIFICATION_REPORT.md`](docs/LIVE_NEON_VERIFICATION_REPORT.md) | Actual live Neon PostgreSQL 18.7 verification results, concurrency/immutability proofs, cold-start timings & limitations |
 | [`docs/AZURE_DEPLOYMENT_GUIDE.md`](docs/AZURE_DEPLOYMENT_GUIDE.md) | Azure Container Apps Bicep deployment, OIDC setup, verified 2026 cost estimates, smoke tests & rollback procedures |
 | [`docs/INTERVIEW_GUIDE.md`](docs/INTERVIEW_GUIDE.md) | 32 Stripe & Microsoft technical interview Q&As with evidence-based answers and live demo commands |
 | [`deploy/neon/bootstrap-roles.sql`](deploy/neon/bootstrap-roles.sql) | Least-privilege `ledgerforge_runtime` PostgreSQL DML role bootstrap script |
@@ -74,7 +75,8 @@ python3 -m unittest deploy/azure/test-migration-gate.py deploy/azure/test-deploy
 | Scope | Status | Details |
 |---|---|---|
 | **Local Automated Verification** | **Verified (`750 / 750` passed)** | 224 .NET unit, 5 architecture, 274 Testcontainers PG 18/RMQ 3/Redis 7 integration, 144 Python ML, 68 Playwright E2E, 18 Azure script, 17 repo script tests; API & ML Docker builds; `az bicep build`; 0 NuGet/npm CVEs. |
-| **Live Cloud Verification (Neon + Azure)** | **Pending Phase 4 Deploy** | Live Neon TLS/PgBouncer/auto-suspend and live Azure Container Apps OIDC deployment are verified during Phase 4 cloud rollout. |
+| **Live Neon PostgreSQL 18.7 Verification** | **Verified (2026-12-01)** | 18/18 live migrations, TLS 1.3 `verify-full`, least-privilege `ledgerforge_runtime` DML role, `REPEATABLE READ` + `pg_advisory_xact_lock` on `-pooler`, 5× concurrent transfers (`$0` discrepancy), `409` idempotency conflict, `ledger_reject_mutation()` immutability, 5-min auto-suspend + `1.84s` cold / `0.29s` warm readiness ([`docs/LIVE_NEON_VERIFICATION_REPORT.md`](docs/LIVE_NEON_VERIFICATION_REPORT.md)). |
+| **Live Azure Cloud Deployment** | **Pending Step 3–4** | Live Azure Container Apps OIDC deployment, cloud Trivy scans, optional messaging, and cloud billing remain pending. |
 
 **Explicit Limitations:**
 - LedgerForge is a non-commercial educational portfolio project using synthetic/fictional USD units. It is **not** PCI-DSS/SOC2 certified and does **not** process real money or real payment rails.
