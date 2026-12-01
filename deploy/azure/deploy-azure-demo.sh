@@ -17,8 +17,8 @@ set -Eeuo pipefail
 MODE="${1:---dry-run}"
 ARG2="${2:-}"
 
-AZURE_LOCATION="${AZURE_LOCATION:-eastus2}"
-AZURE_RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-rg-ledgerforge-demo}"
+AZURE_LOCATION="${AZURE_LOCATION:-northcentralus}"
+AZURE_RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-rg-ledgerforge-prod}"
 ACA_ENVIRONMENT_NAME="${ACA_ENVIRONMENT_NAME:-cae-ledgerforge-demo}"
 DATABASE_MODE="${DATABASE_MODE:-external-neon}"
 POSTGRES_SERVER_NAME="${POSTGRES_SERVER_NAME:-pg-ledgerforge-demo}"

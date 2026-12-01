@@ -8,19 +8,20 @@ on:
   workflow_dispatch:
     inputs:
       azure_location:
-        description: 'Azure region for resource group and Container Apps'
+        description: 'Azure region for Container Apps and Log Analytics (northcentralus verified for Azure for Students)'
         required: true
-        default: 'eastus2'
+        default: 'northcentralus'
         type: choice
         options:
-          - eastus2
+          - northcentralus
           - centralus
           - westus2
           - westeurope
+          - eastus2
       resource_group:
         description: 'Target Azure Resource Group name'
         required: true
-        default: 'rg-ledgerforge-demo'
+        default: 'rg-ledgerforge-prod'
         type: string
       deploy_ml_service:
         description: 'Build and deploy internal Python FastAPI ML service (scale-to-zero)'

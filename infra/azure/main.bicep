@@ -2,7 +2,7 @@
 targetScope = 'resourceGroup'
 
 @description('Primary Azure region for Container Apps, Log Analytics, and optional future PostgreSQL.')
-param location string = 'eastus2'
+param location string = 'northcentralus'
 
 @minLength(3)
 @maxLength(18)
@@ -50,7 +50,7 @@ param deployStaticWebApp bool = false
   'westeurope'
   'eastasia'
 ])
-param staticWebAppLocation string = 'eastus2'
+param staticWebAppLocation string = 'centralus'
 
 @secure()
 @description('Required only when databaseMode is azure-postgres.')

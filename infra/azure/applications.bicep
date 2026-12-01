@@ -9,7 +9,7 @@ param mlImage string = ''
 @secure()
 param mlApiKey string = ''
 param deployStaticWebApp bool = false
-param staticWebAppLocation string = 'eastus2'
+param staticWebAppLocation string = 'centralus'
 @secure()
 param runtimeConnection string
 @secure()

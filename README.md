@@ -23,7 +23,8 @@
 | [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) | End-to-end architecture, Clean Architecture boundaries, financial invariants, ML serving & trust boundaries |
 | [`docs/NEON_SETUP_GUIDE.md`](docs/NEON_SETUP_GUIDE.md) | Neon PostgreSQL 18 provisioning, least-privilege DML role bootstrap, pooled vs. direct URIs, cold-start & auto-suspend checks |
 | [`docs/LIVE_NEON_VERIFICATION_REPORT.md`](docs/LIVE_NEON_VERIFICATION_REPORT.md) | Actual live Neon PostgreSQL 18.7 verification results, concurrency/immutability proofs, cold-start timings & limitations |
-| [`docs/AZURE_DEPLOYMENT_GUIDE.md`](docs/AZURE_DEPLOYMENT_GUIDE.md) | Azure Container Apps Bicep deployment, OIDC setup, verified 2026 cost estimates, smoke tests & rollback procedures |
+| [`docs/AZURE_DEPLOYMENT_GUIDE.md`](docs/AZURE_DEPLOYMENT_GUIDE.md) | Azure Container Apps (`northcentralus`) Bicep deployment, Managed Identity OIDC setup, cost estimates, smoke tests & rollback |
+| [`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](docs/AZURE_DEPLOYMENT_CHECKPOINT.md) | Current Azure for Students deployment checkpoint, verified resources, known blockers & remaining launch steps |
 | [`docs/INTERVIEW_GUIDE.md`](docs/INTERVIEW_GUIDE.md) | 32 Stripe & Microsoft technical interview Q&As with evidence-based answers and live demo commands |
 | [`deploy/neon/bootstrap-roles.sql`](deploy/neon/bootstrap-roles.sql) | Least-privilege `ledgerforge_runtime` PostgreSQL DML role bootstrap script |
 

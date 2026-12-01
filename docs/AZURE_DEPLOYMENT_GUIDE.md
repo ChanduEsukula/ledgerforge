@@ -1,8 +1,9 @@
 # LedgerForge — Azure Container Apps Deployment Guide
 
-**Target Platform:** Azure Container Apps (Consumption Profile, `eastus2`) + Neon PostgreSQL Free (`aws-us-east-1`) + GitHub Container Registry (`ghcr.io`)  
+**Target Platform:** Azure Container Apps (Consumption Profile, `northcentralus` in resource group `rg-ledgerforge-prod`) + Neon PostgreSQL 18.7 Free (`aws-us-east-1`) + GitHub Container Registry (`ghcr.io`)  
 **Canonical IaC:** [`infra/azure/`](../infra/azure/) (`main.bicep`, `platform.bicep`, `migration.bicep`, `applications.bicep`)  
-**Deployment Workflow:** [`.github/workflows/azure-deploy.yml`](../.github/workflows/azure-deploy.yml) (manual `workflow_dispatch` + GitHub OIDC)
+**Deployment Workflow:** [`.github/workflows/azure-deploy.yml`](../.github/workflows/azure-deploy.yml) (manual `workflow_dispatch` + GitHub OIDC via User-Assigned Managed Identity `ledgerforge-github-deploy`)  
+**Current Setup Checkpoint:** [`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](./AZURE_DEPLOYMENT_CHECKPOINT.md)
 
 ---
 
@@ -29,7 +30,9 @@
 ### 2.1 Complete Neon Setup
 Follow [`docs/NEON_SETUP_GUIDE.md`](./NEON_SETUP_GUIDE.md) to create your Neon Free project (`aws-us-east-1`) and run `deploy/neon/bootstrap-roles.sql`.
 
-### 2.2 Register Azure Providers & Configure Entra OIDC
+### 2.2 Register Azure Providers & Configure Managed Identity OIDC
+*(Note: For university Entra tenants that restrict App Registrations, use a User-Assigned Managed Identity `ledgerforge-github-deploy` as configured in [`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](./AZURE_DEPLOYMENT_CHECKPOINT.md).)*
+
 ```bash
 # 1. Sign in and set target subscription
 az login
@@ -38,29 +41,32 @@ az account set --subscription "<YOUR_SUBSCRIPTION_ID>"
 # 2. Register required Azure resource providers (fail-closed in workflow)
 az provider register --namespace Microsoft.App
 az provider register --namespace Microsoft.OperationalInsights
+az provider register --namespace Microsoft.ManagedIdentity
 
-# 3. Create Resource Group
-az group create --name rg-ledgerforge-demo --location eastus2
+# 3. Create Resource Group (deployment target region: northcentralus)
+az group create --name rg-ledgerforge-prod --location eastus2
 
-# 4. Create Entra ID App Registration + Service Principal for GitHub OIDC
-APP_ID=$(az ad app create --display-name "ledgerforge-github-oidc" --query appId -o tsv)
-az ad sp create --id "$APP_ID"
+# 4. Create User-Assigned Managed Identity & resource-group-scoped Contributor role
+az identity create --name ledgerforge-github-deploy --resource-group rg-ledgerforge-prod --location northcentralus
+PRINCIPAL_ID=$(az identity show -n ledgerforge-github-deploy -g rg-ledgerforge-prod --query principalId -o tsv)
 az role assignment create \
-  --assignee "$APP_ID" \
+  --assignee-object-id "$PRINCIPAL_ID" \
+  --assignee-principal-type ServicePrincipal \
   --role "Contributor" \
-  --scope "/subscriptions/<YOUR_SUBSCRIPTION_ID>/resourceGroups/rg-ledgerforge-demo"
+  --scope "/subscriptions/<YOUR_SUBSCRIPTION_ID>/resourceGroups/rg-ledgerforge-prod"
 
 # 5. Add Federated Credential bound strictly to the 'azure-production' GitHub Environment
-az ad app federated-credential create --id "$APP_ID" --parameters '{
-  "name": "github-azure-production",
-  "issuer": "https://token.actions.githubusercontent.com",
-  "subject": "repo:ChanduEsukula/ledgerforge:environment:azure-production",
-  "audiences": ["api://AzureADTokenExchange"]
-}'
+az identity federated-credential create \
+  --name github-azure-production \
+  --identity-name ledgerforge-github-deploy \
+  --resource-group rg-ledgerforge-prod \
+  --issuer "https://token.actions.githubusercontent.com" \
+  --subject "repo:ChanduEsukula/ledgerforge:environment:azure-production" \
+  --audience "api://AzureADTokenExchange"
 ```
 
 ### 2.3 Configure Azure Budget Alerts
-In Azure Portal → **Cost Management + Billing → Budgets**, create monthly alerts on `rg-ledgerforge-demo` at **$5.00** (actual) and **$10.00** (forecasted) emailed to your account.
+In Azure Portal / CLI (**Cost Management + Billing → Budgets**), configure a monthly **`$10.00`** budget on `rg-ledgerforge-prod` with **`$5`**, **`$8`**, and **`$10`** alerts (alongside Azure for Students Spending Limit = ON).
 
 ### 2.4 Configure GitHub Environment `azure-production` Secrets
 In GitHub → **Settings → Environments → `azure-production`** (enable **Required reviewers** for manual approval):
@@ -77,8 +83,8 @@ In GitHub → **Settings → Environments → `azure-production`** (enable **Req
 
 1. Open GitHub → **Actions → `Azure Deploy (OIDC + Manual Gate)` → Run workflow**.
 2. Inputs:
-   - `azure_location`: `eastus2`
-   - `resource_group`: `rg-ledgerforge-demo`
+   - `azure_location`: `northcentralus`
+   - `resource_group`: `rg-ledgerforge-prod`
    - `deploy_ml_service`: `true`
    - `deploy_worker`: `false` *(keep `false` for `$0/mo` idle hosting; set `true` only during live RabbitMQ demos)*
    - `deploy_static_web_app`: `false` *(SPA is served single-origin from `ledgerforge-api`)*
@@ -98,7 +104,7 @@ In GitHub → **Settings → Environments → `azure-production`** (enable **Req
 
 ### Manual Verification Commands
 ```bash
-BASE_URL="https://$(az containerapp show -g rg-ledgerforge-demo -n ledgerforge-api --query properties.configuration.ingress.fqdn -o tsv)"
+BASE_URL="https://$(az containerapp show -g rg-ledgerforge-prod -n ledgerforge-api --query properties.configuration.ingress.fqdn -o tsv)"
 curl -sfI "$BASE_URL/health/live" | grep -iE "200|x-content-type-options|x-frame-options"
 curl -sf "$BASE_URL/health/ready"
 # Confirm Swagger is disabled in Production (expect 404)
@@ -109,10 +115,10 @@ curl -s -o /dev/null -w "%{http_code}\n" "$BASE_URL/swagger/v1/swagger.json"
 - **Instant Revision Rollback:** Re-run `azure-deploy.yml` from the last known-good commit SHA (digest-pinned images ensure bit-exact rollback; EF Core migrations are forward-compatible).
 - **Pause All Compute (Zero Spend Between Interview Cycles):**
   ```bash
-  az containerapp revision list -g rg-ledgerforge-demo -n ledgerforge-api --query "[?properties.active].name" -o tsv \
-    | xargs -I{} az containerapp revision deactivate -g rg-ledgerforge-demo -n ledgerforge-api --revision {}
+  az containerapp revision list -g rg-ledgerforge-prod -n ledgerforge-api --query "[?properties.active].name" -o tsv \
+    | xargs -I{} az containerapp revision deactivate -g rg-ledgerforge-prod -n ledgerforge-api --revision {}
   ```
 - **Complete Teardown:**
   ```bash
-  az group delete --name rg-ledgerforge-demo --yes --no-wait
+  az group delete --name rg-ledgerforge-prod --yes --no-wait
   ```

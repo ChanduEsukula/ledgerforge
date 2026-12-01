@@ -4,12 +4,12 @@ using './main.bicep'
 // Never store secrets in tracked .bicepparam files; supply @secure() parameters via
 // readEnvironmentVariable() or GitHub Actions OIDC environment secrets at deploy time.
 
-param location = 'eastus2'
+param location = 'northcentralus'
 param namePrefix = 'ledgerforge'
 param phase = 'migration'
 param databaseMode = 'external-neon'
 param deployStaticWebApp = false
-param staticWebAppLocation = 'eastus2'
+param staticWebAppLocation = 'centralus'
 
 // Replace with immutable digest-pinned linux/amd64 images published to GHCR:
 param apiImage = 'ghcr.io/chanduesukula/ledgerforge-api@sha256:0000000000000000000000000000000000000000000000000000000000000000'
