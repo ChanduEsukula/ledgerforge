@@ -1,7 +1,7 @@
-# LedgerForge — Azure Student Deployment Checkpoint
+# LedgerForge — Azure Student Deployment & Final Security Checkpoint
 
-**Checkpoint Date:** 2026-12-01  
-**Deployment Status:** Azure Identity, Resource Group, Regional Policy & Budget Safeguards Configured — **No Container Apps Provisioned Yet (`$0.00` Spend)**
+**Checkpoint Date:** 2026-12-02  
+**Deployment Status:** Application Development Frozen — Licensing, Security Verification & Read-Only OIDC Check Prepared — **No Container Apps Provisioned Yet (`$0.00` Actual Cloud Spend)**
 
 ---
 
@@ -11,42 +11,77 @@
 |---|---|
 | **Subscription Offer** | **Azure for Students** — `Enabled` |
 | **Spending Limit** | **ON** (hard platform cap against accidental credit overrun) |
-| **Resource Group** | `rg-ledgerforge-prod` (metadata region: `eastus2`) |
-| **Actual Deployment Region** | **`northcentralus`** (updated across Bicep, `azure-deploy.yml`, and deploy scripts) |
+| **Resource Group** | `rg-ledgerforge-prod` (metadata region: `eastus2`; verified via read-only `az group show`) |
+| **Actual Deployment Region** | **`northcentralus`** (across `infra/azure/main.bicep`, `azure-deploy.yml`, and `deploy/azure/`) |
 | **Registered Providers** | `Microsoft.App`, `Microsoft.OperationalInsights`, `Microsoft.ManagedIdentity` |
 | **Billing Budget & Alerts** | Monthly **`$10.00`** budget configured with **`$5`**, **`$8`**, and **`$10`** alert thresholds |
 | **ACA Consumption Availability** | Verified available in `northcentralus` |
-| **Deployment Identity** | User-assigned managed identity **`ledgerforge-github-deploy`** created (bypasses university Entra app-registration restriction without storing long-lived secrets) |
+| **Deployment Identity** | User-assigned managed identity **`ledgerforge-github-deploy`** (bypasses university Entra app-registration restriction without long-lived secrets) |
 | **RBAC Scope** | Resource-group-scoped **`Contributor`** on `rg-ledgerforge-prod` verified |
-| **GitHub OIDC Federation** | Federated credential **`github-azure-production`** created on `ledgerforge-github-deploy` (configured, not yet end-to-end tested in GitHub Actions) |
-| **Cost & Scale Posture** | Scale-to-zero (`minReplicas: 0`) for `api` and `ml`, ACA Consumption profile, optional `deployWorker=false`, LLM endpoints disabled (`false`), `$0.00/mo` idle target preserved |
+| **GitHub OIDC Federation** | Federated credential **`github-azure-production`** (`repo:ChanduEsukula/ledgerforge:environment:azure-production`) created on `ledgerforge-github-deploy` (not yet exercised in a live Actions run) |
+| **Cost & Scale Posture** | ACA Consumption profile, `api` & `ml` scale-to-zero (`minReplicas: 0`), Neon Free PostgreSQL 18.7 (`external-neon`), `deploy_worker=false`, `deploy_static_web_app=false`, cloud LLM disabled (`MoneyAssistant__Enabled=false`, `Investigations__Enabled=false`). **`$0.00/mo` idle/demo is a FinOps target, not a zero-cost guarantee.** |
 
 ---
 
-## 2. Known Blockers & Open Items
+## 2. Final Security Verification Summary (Commit `1e08a9d`)
 
-1. **University Microsoft Entra Policy Restricts App Registrations:** Creating standard Entra ID Application Registrations is restricted by the university tenant. **Resolved cleanly** via User-Assigned Managed Identity (`ledgerforge-github-deploy`) + federated identity credential.
-2. **East US 2 Blocked by Subscription Policy:** Deploying compute resources to `eastus2` is disallowed by the Azure for Students regional policy. **Resolved cleanly** by switching all deployment defaults (`infra/azure/main.bicep`, `.github/workflows/azure-deploy.yml`, `deploy/azure/`) to **`northcentralus`** (preserving `rg-ledgerforge-prod` whose metadata region is `eastus2`).
-3. **GitHub `azure-production` Environment API Returns HTTP 404:** On a private personal repository without GitHub Pro / GitHub Education, GitHub Environments are unavailable (API returns `404`), blocking environment-scoped secrets and environment-bound OIDC subject matching (`repo:<owner>/<repo>:environment:azure-production`) until either:
-   - The repository is made **Public** (also unlocks `$0/mo` unlimited GHCR storage for the `1.76 GB` ML image), OR
-   - **GitHub Education** is approved, OR
-   - Federated credential subject + workflow are adjusted to branch-scoped OIDC (`repo:<owner>/<repo>:ref:refs/heads/main`) with repository-level secrets (only if keeping the repo private).
-4. **GitHub Education Application Deferred:** Deferred for now; not blocking if repo is made public or branch-scoped OIDC is chosen.
-5. **Remaining Azure Student Credit Balance Unverified:** Exact remaining credit balance has not yet been confirmed in the Azure Education Hub / Sponsorship portal.
-6. **Azure Portal Subscription Visibility Unresolved:** Subscription is accessible and verified via Azure CLI (`az`), but Portal tenant/directory switching visibility remains unresolved.
-7. **OIDC Login Not Yet End-to-End Tested:** `github-azure-production` federated credential is created on Azure, but has not yet been exercised by a live `azure-deploy.yml` run.
+> **Honest Security Posture:** LedgerForge is **not** claimed to be vulnerability-free. The table below records exact scanner versions, database timestamps, fixable vs. unfixed counts, and coverage limitations.
+
+| Scan / Tool | Target & Version / DB Timestamp | Actual Verified Result | Limitations |
+|---|---|---|---|
+| **Trivy Container Scan (API)** | `ledgerforge-api` (`sha256:15d96c3b7303...`, Ubuntu 24.04 + .NET 10.0.15); Trivy `0.77.0`, DB v2 `UpdatedAt: 2026-12-02 19:16:36 UTC` | **0 CRITICAL / HIGH findings** across OS packages and all 3 `.NET` dependency targets | Reflects DB state at scan time; future OS/runtime CVEs will require rebuilds |
+| **Trivy Container Scan (ML)** | `ledgerforge-ml` (`sha256:0be2d4313e8a...`, Debian 13.8 + Python 3.13); Trivy `0.77.0`, DB v2 `UpdatedAt: 2026-12-02 19:16:36 UTC` | **0 fixable CRITICAL / HIGH findings** (`--ignore-unfixed --exit-code 1` exits `0`); **0 Python package findings** (after `starlette==1.3.1`, `apt-get upgrade` for `libzstd1`, and removing build-time `pip`/`ensurepip`); **53 unfixed Debian 13.8 OS HIGH findings** remain (`fix=None` upstream across `util-linux`, `openssl`, `libsqlite3-0`, `libacl1`, `libncursesw6`, `libsystemd0`, `perl-base`) | `.github/workflows/azure-deploy.yml` uses `--ignore-unfixed` (`exit-code: 1`, `CRITICAL,HIGH`), so unfixed upstream Debian OS advisories do not block deployment, but remain present until Debian releases patched packages |
+| **Isolated `pip-audit`** | `pip-audit 2.10.1` against remediated ML container `site-packages` | **`No known vulnerabilities found`** | `torch 2.15.0+cpu` is skipped by `pip-audit` because the PyTorch CPU wheel index is not on PyPI (`torch 2.15.0+cpu` was scanned by Trivy with 0 CRITICAL/HIGH findings) |
+| **NuGet & npm Audits** | `dotnet list package --vulnerable --include-transitive` & `npm audit --audit-level=moderate` | **0 NuGet vulnerabilities** across 8 projects; **0 npm vulnerabilities** (after `cross-spawn 7.0.6 -> 7.1.2`) | Advisory-database dependent |
+| **Full Git History Secret Scan** | `zricethezav/gitleaks:latest` (redacted, full history) | **0 real secrets** in tracked files or commit history; 2 verified benign false positives (`FailureSimulationLab.tsx` example UUID, `local-portfolio-2026-11-10.json` DLL SHA-256) | Pattern/entropy scanners do not inspect untracked local gitignored files (e.g., local `.env.benchmark`) and cannot prove absence of non-standard secret formats |
 
 ---
 
-## 3. Exact Remaining Steps Before First Live Cloud Deployment
+## 3. Verified GitHub Plan, Environment Protection & GHCR Billing Rules
 
-1. **Resolve GitHub Environment / Visibility Choice (No Action Taken Automatically):**
-   - Decide whether to make `ChanduEsukula/ledgerforge` **Public** (recommended for 2027–2028 Stripe/Microsoft portfolio + `$0` GHCR unlimited storage + free GitHub Environments) or obtain GitHub Education / switch OIDC to `ref:refs/heads/main`.
-2. **Verify Remaining Student Credit & Portal Visibility:** Confirm remaining credit balance in Azure Education Hub and switch to the matching Entra directory in Azure Portal if needed.
-3. **Configure GitHub Secrets (Never in Git or Chat):**
-   - `AZURE_CLIENT_ID` (client ID of `ledgerforge-github-deploy`), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
-   - `POSTGRES_MIGRATION_CONNECTION` (Neon `production` direct `neondb_owner` URI, `sslmode=verify-full`)
-   - `POSTGRES_RUNTIME_CONNECTION` (Neon `production` pooled `-pooler` `ledgerforge_runtime` URI, `sslmode=verify-full`)
-   - `JWT_SIGNING_KEY` (`openssl rand -base64 48`), `ML_API_KEY` (`openssl rand -hex 32`)
-4. **Execute First Live Deployment (`workflow_dispatch`):** Run `.github/workflows/azure-deploy.yml` targeting `northcentralus` / `rg-ledgerforge-prod` with `deploy_ml_service=true`, `deploy_worker=false`, `deploy_static_web_app=false`.
-5. **Complete Step 4 Live Cloud Verification & Step 5 v1.0.0 Release:** Verify live HTTPS URL, `/health/live`, `/health/ready`, Production Swagger `404`, demo session isolation, transfers, idempotency, double-entry journal inspector, ML inference, Trivy scan pass, and ACA + Neon scale-to-zero.
+Verified against official GitHub documentation (`docs.github.com`):
+
+1. **Repository Visibility vs. GHCR Package Visibility (Do Not Conflate):**
+   - **Public GHCR packages** include **free storage and free data transfer** (`$0`) and allow anonymous pulls (no `GHCR_PULL_USERNAME` / `GHCR_PULL_PASSWORD` required).
+   - **Private GHCR packages** consume your account's monthly GitHub Packages allowance (`500 MB` storage / `1 GB` transfer on GitHub Free; `2 GB` storage / `10 GB` transfer on GitHub Pro).
+   - **Important:** GitHub Container Registry (`ghcr.io`) uses **granular package permissions** independent of repository visibility. Newly pushed container images default to private, and **changing a repository from private to public does NOT automatically change existing GHCR package visibility**. Each published package (`ledgerforge-api`, `ledgerforge-ml`) must be explicitly verified or set to **Public** in GitHub Packages settings if you want anonymous pulls and `$0` public package storage.
+2. **GitHub Environment Protection Rules Availability:**
+   - **GitHub Free (private repo):** Environments are unavailable (`404` on `azure-production`).
+   - **GitHub Pro / GitHub Education (private repo):** Environments and environment secrets are available, **however** deployment protection rules (**Required reviewers** and **Wait timers**) are **only available on public repositories** for GitHub Free, GitHub Pro, and GitHub Team plans (private repositories require **GitHub Enterprise** for Required reviewers / Wait timers).
+   - **Public repository (GitHub Free or Pro):** Supports Environments (`azure-production`), environment secrets, Required reviewers, Wait timers, deployment branch restrictions (`main`), and existing Azure OIDC subject `repo:ChanduEsukula/ledgerforge:environment:azure-production` unchanged.
+
+---
+
+## 4. Exact Remaining Manual Azure Deployment Steps
+
+Application development is frozen. All remaining actions below require your manual execution:
+
+1. **Choose Visibility & Unblock `azure-production` Environment:**
+   - Recommended for a public 2027–2028 Microsoft/Stripe portfolio: switch `ChanduEsukula/ledgerforge` visibility to **Public** (unlocks free `azure-production` Environment, Required reviewers, Wait timers, and `$0` public GHCR packages).
+   - Verify your **Azure for Students** credit balance in Azure Education Hub and confirm **Spending Limit = ON**.
+2. **Create `azure-production` Environment & Protection Rules:**
+   - GitHub -> Settings -> Environments -> New environment: `azure-production`.
+   - Enable **Required reviewers** (add yourself) and **Deployment branches and tags -> Selected branches -> `main`**.
+3. **Configure `azure-production` Environment Secrets (Never in Git, Chat, or Terminal History):**
+   - `AZURE_CLIENT_ID` (client ID of `ledgerforge-github-deploy`)
+   - `AZURE_TENANT_ID` (Azure tenant ID)
+   - `AZURE_SUBSCRIPTION_ID` (Azure for Students subscription ID)
+   - `POSTGRES_MIGRATION_CONNECTION` (Neon `production` direct `neondb_owner` URI, `SslMode=VerifyFull`)
+   - `POSTGRES_RUNTIME_CONNECTION` (Neon `production` pooled `-pooler` `ledgerforge_runtime` URI, `SslMode=VerifyFull`)
+   - `JWT_SIGNING_KEY` (`openssl rand -base64 48`)
+   - `ML_API_KEY` (`openssl rand -hex 32`)
+   - Leave `RABBITMQ_*`, `OTEL_EXPORTER_OTLP_ENDPOINT`, and (for public GHCR packages) `GHCR_PULL_*` unset.
+4. **Run Isolated Read-Only OIDC Verification First:**
+   - GitHub -> Actions -> **Azure OIDC Read-Only Verification** (`.github/workflows/azure-oidc-verify.yml`) -> **Run workflow** on `main` (`resource_group=rg-ledgerforge-prod`).
+   - Approve the `azure-production` gate and verify OIDC login, `az account show`, `az group show`, and provider registration checks pass with **zero** builds, publishes, migrations, or deployments.
+5. **Execute First Live Deployment (`workflow_dispatch`):**
+   - GitHub -> Actions -> **Azure Deploy (OIDC + Manual Gate)** (`.github/workflows/azure-deploy.yml`) -> **Run workflow** on `main` with defaults:
+     - `azure_location=northcentralus`
+     - `resource_group=rg-ledgerforge-prod`
+     - `deploy_ml_service=true`
+     - `deploy_worker=false`
+     - `deploy_static_web_app=false`
+   - After `build-scan-publish` pushes `ledgerforge-api` and `ledgerforge-ml` to GHCR, verify each package's visibility in GitHub Packages (set to **Public** if you want anonymous pulls without `GHCR_PULL_*` secrets, or configure `GHCR_PULL_USERNAME`/`GHCR_PULL_PASSWORD` for private pulls), then approve the `azure-production` gate.
+6. **Live Application Smoke Testing & Scale-to-Zero Confirmation:**
+   - Verify `$API_URL/health/live` (`200`), `$API_URL/health/ready` (`200`), `$API_URL/swagger/index.html` (`404`), `$API_URL/api/v1/ml/evaluation-artifacts` (`200`), demo session launch, transfer + risk assessment, **Live ML Service Artifacts** badge in Model Performance, and idle scale-to-zero (`0` replicas on ACA + Neon 5-minute auto-suspend).
+   - Only after live verification passes, tag `v1.0.0`.

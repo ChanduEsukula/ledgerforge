@@ -98,3 +98,11 @@ python3 -m unittest deploy/azure/test-migration-gate.py deploy/azure/test-deploy
 | **Logs & Registry** | Azure Log Analytics (`0.1 GB/day` cap < 5 GB free) + GHCR (`ghcr.io`) | Hard-capped | `$0.00 / mo` |
 
 *See [`docs/AZURE_DEPLOYMENT_GUIDE.md`](docs/AZURE_DEPLOYMENT_GUIDE.md) for moderate-traffic estimates (`~$3.30–$5.00/mo`) and FinOps budget alert setup.*
+
+---
+
+## Licensing & Portfolio Disclaimer
+
+- **License:** LedgerForge's original source code is licensed under the **[MIT License](LICENSE)** (`Copyright (c) 2026 Chandu Esukula`).
+- **Third-Party Licenses & Provenance:** The MIT License does **not** override third-party dependency, generator, or asset licenses. See **[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)** for full attribution details, including the test-only `FluentAssertions 8.10.0` dependency (Xceed Community License for Non-Commercial Use) and the U.S. Government Public Domain CardSim synthetic generator.
+- **Graduate Student Portfolio Disclaimer:** LedgerForge is an independent, non-commercial graduate student software and AI/ML engineering portfolio project. It is **not** a commercial bank, regulated financial institution, or production payment processor; it uses exclusively synthetic/fictional data and has not undergone PCI DSS, SOC 2, or external penetration-testing certification.

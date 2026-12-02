@@ -1,0 +1,63 @@
+name: Azure OIDC Read-Only Verification
+
+# Strictly manual, read-only OIDC authentication and RBAC verification workflow.
+# Does NOT build containers, publish images, run migrations, or provision/modify Azure resources.
+# Restricted to the trusted `main` branch and `azure-production` GitHub Environment.
+on:
+  workflow_dispatch:
+    inputs:
+      resource_group:
+        description: 'Existing Azure Resource Group to verify read-only'
+        required: true
+        default: 'rg-ledgerforge-prod'
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: azure-oidc-readonly-verify
+  cancel-in-progress: false
+
+jobs:
+  verify-oidc-readonly:
+    name: Verify Azure OIDC Login & Read-Only Resource Group Access
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: azure-production
+
+    steps:
+      - name: Enforce trusted main branch (fail-closed)
+        run: |
+          set -Eeuo pipefail
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "ERROR: Read-only OIDC verification is restricted to refs/heads/main (got ${GITHUB_REF})." >&2
+            exit 1
+          fi
+          echo "PASS: Running on trusted branch ${GITHUB_REF}."
+
+      - name: Azure Login via OpenID Connect (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify authenticated subscription and resource group (read-only)
+        env:
+          RESOURCE_GROUP: ${{ inputs.resource_group }}
+        run: |
+          set -Eeuo pipefail
+          az account show --query '{name:name, state:state, userType:user.type}' -o table --only-show-errors
+          az group show --name "$RESOURCE_GROUP" --query '{name:name, location:location, provisioningState:properties.provisioningState}' -o table --only-show-errors
+          for ns in Microsoft.App Microsoft.OperationalInsights Microsoft.ManagedIdentity; do
+            state="$(az provider show --namespace "$ns" --query registrationState -o tsv --only-show-errors 2>/dev/null || echo Unknown)"
+            echo "Provider ${ns}: ${state}"
+            if [ "$state" != "Registered" ]; then
+              echo "ERROR: Provider ${ns} is not Registered." >&2
+              exit 1
+            fi
+          done
+          echo "PASS: Read-only Azure OIDC, resource group, and provider checks succeeded."
