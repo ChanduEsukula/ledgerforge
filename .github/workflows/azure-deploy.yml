@@ -249,10 +249,12 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Verify required Azure resource providers are registered (fail-closed)
+        env:
+          DEPLOY_STATIC_WEB_APP: ${{ inputs.deploy_static_web_app }}
         run: |
           set -Eeuo pipefail
           providers=(Microsoft.App Microsoft.OperationalInsights)
-          if [ "${{ inputs.deploy_static_web_app }}" = "true" ]; then
+          if [ "$DEPLOY_STATIC_WEB_APP" = "true" ]; then
             providers+=(Microsoft.Web)
           fi
           for ns in "${providers[@]}"; do
@@ -264,15 +266,25 @@ jobs:
             fi
           done
 
-      - name: Ensure Azure Resource Group exists
+      - name: Verify existing Azure Resource Group (read-only, fail-closed, RG-scoped RBAC safe)
+        env:
+          RESOURCE_GROUP: ${{ inputs.resource_group }}
         run: |
-          az group create \
-            --name "${{ inputs.resource_group }}" \
-            --location "${{ inputs.azure_location }}" \
-            --only-show-errors --output none
+          set -Eeuo pipefail
+          if ! az group show --name "$RESOURCE_GROUP" --only-show-errors --output none; then
+            echo "ERROR: Resource group '${RESOURCE_GROUP}' does not exist or is not accessible to the deployment identity. Provision it explicitly before deploying." >&2
+            exit 1
+          fi
 
       - name: Phase 1 — Deploy Platform & Migration Job Bicep (phase=migration, external-neon)
         env:
+          RESOURCE_GROUP: ${{ inputs.resource_group }}
+          AZURE_LOCATION: ${{ inputs.azure_location }}
+          DEPLOY_WORKER: ${{ inputs.deploy_worker }}
+          DEPLOY_STATIC_WEB_APP: ${{ inputs.deploy_static_web_app }}
+          API_IMAGE: ${{ needs.build-scan-publish.outputs.api_image }}
+          WORKER_IMAGE: ${{ needs.build-scan-publish.outputs.worker_image }}
+          ML_IMAGE: ${{ needs.build-scan-publish.outputs.ml_image }}
           POSTGRES_MIGRATION_CONNECTION: ${{ secrets.POSTGRES_MIGRATION_CONNECTION }}
           POSTGRES_RUNTIME_CONNECTION: ${{ secrets.POSTGRES_RUNTIME_CONNECTION }}
           JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
@@ -296,18 +308,18 @@ jobs:
             REGISTRY_SERVER="ghcr.io"
           fi
           az deployment group create \
-            --resource-group "${{ inputs.resource_group }}" \
+            --resource-group "$RESOURCE_GROUP" \
             --template-file infra/azure/main.bicep \
             --parameters \
-              location="${{ inputs.azure_location }}" \
+              location="$AZURE_LOCATION" \
               phase="migration" \
               databaseMode="external-neon" \
-              apiImage="${{ needs.build-scan-publish.outputs.api_image }}" \
-              deployWorker=${{ inputs.deploy_worker }} \
-              workerImage="${{ needs.build-scan-publish.outputs.worker_image }}" \
-              mlImage="${{ needs.build-scan-publish.outputs.ml_image }}" \
+              apiImage="$API_IMAGE" \
+              deployWorker="$DEPLOY_WORKER" \
+              workerImage="$WORKER_IMAGE" \
+              mlImage="$ML_IMAGE" \
               mlApiKey="$ML_API_KEY" \
-              deployStaticWebApp=${{ inputs.deploy_static_web_app }} \
+              deployStaticWebApp="$DEPLOY_STATIC_WEB_APP" \
               migrationConnection="$POSTGRES_MIGRATION_CONNECTION" \
               runtimeConnection="$POSTGRES_RUNTIME_CONNECTION" \
               jwtSigningKey="$JWT_SIGNING_KEY" \
@@ -322,10 +334,19 @@ jobs:
             --only-show-errors --output none
 
       - name: Execute One-Shot EF Core Migration Job & Fail-Closed Polling Gate
-        run: bash deploy/azure/migration-gate.sh "${{ inputs.resource_group }}" "ledgerforge-migrate" 360 5
+        env:
+          RESOURCE_GROUP: ${{ inputs.resource_group }}
+        run: bash deploy/azure/migration-gate.sh "$RESOURCE_GROUP" "ledgerforge-migrate" 360 5
 
       - name: Phase 2 — Deploy Runtime Applications Bicep (phase=application, external-neon)
         env:
+          RESOURCE_GROUP: ${{ inputs.resource_group }}
+          AZURE_LOCATION: ${{ inputs.azure_location }}
+          DEPLOY_WORKER: ${{ inputs.deploy_worker }}
+          DEPLOY_STATIC_WEB_APP: ${{ inputs.deploy_static_web_app }}
+          API_IMAGE: ${{ needs.build-scan-publish.outputs.api_image }}
+          WORKER_IMAGE: ${{ needs.build-scan-publish.outputs.worker_image }}
+          ML_IMAGE: ${{ needs.build-scan-publish.outputs.ml_image }}
           POSTGRES_MIGRATION_CONNECTION: ${{ secrets.POSTGRES_MIGRATION_CONNECTION }}
           POSTGRES_RUNTIME_CONNECTION: ${{ secrets.POSTGRES_RUNTIME_CONNECTION }}
           JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
@@ -345,18 +366,18 @@ jobs:
             REGISTRY_SERVER="ghcr.io"
           fi
           az deployment group create \
-            --resource-group "${{ inputs.resource_group }}" \
+            --resource-group "$RESOURCE_GROUP" \
             --template-file infra/azure/main.bicep \
             --parameters \
-              location="${{ inputs.azure_location }}" \
+              location="$AZURE_LOCATION" \
               phase="application" \
               databaseMode="external-neon" \
-              apiImage="${{ needs.build-scan-publish.outputs.api_image }}" \
-              deployWorker=${{ inputs.deploy_worker }} \
-              workerImage="${{ needs.build-scan-publish.outputs.worker_image }}" \
-              mlImage="${{ needs.build-scan-publish.outputs.ml_image }}" \
+              apiImage="$API_IMAGE" \
+              deployWorker="$DEPLOY_WORKER" \
+              workerImage="$WORKER_IMAGE" \
+              mlImage="$ML_IMAGE" \
               mlApiKey="$ML_API_KEY" \
-              deployStaticWebApp=${{ inputs.deploy_static_web_app }} \
+              deployStaticWebApp="$DEPLOY_STATIC_WEB_APP" \
               migrationConnection="$POSTGRES_MIGRATION_CONNECTION" \
               runtimeConnection="$POSTGRES_RUNTIME_CONNECTION" \
               jwtSigningKey="$JWT_SIGNING_KEY" \
@@ -371,10 +392,12 @@ jobs:
             --only-show-errors --output none
 
       - name: Post-Deployment HTTPS Smoke Tests (/health/live, /health/ready, Demo Session)
+        env:
+          RESOURCE_GROUP: ${{ inputs.resource_group }}
         run: |
           set -Eeuo pipefail
           fqdn="$(az containerapp show \
-            --resource-group "${{ inputs.resource_group }}" \
+            --resource-group "$RESOURCE_GROUP" \
             --name "ledgerforge-api" \
             --query properties.configuration.ingress.fqdn -o tsv --only-show-errors)"
           base_url="https://${fqdn}"

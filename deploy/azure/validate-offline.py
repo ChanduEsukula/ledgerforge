@@ -77,6 +77,9 @@ def check():
         assert 'ghcr.io/${{ github.repository_owner }}' not in wf, 'GHCR tags must use lowercased owner_lc'
         assert 'train_and_export_artifacts.py' in wf, 'azure-deploy.yml must export frozen ML artifacts before docker build'
         assert 'deploy_worker:' in wf and 'default: false' in wf, 'deploy_worker must default to false'
+        assert 'az group create' not in wf, 'azure-deploy.yml must not call az group create (breaks RG-scoped RBAC & existing RG region)'
+        assert 'az group show --name "$RESOURCE_GROUP"' in wf, 'azure-deploy.yml must verify existing resource group read-only'
+        assert '--resource-group "${{ inputs.' not in wf, 'Workflow inputs must be passed via env vars, not direct shell interpolation'
         scan_pos = wf.index('aquasecurity/trivy-action')
         push_pos = wf.index('push: true')
         assert scan_pos < push_pos, 'Trivy security scan must run before pushing images to GHCR'
