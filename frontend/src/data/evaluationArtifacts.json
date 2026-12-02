@@ -1,10 +1,10 @@
 {
   "metadata": {
     "title": "LedgerForge Intelligence Model Evaluation Artifacts",
-    "createdAtUtc": "2026-11-30T20:50:43Z",
+    "createdAtUtc": "2026-12-02T22:42:54Z",
     "environment": {
       "pythonVersion": "3.13.7",
-      "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+      "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
       "processor": "arm"
     },
     "dataset": {
@@ -12,26 +12,26 @@
       "generatorVersion": "cardsim-1.0.0",
       "commit": "eb8b73cf78a6f3267c219417a79b9d1e4d8c9c5e",
       "seed": 42,
-      "nPayers": 300,
-      "nDays": 30,
-      "totalTransactions": 8856,
+      "nPayers": 1000,
+      "nDays": 60,
+      "totalTransactions": 59754,
       "fraudPrevalence": 0.01
     },
     "splits": {
-      "trainSamples": 4870,
-      "calibrationSamples": 1328,
-      "validationSamples": 1328,
-      "testSamples": 1330,
-      "testPrevalence": 0.006
+      "trainSamples": 32864,
+      "calibrationSamples": 8963,
+      "validationSamples": 8963,
+      "testSamples": 8964,
+      "testPrevalence": 0.01
     },
     "artifactsSha256": {
-      "hist_gradient_boosting.joblib": "1793895b36da690470611fb165e2af137128bb0b57ed435f71725b853c87d401",
-      "random_forest.joblib": "37b5f38589e08ed81682c17d683ba88cb30836524392ad72854be8624bd44aa7",
-      "logistic_regression.joblib": "cc5e4e6f17618d99bff569955abcad60339b9a7756e4f23eb6aa1e67f6b23ee8",
-      "rule_baseline.joblib": "2253fd07c4f1eb5832dfb7ed990301c00661b94b8fc477d069d8702062357e9a",
-      "autoencoder.joblib": "77eb9b29273c9d77734ea3c37852a359857b3f7423218d7db7dc41bf966cbbed",
-      "isolation_forest.joblib": "189b6158b95609dca4245ad69eac59bb8088381a4d869716e8b76eff301cd2f8",
-      "statistical.joblib": "5bb68e0e4b2d9663737f0bdd07d953d1bd09cbdfbfdcd975a1abd703d7591b31"
+      "hist_gradient_boosting.joblib": "3318b71e6ea1800fccf08baeff74ca259ea3e131fa9439ef5611ea05c9d7b56e",
+      "random_forest.joblib": "e83843547054b2427d103c101d2b7fe6a269796bced8400bc893bf510d7bf1b7",
+      "logistic_regression.joblib": "a12881f5b26dd4083c4f02598bfab3ab042f6b5b25f0905a93e5e4c3b45507ce",
+      "rule_baseline.joblib": "0fe162917755a44c0c74e78dac3d262f30c86b67fd8db0d9df8f93d4dbfa6579",
+      "autoencoder.joblib": "7e3ea22fb405f6b68acfd238d62de79702f4cddebcc2e9173e7ef6815ea2d4c8",
+      "isolation_forest.joblib": "e37de38cfc32501a4fbbeaffad6c58e17da84565ee7553f52d56e772dbebd264",
+      "statistical.joblib": "8720a0c7716cca9b360d594d199ed62be3f341cf893df0bfb0b9e4229bffd9b2"
     }
   },
   "supervisedModels": [
@@ -43,46 +43,65 @@
       "isPrimary": true,
       "modelType": "calibrated_ml",
       "featureImportanceMethod": "permutation_importance_val",
-      "threshold": 0.24,
-      "sampleCount": 1330,
-      "positiveCount": 8,
-      "negativeCount": 1322,
-      "prAuc": 0.544,
-      "rocAuc": 0.994,
-      "precision": 0.429,
-      "recall": 0.375,
-      "f1Score": 0.4,
+      "threshold": 0.46,
+      "sampleCount": 8964,
+      "positiveCount": 90,
+      "negativeCount": 8874,
+      "prAuc": 0.754,
+      "rocAuc": 0.995,
+      "precision": 0.698,
+      "recall": 0.667,
+      "f1Score": 0.682,
       "specificity": 0.997,
-      "falsePositiveRate": 0.003,
-      "brierScore": 0.0043,
-      "ece": 0.005,
-      "latencyMs": 2.67,
+      "falsePositiveRate": 0.0029,
+      "brierScore": 0.0049,
+      "ece": 0.0031,
+      "latencyMs": 0.33,
       "confusionMatrix": {
-        "tn": 1318,
-        "fp": 4,
-        "fn": 5,
-        "tp": 3
+        "tn": 8848,
+        "fp": 26,
+        "fn": 30,
+        "tp": 60
+      },
+      "uncertaintyIntervals95": {
+        "method": "percentile_bootstrap_n200_seed42",
+        "prAuc": [
+          0.679,
+          0.823
+        ],
+        "rocAuc": [
+          0.993,
+          0.997
+        ],
+        "precision": [
+          0.598,
+          0.781
+        ],
+        "recall": [
+          0.577,
+          0.757
+        ]
       },
       "featureImportance": [
         {
           "feature": "amount",
-          "importance": 0.3563
+          "importance": 0.357
         },
         {
           "feature": "credit_card",
-          "importance": 0.2408
+          "importance": 0.1927
         },
         {
           "feature": "remote",
-          "importance": 0.0686
+          "importance": 0.1317
         },
         {
           "feature": "hour",
-          "importance": 0.1739
+          "importance": 0.1454
         },
         {
           "feature": "distance",
-          "importance": 0.1604
+          "importance": 0.1732
         }
       ]
     },
@@ -94,46 +113,65 @@
       "isPrimary": false,
       "modelType": "calibrated_ml",
       "featureImportanceMethod": "gini_importance",
-      "threshold": 0.24,
-      "sampleCount": 1330,
-      "positiveCount": 8,
-      "negativeCount": 1322,
-      "prAuc": 0.283,
-      "rocAuc": 0.981,
-      "precision": 0.3,
-      "recall": 0.375,
-      "f1Score": 0.333,
+      "threshold": 0.35,
+      "sampleCount": 8964,
+      "positiveCount": 90,
+      "negativeCount": 8874,
+      "prAuc": 0.601,
+      "rocAuc": 0.99,
+      "precision": 0.546,
+      "recall": 0.589,
+      "f1Score": 0.567,
       "specificity": 0.995,
-      "falsePositiveRate": 0.0053,
-      "brierScore": 0.0049,
-      "ece": 0.0025,
-      "latencyMs": 10.88,
+      "falsePositiveRate": 0.005,
+      "brierScore": 0.0064,
+      "ece": 0.0034,
+      "latencyMs": 1.55,
       "confusionMatrix": {
-        "tn": 1315,
-        "fp": 7,
-        "fn": 5,
-        "tp": 3
+        "tn": 8830,
+        "fp": 44,
+        "fn": 37,
+        "tp": 53
+      },
+      "uncertaintyIntervals95": {
+        "method": "percentile_bootstrap_n200_seed42",
+        "prAuc": [
+          0.515,
+          0.69
+        ],
+        "rocAuc": [
+          0.988,
+          0.993
+        ],
+        "precision": [
+          0.441,
+          0.644
+        ],
+        "recall": [
+          0.495,
+          0.678
+        ]
       },
       "featureImportance": [
         {
           "feature": "amount",
-          "importance": 0.4551
+          "importance": 0.475
         },
         {
           "feature": "credit_card",
-          "importance": 0.1727
+          "importance": 0.0991
         },
         {
           "feature": "remote",
-          "importance": 0.0632
+          "importance": 0.1084
         },
         {
           "feature": "hour",
-          "importance": 0.1249
+          "importance": 0.1616
         },
         {
           "feature": "distance",
-          "importance": 0.1842
+          "importance": 0.156
         }
       ]
     },
@@ -145,46 +183,65 @@
       "isPrimary": false,
       "modelType": "calibrated_ml",
       "featureImportanceMethod": "standardized_abs_coef",
-      "threshold": 0.09,
-      "sampleCount": 1330,
-      "positiveCount": 8,
-      "negativeCount": 1322,
-      "prAuc": 0.256,
-      "rocAuc": 0.942,
-      "precision": 0.182,
-      "recall": 0.25,
-      "f1Score": 0.211,
-      "specificity": 0.993,
-      "falsePositiveRate": 0.0068,
-      "brierScore": 0.0054,
-      "ece": 0.0022,
-      "latencyMs": 0.37,
+      "threshold": 0.05,
+      "sampleCount": 8964,
+      "positiveCount": 90,
+      "negativeCount": 8874,
+      "prAuc": 0.28,
+      "rocAuc": 0.967,
+      "precision": 0.325,
+      "recall": 0.544,
+      "f1Score": 0.407,
+      "specificity": 0.989,
+      "falsePositiveRate": 0.0115,
+      "brierScore": 0.0091,
+      "ece": 0.0026,
+      "latencyMs": 0.08,
       "confusionMatrix": {
-        "tn": 1313,
-        "fp": 9,
-        "fn": 6,
-        "tp": 2
+        "tn": 8772,
+        "fp": 102,
+        "fn": 41,
+        "tp": 49
+      },
+      "uncertaintyIntervals95": {
+        "method": "percentile_bootstrap_n200_seed42",
+        "prAuc": [
+          0.206,
+          0.384
+        ],
+        "rocAuc": [
+          0.957,
+          0.977
+        ],
+        "precision": [
+          0.247,
+          0.409
+        ],
+        "recall": [
+          0.451,
+          0.641
+        ]
       },
       "featureImportance": [
         {
           "feature": "amount",
-          "importance": 0.2339
+          "importance": 0.2762
         },
         {
           "feature": "credit_card",
-          "importance": 0.2295
+          "importance": 0.1766
         },
         {
           "feature": "remote",
-          "importance": 0.2577
+          "importance": 0.2273
         },
         {
           "feature": "hour",
-          "importance": 0.0914
+          "importance": 0.0998
         },
         {
           "feature": "distance",
-          "importance": 0.1874
+          "importance": 0.2201
         }
       ]
     },
@@ -197,24 +254,43 @@
       "modelType": "deterministic_rule",
       "featureImportanceMethod": "deterministic_rule_weights",
       "threshold": 0.51,
-      "sampleCount": 1330,
-      "positiveCount": 8,
-      "negativeCount": 1322,
-      "prAuc": 0.037,
-      "rocAuc": 0.882,
-      "precision": 0.062,
-      "recall": 0.125,
-      "f1Score": 0.083,
-      "specificity": 0.989,
-      "falsePositiveRate": 0.0113,
-      "brierScore": 0.0513,
-      "ece": 0.1477,
-      "latencyMs": 0.05,
+      "sampleCount": 8964,
+      "positiveCount": 90,
+      "negativeCount": 8874,
+      "prAuc": 0.207,
+      "rocAuc": 0.931,
+      "precision": 0.311,
+      "recall": 0.422,
+      "f1Score": 0.358,
+      "specificity": 0.991,
+      "falsePositiveRate": 0.0095,
+      "brierScore": 0.054,
+      "ece": 0.1496,
+      "latencyMs": 0.02,
       "confusionMatrix": {
-        "tn": 1307,
-        "fp": 15,
-        "fn": 7,
-        "tp": 1
+        "tn": 8790,
+        "fp": 84,
+        "fn": 52,
+        "tp": 38
+      },
+      "uncertaintyIntervals95": {
+        "method": "percentile_bootstrap_n200_seed42",
+        "prAuc": [
+          0.151,
+          0.291
+        ],
+        "rocAuc": [
+          0.909,
+          0.952
+        ],
+        "precision": [
+          0.241,
+          0.4
+        ],
+        "recall": [
+          0.326,
+          0.513
+        ]
       },
       "featureImportance": [
         {
@@ -246,22 +322,22 @@
       "name": "Deep Tabular Autoencoder",
       "algorithm": "PyTorch 7-layer feedforward Autoencoder (Bottleneck latent_dim=4, GELU, BatchNorm1d)",
       "version": "1.0.0",
-      "threshold": 0.5387,
-      "sampleCount": 1330,
-      "anomalyCount": 8,
-      "normalCount": 1322,
-      "precision": 0.062,
-      "recall": 0.375,
-      "f1Score": 0.107,
-      "falsePositiveRate": 0.034,
-      "prAuc": 0.2,
-      "rocAuc": 0.92,
-      "latencyMs": 3.3,
+      "threshold": 0.0371,
+      "sampleCount": 8964,
+      "anomalyCount": 90,
+      "normalCount": 8874,
+      "precision": 0.116,
+      "recall": 0.433,
+      "f1Score": 0.184,
+      "falsePositiveRate": 0.0334,
+      "prAuc": 0.13,
+      "rocAuc": 0.925,
+      "latencyMs": 0.75,
       "confusionMatrix": {
-        "tn": 1277,
-        "fp": 45,
-        "fn": 5,
-        "tp": 3
+        "tn": 8578,
+        "fp": 296,
+        "fn": 51,
+        "tp": 39
       },
       "modelComplexity": {
         "type": "Deep Learning (PyTorch Autoencoder)",
@@ -277,21 +353,21 @@
       "algorithm": "Tree Partitioning Ensemble (100 estimators, 3% contamination)",
       "version": "1.0.0",
       "threshold": 0.5,
-      "sampleCount": 1330,
-      "anomalyCount": 8,
-      "normalCount": 1322,
-      "precision": 0.103,
-      "recall": 0.5,
-      "f1Score": 0.17,
-      "falsePositiveRate": 0.0265,
-      "prAuc": 0.213,
-      "rocAuc": 0.938,
-      "latencyMs": 4.89,
+      "sampleCount": 8964,
+      "anomalyCount": 90,
+      "normalCount": 8874,
+      "precision": 0.171,
+      "recall": 0.556,
+      "f1Score": 0.262,
+      "falsePositiveRate": 0.0273,
+      "prAuc": 0.24,
+      "rocAuc": 0.968,
+      "latencyMs": 3.06,
       "confusionMatrix": {
-        "tn": 1287,
-        "fp": 35,
-        "fn": 4,
-        "tp": 4
+        "tn": 8632,
+        "fp": 242,
+        "fn": 40,
+        "tp": 50
       },
       "modelComplexity": {
         "type": "Tree Ensemble (Isolation Forest)",
@@ -304,22 +380,22 @@
       "name": "Statistical Quantile / MAD Baseline",
       "algorithm": "Robust Median Absolute Deviation (MAD) & Top-k Z-score Bounding",
       "version": "1.0.0",
-      "threshold": 0.3775,
-      "sampleCount": 1330,
-      "anomalyCount": 8,
-      "normalCount": 1322,
-      "precision": 0.06,
-      "recall": 0.5,
-      "f1Score": 0.107,
-      "falsePositiveRate": 0.0477,
-      "prAuc": 0.109,
-      "rocAuc": 0.928,
-      "latencyMs": 0.05,
+      "threshold": 0.3756,
+      "sampleCount": 8964,
+      "anomalyCount": 90,
+      "normalCount": 8874,
+      "precision": 0.107,
+      "recall": 0.556,
+      "f1Score": 0.18,
+      "falsePositiveRate": 0.047,
+      "prAuc": 0.129,
+      "rocAuc": 0.947,
+      "latencyMs": 0.03,
       "confusionMatrix": {
-        "tn": 1259,
-        "fp": 63,
-        "fn": 4,
-        "tp": 4
+        "tn": 8457,
+        "fp": 417,
+        "fn": 40,
+        "tp": 50
       },
       "modelComplexity": {
         "type": "Statistical (Median / MAD Bounding)",

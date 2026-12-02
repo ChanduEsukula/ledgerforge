@@ -64,6 +64,9 @@ def main() -> None:
         default="frontend/src/data",
         help="Frontend data directory to receive evaluationArtifacts.json.",
     )
+    parser.add_argument("--n-payers", type=int, default=1000, help="Number of synthetic CardSim payers.")
+    parser.add_argument("--n-days", type=int, default=60, help="Number of synthetic CardSim days.")
+    parser.add_argument("--bootstrap-samples", type=int, default=200, help="Bootstrap resamples for 95% CIs.")
     args = parser.parse_args()
 
     out_dir = Path(args.output_dir)
@@ -73,8 +76,12 @@ def main() -> None:
     frontend_dir = Path(args.frontend_data_dir)
     frontend_dir.mkdir(parents=True, exist_ok=True)
 
-    logger.info("Generating synthetic CardSim dataset (seed=42, n_payers=300, n_days=30)...")
-    config = CardSimConfig(seed=42, n_payers=300, n_days=30)
+    logger.info(
+        "Generating synthetic CardSim dataset (seed=42, n_payers=%d, n_days=%d)...",
+        args.n_payers,
+        args.n_days,
+    )
+    config = CardSimConfig(seed=42, n_payers=args.n_payers, n_days=args.n_days)
     raw_df = generate_cardsim_dataset(config)
     sorted_df = sort_cardsim_chronologically(raw_df)
     data_summary = compute_cardsim_summary(sorted_df)
@@ -171,6 +178,42 @@ def main() -> None:
 
         cal_analysis = analyze_calibration(y_test, test_proba, method_name="sigmoid")
 
+        # Deterministic bootstrap 95% confidence intervals on held-out test split (no test-set tuning)
+        rng = np.random.default_rng(42)
+        n_test = len(y_test)
+        boot_pr: list[float] = []
+        boot_roc: list[float] = []
+        boot_prec: list[float] = []
+        boot_rec: list[float] = []
+        for _ in range(args.bootstrap_samples):
+            idx = rng.integers(0, n_test, size=n_test)
+            yb = y_test[idx]
+            if np.sum(yb == 1) == 0 or np.sum(yb == 0) == 0:
+                continue
+            pb = test_proba[idx]
+            pred_b = (pb >= best_thresh).astype("int64")
+            boot_pr.append(float(average_precision_score(yb, pb)))
+            boot_roc.append(float(roc_auc_score(yb, pb)))
+            tp_b = int(np.sum((yb == 1) & (pred_b == 1)))
+            fp_b = int(np.sum((yb == 0) & (pred_b == 1)))
+            fn_b = int(np.sum((yb == 1) & (pred_b == 0)))
+            boot_prec.append(float(tp_b / (tp_b + fp_b)) if (tp_b + fp_b) > 0 else 0.0)
+            boot_rec.append(float(tp_b / (tp_b + fn_b)) if (tp_b + fn_b) > 0 else 0.0)
+
+        def ci95(values: list[float]) -> list[float] | None:
+            if not values:
+                return None
+            lo, hi = np.percentile(values, [2.5, 97.5])
+            return [round(float(lo), 3), round(float(hi), 3)]
+
+        uncertainty_intervals = {
+            "method": f"percentile_bootstrap_n{args.bootstrap_samples}_seed42",
+            "prAuc": ci95(boot_pr),
+            "rocAuc": ci95(boot_roc),
+            "precision": ci95(boot_prec),
+            "recall": ci95(boot_rec),
+        }
+
         # Feature importances (model-specific; never substitute rule weights for learned models)
         from sklearn.inspection import permutation_importance
 
@@ -235,6 +278,7 @@ def main() -> None:
             "ece": round(cal_analysis.expected_calibration_error, 4),
             "latencyMs": round(latency_ms_per_1k, 2),
             "confusionMatrix": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
+            "uncertaintyIntervals95": uncertainty_intervals,
             "featureImportance": feature_importance_list,
         }
         supervised_reports.append(report)

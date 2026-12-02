@@ -274,6 +274,12 @@ def test_models_use_calibrated_thresholds_own_explainers_and_report_ignored_feat
     assert hgb_art["featureImportanceMethod"] == "permutation_importance_val"
     assert rule_art["featureImportanceMethod"] == "deterministic_rule_weights"
 
+    # Held-out test split must have sufficient fraud positives and 95% bootstrap CIs
+    assert hgb_art["positiveCount"] >= 50
+    ci = hgb_art["uncertaintyIntervals95"]
+    assert ci["prAuc"] is not None and len(ci["prAuc"]) == 2
+    assert ci["prAuc"][0] <= hgb_art["prAuc"] <= ci["prAuc"][1]
+
     # Per-model explainers exist for every loaded fraud model
     for model_key in registry.fraud_models:
         assert model_key in registry.explainers
