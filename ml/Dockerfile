@@ -16,7 +16,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Minimal system runtime libraries (libgomp1 required by scikit-learn / OpenMP)
+# Apply Debian security upgrades (e.g., libzstd1) before installing runtime libs.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -27,14 +29,16 @@ RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/wh
 # Install pinned inference runtime dependencies matching artifact serialization versions
 RUN pip install --no-cache-dir \
     fastapi==0.136.1 \
-    starlette==1.0.0 \
+    starlette==1.3.1 \
     uvicorn==0.46.0 \
     pydantic==2.13.3 \
     numpy==2.3.1 \
     pandas==2.3.2 \
     scikit-learn==1.8.0 \
     joblib==1.5.2 \
-    shap==0.54.1
+    shap==0.54.1 \
+    && pip uninstall -y pip \
+    && rm -rf /usr/local/lib/python3.13/ensurepip/_bundled
 
 # Copy package source and pre-trained frozen model artifacts
 COPY src/ /app/src/
