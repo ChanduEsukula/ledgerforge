@@ -1,5 +1,7 @@
 # LedgerForge — Repository Audit & Azure Deployment Plan
 
+> **Historical Planning Document (Superseded):** Earlier references to `deploy/azure/bicep/`, `eastus2`, and PostgreSQL 16 have been superseded by canonical `infra/azure/` Bicep (`northcentralus`), Neon PostgreSQL 18.7, and [`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](./AZURE_DEPLOYMENT_CHECKPOINT.md).
+
 **Date:** November 23, 2026  
 **Project:** LedgerForge Intelligence (Non-Commercial Graduate Portfolio Project — M.S. CS, Dec 2027)  
 **Target Roles:** Software Engineering, Distributed Systems, and Cloud Infrastructure Interviews (Stripe, Microsoft, 2027–2028)  

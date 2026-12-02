@@ -18,7 +18,7 @@
 | **`ledgerforge-migrate`** (ACA Job) | Manual one-shot, `0.5 vCPU / 1 GiB` (~15s/deploy) | Shares ACA free grant | `$0.00` | `$0.00` | `$0.00` |
 | **`ledgerforge-worker`** (Optional) | `deployWorker=false` by default (`0.25 vCPU / 0.5 GiB`, `minReplicas: 1` if enabled) | **Warning:** 24/7 uses ~648k vCPU-s/mo (~$5–$12/mo) + prevents Neon auto-suspend | `$0.00` (off) | `$0.00` (enable only during live demo) | `$0.00` (off) |
 | **Log Analytics** (`ledgerforge-logs`) | `PerGB2018`, 30-day retention, `dailyQuotaGb: 0.1` | First **5 GB/mo** free (capped at ~3 GB/mo) | `$0.00` | `$0.00` | `$0.00` |
-| **Neon PostgreSQL 16** | Free Tier (`aws-us-east-1`), 5-min auto-suspend | 100 CU-h/mo, 1 GB storage, 5 GB egress | `$0.00` | `$0.00` | `$0.00` (within 100 CU-h) |
+| **Neon PostgreSQL 18.7** | Free Tier (`aws-us-east-1`), 5-min auto-suspend | 100 CU-h/mo, 1 GB storage, 5 GB egress | `$0.00` | `$0.00` | `$0.00` (within 100 CU-h) |
 | **GHCR (`ghcr.io`)** | Public OCI container images | Free for public repos | `$0.00` | `$0.00` | `$0.00` |
 | **ACA Secrets (`@secure()`)** | Native encrypted container secrets (no Key Vault) | Included | `$0.00` | `$0.00` | `$0.00` |
 | **Estimated Total** | | | **`$0.00 / mo`** | **`$0.00 / mo`** | **`~$3.30 – $5.00 / mo`** |
@@ -93,6 +93,7 @@ In GitHub → **Settings → Environments → `azure-production`** (enable **Req
    - Generates frozen ML artifacts (`train_and_export_artifacts.py`) + SHA-256 manifest.
    - Builds `linux/amd64` containers locally and runs **blocking pre-publish Trivy scans** (`CRITICAL,HIGH`).
    - Pushes scanned images to lowercased `ghcr.io/chanduesukula/ledgerforge-*:sha-<commit>` and exports `@sha256:...` digests.
+   - Verifies existing resource group `rg-ledgerforge-prod` read-only (`az group show`, preserving `eastus2` RG metadata region and RG-scoped `Contributor` RBAC) and deploys resources into `northcentralus`.
    - **Phase 1 Bicep (`phase=migration`):** Provisions Log Analytics, ACA Environment, and `ledgerforge-migrate` job.
    - **Fail-Closed Migration Gate:** Runs `deploy/azure/migration-gate.sh` to execute `--migrate-only` and blocks rollout unless terminal state is `Succeeded`.
    - **Phase 2 Bicep (`phase=application`):** Deploys `ledgerforge-api` (and internal `ledgerforge-ml`).

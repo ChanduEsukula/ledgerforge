@@ -1,5 +1,7 @@
 # LedgerForge — Azure Cloud Deployment Architecture
 
+> **Historical Design Reference (Partially Superseded):** This document captures the initial `eastus2` / PostgreSQL 16 design baseline. For the current verified student deployment configuration (`northcentralus` application region in `rg-ledgerforge-prod`, Neon PostgreSQL 18.7, User-Assigned Managed Identity `ledgerforge-github-deploy`, and `deployWorker=false` default), see [`docs/SYSTEM_DESIGN.md`](./SYSTEM_DESIGN.md), [`docs/AZURE_DEPLOYMENT_GUIDE.md`](./AZURE_DEPLOYMENT_GUIDE.md), and [`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](./AZURE_DEPLOYMENT_CHECKPOINT.md).
+
 **Status:** Infrastructure-as-Code Validated (`az bicep build` + Offline Policy Checks) · Zero Unapproved Cloud Spend  
 **Canonical IaC Location:** [`infra/azure/`](../infra/azure/) (single canonical Bicep source)  
 **Target Platform:** Azure Container Apps (Consumption Profile), External PostgreSQL 16 over TLS (initial deployment path; private Azure Database for PostgreSQL Flexible Server retained as a future option), optional Azure Static Web Apps, Log Analytics, and OpenTelemetry OTLP export.

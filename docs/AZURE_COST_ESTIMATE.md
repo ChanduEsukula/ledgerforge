@@ -1,5 +1,7 @@
 # LedgerForge — Azure Cost Estimate & FinOps Controls
 
+> **Historical Estimate (Superseded):** This estimate reflects the earlier `eastus2` / `rg-ledgerforge-demo` / PostgreSQL 16 (`minReplicas: 1` worker) baseline. For the current `northcentralus` / `rg-ledgerforge-prod` / Neon PostgreSQL 18.7 (`1 GB` free storage, `deployWorker=false` default) cost model, see [`docs/AZURE_DEPLOYMENT_GUIDE.md`](./AZURE_DEPLOYMENT_GUIDE.md) and [`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](./AZURE_DEPLOYMENT_CHECKPOINT.md).
+
 **Region Evaluated:** `eastus2` (East US 2)  
 **Currency:** USD (Estimated from published Microsoft Azure retail pay-as-you-go rates; actual billing depends on subscription type, region, and free-grant eligibility)  
 **Current Cloud Spend:** **$0.00** (No paid resources provisioned without explicit approval)
