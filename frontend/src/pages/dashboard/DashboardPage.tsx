@@ -14,7 +14,7 @@ import { PaymentRiskView, TransactionDetailInspector } from '../../components/Pa
 import { PaymentsPage } from '../payments/PaymentsPage'
 import styles from './DashboardPage.module.css'
 import { navigateTo, useLocation } from '../../services/navigation'
-import { AnimatedNumber, MotionPauseContext } from '../../motion/MotionPrimitives'
+import { AnimatedNumber, MotionPauseContext, PageTransition } from '../../motion/MotionPrimitives'
 import {
   accountName,
   Brand,
@@ -70,6 +70,7 @@ export function DashboardPage({
   })
   const [page, setPage] = useState(1)
   const [motionPaused, setMotionPaused] = useState(false)
+  const [theme, setTheme] = useState<"dark" | "light">("dark")
   const [activeAccountIndex, setActiveAccountIndex] = useState(0)
   const [transferOutcome, setTransferOutcome] = useState<"idle" | "completed" | "rejected" | "uncertain">("idle")
   const [confirmedTransfer, setConfirmedTransfer] = useState<{ amount: string; source: AccountId; destination: AccountId; receiptId?: string } | null>(null)
@@ -246,7 +247,7 @@ export function DashboardPage({
 
   return (
     <MotionPauseContext.Provider value={motionPaused}>
-    <div className={`app-shell ${styles.dashboardWrap}`} data-view={view} data-motion={motionPaused ? "paused" : "normal"}>
+    <div className={`app-shell ${styles.dashboardWrap}`} data-view={view} data-theme={theme} data-motion={motionPaused ? "paused" : "normal"}>
       <div className="decorative-backdrop" aria-hidden="true">
         <div className="decorative-orb decorative-orb--1" />
         <div className="decorative-orb decorative-orb--2" />
@@ -311,15 +312,26 @@ export function DashboardPage({
 
       <div className="sub-nav-shell">
         <p className="workspace-context">Fictional USD · Your session stays in this tab</p>
-        <button
-          type="button"
-          className="motion-toggle"
-          onClick={() => setMotionPaused((p) => !p)}
-          title="Toggle decorative floating background motion"
-          aria-pressed={motionPaused}
-        >
-          <span>{motionPaused ? "▶ Resume motion" : "⏸ Pause motion"}</span>
-        </button>
+        <div className="sub-nav-controls">
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            title="Switch between Obsidian Dark and Platinum Light appearance"
+            aria-pressed={theme === "light"}
+          >
+            <span>{theme === "dark" ? "◐ Platinum Light" : "◑ Obsidian Dark"}</span>
+          </button>
+          <button
+            type="button"
+            className="motion-toggle"
+            onClick={() => setMotionPaused((p) => !p)}
+            title="Toggle decorative floating background motion"
+            aria-pressed={motionPaused}
+          >
+            <span>{motionPaused ? "▶ Resume motion" : "⏸ Pause motion"}</span>
+          </button>
+        </div>
       </div>
 
       <div className="dashboard-area">
@@ -399,7 +411,7 @@ export function DashboardPage({
           ) : !snapshot ? (
             <p role="status">Account data is unavailable. Use Reload account data to try again.</p>
           ) : (
-            <div className={view === "overview" ? "home-flow" : "workspace-flow"}>
+            <PageTransition viewKey={view} className={view === "overview" ? "home-flow" : "workspace-flow"}>
               <Suspense fallback={<p role="status" className={styles.pending}>Opening {viewTitles[view] ?? "workspace"}…</p>}>
               {(view === "overview" || view === "accounts") && (
                 <section className="balance-section">
@@ -589,7 +601,7 @@ export function DashboardPage({
                 <FailureLabPage />
               )}
               </Suspense>
-            </div>
+            </PageTransition>
           )}
         </main>
       </div>

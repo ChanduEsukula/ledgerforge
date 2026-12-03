@@ -1,76 +1,124 @@
 /* ==========================================================================
-   LEDGERFORGE INTELLIGENCE — DESIGN SYSTEM TOKENS (2027–2028)
-   Inspired by Fluent 2 Acrylic Elevation & Material 3 Expressive Motion.
-   Original LedgerForge Obsidian-Violet visual language.
+   LEDGERFORGE — OBSIDIAN & BRUSHED TITANIUM DESIGN SYSTEM (2027–2028)
+   Materials: Obsidian, Graphite, Brushed Titanium, Frosted Glass, Satin Metal,
+   Soft Emerald, Platinum. Structured 8px spacing grid.
    ========================================================================== */
 :root {
-  /* Foundations: Obsidian & Midnight Blue */
-  --lf-bg-canvas: #050611;
-  --lf-bg-surface-1: rgba(12, 16, 36, 0.74);
-  --lf-bg-surface-2: rgba(18, 24, 52, 0.86);
-  --lf-bg-surface-3: rgba(26, 34, 72, 0.92);
+  color-scheme: dark;
 
-  /* Brand Identity: Violet, Indigo, Electric Cyan, Restrained Magenta, Warm Amber */
-  --lf-accent-violet: #7c3aed;
-  --lf-accent-indigo: #4f46e5;
-  --lf-accent-cyan: #38bdf8;
-  --lf-accent-magenta: #e879f9;
-  --lf-accent-amber: #fb923c;
-  --lf-accent-emerald: #34d399;
-  --lf-accent-crimson: #fb7185;
+  /* Foundations: Deep Obsidian & Layered Graphite */
+  --lf-bg-canvas: #07080c;
+  --lf-bg-elevated: #0d1017;
+  --lf-bg-surface-1: rgba(17, 20, 28, 0.78);
+  --lf-bg-surface-2: rgba(23, 27, 38, 0.88);
+  --lf-bg-surface-3: rgba(31, 36, 50, 0.94);
+  --lf-surface-solid: #11141c;
+  --lf-surface-raised: #171b26;
+  --lf-surface-satin: linear-gradient(145deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.01) 100%);
 
-  /* Fluent 2 Inspired Acrylic Glass Borders & Elevation */
-  --lf-border-subtle: rgba(148, 163, 184, 0.16);
-  --lf-border-glass: rgba(167, 139, 250, 0.24);
-  --lf-border-specular: rgba(255, 255, 255, 0.12);
-  --lf-border-active: rgba(56, 189, 248, 0.68);
-  --lf-shadow-card: 0 22px 48px -18px rgba(0, 0, 0, 0.75), inset 0 1px 0 var(--lf-border-specular);
-  --lf-shadow-glow-cyan: 0 0 36px -8px rgba(56, 189, 248, 0.45);
-  --lf-shadow-glow-violet: 0 0 36px -8px rgba(124, 58, 237, 0.45);
+  /* Executive Accents: Platinum, Brushed Titanium, Soft Emerald, Warm Amber, Muted Rose */
+  --lf-platinum: #f4f6fa;
+  --lf-titanium: #c4cddb;
+  --lf-titanium-muted: #8a95a8;
+  --lf-accent-emerald: #2dd4a3;
+  --lf-accent-emerald-deep: #10b981;
+  --lf-accent-cyan: #7dd3fc;
+  --lf-accent-violet: #a5b4fc;
+  --lf-accent-indigo: #818cf8;
+  --lf-accent-magenta: #cbd5e1;
+  --lf-accent-amber: #f5b942;
+  --lf-accent-crimson: #f87171;
 
-  /* Typography Scale */
-  --lf-text-primary: #f8fafc;
-  --lf-text-secondary: #cbd5e1;
-  --lf-text-muted: #94a3b8;
-  --lf-font-display: "Manrope", "Inter", system-ui, -apple-system, sans-serif;
+  /* Semantic Status */
+  --lf-success: #34d399;
+  --lf-warning: #fbbf24;
+  --lf-danger: #fb7185;
+  --lf-risk-low: #34d399;
+  --lf-risk-medium: #fbbf24;
+  --lf-risk-high: #fb7185;
+
+  /* Hairline Specular Borders & Restrained Depth */
+  --lf-border-subtle: rgba(255, 255, 255, 0.07);
+  --lf-border-glass: rgba(255, 255, 255, 0.11);
+  --lf-border-specular: rgba(255, 255, 255, 0.14);
+  --lf-border-active: rgba(45, 212, 163, 0.55);
+  --lf-shadow-card: 0 24px 48px -24px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --lf-shadow-elevated: 0 32px 64px -24px rgba(0, 0, 0, 0.84), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  --lf-shadow-glow-cyan: 0 12px 32px -12px rgba(45, 212, 163, 0.22);
+  --lf-shadow-glow-violet: 0 12px 32px -12px rgba(244, 246, 250, 0.16);
+
+  /* Editorial Typography Scale */
+  --lf-text-primary: #f4f6fa;
+  --lf-text-secondary: #b6c0ce;
+  --lf-text-muted: #7f8a9c;
+  --lf-font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
   --lf-font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
 
-  /* Shape & Spacing Scale (Material 3 Expressive) */
-  --lf-radius-sm: 10px;
-  --lf-radius-md: 16px;
-  --lf-radius-lg: 22px;
-  --lf-radius-xl: 28px;
-  --lf-radius-pill: 999px;
-
-  --lf-space-1: 0.25rem;
-  --lf-space-2: 0.5rem;
-  --lf-space-3: 0.75rem;
-  --lf-space-4: 1rem;
-  --lf-space-5: 1.5rem;
-  --lf-space-6: 2rem;
-  --lf-space-8: 3rem;
-}
-
-/* Shared semantic roles. Page modules consume these without adding another global theme. */
-:root {
-  color-scheme: dark;
-  --lf-surface-solid: #10152b;
-  --lf-surface-raised: #171d38;
-  --lf-success: #6ee7b7;
-  --lf-warning: #fcd34d;
-  --lf-danger: #fda4af;
-  --lf-risk-low: #6ee7b7;
-  --lf-risk-medium: #fcd34d;
-  --lf-risk-high: #fda4af;
-  --lf-type-xs: 0.8125rem;
+  --lf-type-xs: 0.75rem;
   --lf-type-sm: 0.875rem;
   --lf-type-body: 1rem;
-  --lf-type-title: clamp(1.5rem, 2.6vw, 2.25rem);
-  --lf-line-body: 1.6;
+  --lf-type-title: clamp(1.75rem, 2.8vw, 2.5rem);
+  --lf-line-body: 1.62;
+
+  /* Consistent Geometry & 8px Spacing System */
+  --lf-radius-sm: 8px;
+  --lf-radius-md: 12px;
+  --lf-radius-lg: 16px;
+  --lf-radius-xl: 20px;
+  --lf-radius-pill: 999px;
+
+  --lf-space-1: 0.25rem;  /* 4px */
+  --lf-space-2: 0.5rem;   /* 8px */
+  --lf-space-3: 0.75rem;  /* 12px */
+  --lf-space-4: 1rem;     /* 16px */
+  --lf-space-5: 1.5rem;   /* 24px */
+  --lf-space-6: 2rem;     /* 32px */
+  --lf-space-8: 3rem;     /* 48px */
+  --lf-space-10: 4rem;    /* 64px */
+
+  /* Responsive Container System (scales cleanly up to 1920px & 2560px) */
+  --lf-container-max: 1360px;
+
+  /* Motion Curves & Timings */
   --lf-motion-fast: 160ms;
-  --lf-motion-base: 260ms;
-  --lf-ease-out: cubic-bezier(.22, 1, .36, 1);
-  --lf-z-menu: 30;
-  --lf-z-dialog: 50;
-  --lf-chart-grid: rgba(148, 163, 184, .16);
+  --lf-motion-base: 280ms;
+  --lf-motion-slow: 460ms;
+  --lf-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --lf-z-menu: 40;
+  --lf-z-dialog: 60;
+  --lf-chart-grid: rgba(255, 255, 255, 0.07);
+}
+
+@media (min-width: 1680px) {
+  :root {
+    --lf-container-max: 1640px;
+  }
+}
+
+@media (min-width: 2200px) {
+  :root {
+    --lf-container-max: 1960px;
+  }
+}
+
+/* Sophisticated Alabaster Platinum Light Appearance (opt-in via data-theme="light") */
+[data-theme="light"] {
+  color-scheme: light;
+  --lf-bg-canvas: #f5f6f8;
+  --lf-bg-elevated: #ffffff;
+  --lf-bg-surface-1: rgba(255, 255, 255, 0.86);
+  --lf-bg-surface-2: rgba(248, 249, 251, 0.94);
+  --lf-bg-surface-3: #ffffff;
+  --lf-surface-solid: #ffffff;
+  --lf-surface-raised: #f8f9fb;
+  --lf-text-primary: #0f141e;
+  --lf-text-secondary: #434d5e;
+  --lf-text-muted: #667085;
+  --lf-border-subtle: rgba(15, 20, 30, 0.08);
+  --lf-border-glass: rgba(15, 20, 30, 0.12);
+  --lf-border-specular: rgba(255, 255, 255, 0.9);
+  --lf-border-active: rgba(16, 185, 129, 0.55);
+  --lf-shadow-card: 0 12px 32px -12px rgba(15, 20, 30, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --lf-chart-grid: rgba(15, 20, 30, 0.08);
 }

@@ -1,0 +1,749 @@
+/* ==========================================================================
+   LEDGERFORGE — PREMIUM OBSIDIAN & BRUSHED TITANIUM WORKSPACE LAYER
+   Eliminates neon purple-cyan gradients, nested card boxes, cramped two-row
+   headers, and narrow 1200px caps on 1920px/2560px displays.
+   ========================================================================== */
+
+body {
+  background: var(--lf-bg-canvas) !important;
+  color: var(--lf-text-primary) !important;
+  font-family: var(--lf-font-display);
+}
+
+/* Restrained Ambient Orbs (Obsidian Charcoal + Subtle Soft Emerald & Titanium — no purple glow) */
+.app-shell {
+  background:
+    radial-gradient(ellipse 60% 40% at 85% 4%, rgba(45, 212, 163, 0.055), transparent 52%),
+    radial-gradient(ellipse 50% 35% at 10% 10%, rgba(196, 205, 219, 0.045), transparent 52%),
+    var(--lf-bg-canvas) !important;
+  min-height: 100vh;
+}
+
+.decorative-orb--1 {
+  background: radial-gradient(circle, rgba(45, 212, 163, 0.14), transparent 70%) !important;
+  opacity: 0.22 !important;
+}
+.decorative-orb--2 {
+  background: radial-gradient(circle, rgba(196, 205, 219, 0.12), transparent 70%) !important;
+  opacity: 0.20 !important;
+}
+.decorative-orb--3 {
+  background: radial-gradient(circle, rgba(125, 211, 252, 0.10), transparent 70%) !important;
+  opacity: 0.16 !important;
+}
+
+/* ==========================================================================
+   1. SLEEK SINGLE-ROW EXECUTIVE NAVIGATION BAR (scales to 1920px & 2560px)
+   ========================================================================== */
+.horizontal-nav-shell {
+  width: min(var(--lf-container-max), calc(100% - 3rem)) !important;
+  max-width: var(--lf-container-max) !important;
+  margin: 1rem auto 0 !important;
+  padding: 0 !important;
+}
+
+.horizontal-nav-bar {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 0.5rem 0.85rem !important;
+  padding: 0.55rem 1rem !important;
+  border-radius: var(--lf-radius-lg) !important;
+  background: rgba(13, 16, 23, 0.84) !important;
+  backdrop-filter: blur(22px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(140%) !important;
+  border: 1px solid var(--lf-border-glass) !important;
+  box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+.horizontal-nav-bar__brand .brand {
+  color: var(--lf-text-primary) !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.02em !important;
+}
+
+.brand__mark {
+  background: linear-gradient(145deg, #272d3d 0%, #141822 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: var(--lf-accent-emerald) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+/* Nav Tabs — Clean Inline Strip (NO giant oval wrapper!) */
+.horizontal-nav-tabs {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0.25rem !important;
+  padding: 0.25rem !important;
+  border-radius: var(--lf-radius-md) !important;
+  background: rgba(255, 255, 255, 0.025) !important;
+  border: 1px solid var(--lf-border-subtle) !important;
+  box-shadow: none !important;
+}
+
+.nav-tab,
+.nav-disclosure > summary {
+  min-height: 34px !important;
+  padding: 0.36rem 0.62rem !important;
+  border-radius: var(--lf-radius-sm) !important;
+  font-size: 0.84rem !important;
+  font-weight: 500 !important;
+  color: var(--lf-text-secondary) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  transition: color 150ms var(--lf-ease-out), background-color 150ms var(--lf-ease-out), border-color 150ms var(--lf-ease-out) !important;
+}
+
+.nav-tab:hover,
+.nav-disclosure > summary:hover {
+  color: var(--lf-text-primary) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+.app-shell .horizontal-nav-tabs .nav-tab.active,
+.app-shell .horizontal-nav-tabs .nav-tab.active *,
+.app-shell .horizontal-nav-tabs .nav-disclosure.active > summary,
+.nav-tab.active,
+.nav-disclosure.active > summary {
+  background: var(--lf-platinum) !important;
+  color: #090b10 !important;
+  -webkit-text-fill-color: #090b10 !important;
+  font-weight: 600 !important;
+  border-color: rgba(255, 255, 255, 0.9) !important;
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.55) !important;
+}
+
+.nav-disclosure__panel {
+  background: rgba(15, 18, 26, 0.96) !important;
+  backdrop-filter: blur(24px) !important;
+  border: 1px solid var(--lf-border-glass) !important;
+  border-radius: var(--lf-radius-md) !important;
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.82) !important;
+  padding: 0.4rem !important;
+}
+
+.nav-disclosure__panel button,
+.nav-disclosure__panel a {
+  color: var(--lf-text-secondary) !important;
+  border-radius: var(--lf-radius-sm) !important;
+  padding: 0.55rem 0.85rem !important;
+  font-size: 0.875rem !important;
+  font-weight: 500 !important;
+}
+
+.nav-disclosure__panel button:hover,
+.nav-disclosure__panel a:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--lf-text-primary) !important;
+}
+
+/* Session Controls */
+.nav-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.5rem !important;
+  flex-wrap: wrap !important;
+}
+
+.nav-fictional-pill,
+.session-timer,
+.topbar-reset {
+  min-height: 34px !important;
+  padding: 0.32rem 0.72rem !important;
+  border-radius: var(--lf-radius-pill) !important;
+  font-size: 0.78rem !important;
+  font-weight: 550 !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid var(--lf-border-subtle) !important;
+  color: var(--lf-text-secondary) !important;
+}
+
+.topbar-reset:hover {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border-color: var(--lf-border-glass) !important;
+  color: var(--lf-text-primary) !important;
+}
+
+.live-dot {
+  background: var(--lf-accent-emerald) !important;
+  box-shadow: 0 0 8px rgba(45, 212, 163, 0.55) !important;
+}
+
+/* Sub-Nav Strip */
+.sub-nav-shell,
+.dashboard-area {
+  width: min(var(--lf-container-max), calc(100% - 3rem)) !important;
+  max-width: var(--lf-container-max) !important;
+  margin-inline: auto !important;
+}
+
+.sub-nav-shell {
+  padding: 0.75rem 0.25rem 0.5rem !important;
+  border-bottom: 1px solid var(--lf-border-subtle);
+  margin-bottom: 1.5rem !important;
+}
+
+.sub-nav-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.workspace-context {
+  color: var(--lf-text-muted) !important;
+  font-size: 0.8125rem !important;
+}
+
+.motion-toggle,
+.theme-toggle {
+  min-height: 32px !important;
+  padding: 0.3rem 0.75rem !important;
+  border-radius: var(--lf-radius-pill) !important;
+  font-size: 0.78rem !important;
+  font-weight: 500 !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid var(--lf-border-subtle) !important;
+  color: var(--lf-text-secondary) !important;
+}
+
+.motion-toggle:hover,
+.theme-toggle:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--lf-text-primary) !important;
+}
+
+/* ==========================================================================
+   2. EXECUTIVE BUTTONS (Satin Platinum Primary, Hairline Titanium Secondary)
+   ========================================================================== */
+.button--primary,
+.app-shell .button--primary,
+.public-page .button--primary {
+  background: var(--lf-platinum) !important;
+  color: #090b10 !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  border-radius: var(--lf-radius-pill) !important;
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+  font-weight: 600 !important;
+}
+
+.button--primary:hover:not(:disabled),
+.app-shell .button--primary:hover:not(:disabled) {
+  background: #ffffff !important;
+  box-shadow: 0 12px 28px -8px rgba(244, 246, 250, 0.25) !important;
+  transform: translateY(-1px);
+}
+
+.button--secondary,
+.app-shell .button--secondary,
+.public-page .button--secondary {
+  background: rgba(255, 255, 255, 0.045) !important;
+  color: var(--lf-text-primary) !important;
+  border: 1px solid var(--lf-border-glass) !important;
+  border-radius: var(--lf-radius-pill) !important;
+  box-shadow: none !important;
+  font-weight: 550 !important;
+}
+
+.button--secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.kicker {
+  color: var(--lf-accent-emerald) !important;
+  font-size: 0.72rem !important;
+  letter-spacing: 0.14em !important;
+  font-weight: 650 !important;
+}
+
+.dashboard-heading h1 {
+  font-size: clamp(1.85rem, 3vw, 2.65rem) !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.035em !important;
+  color: var(--lf-text-primary) !important;
+}
+
+.dashboard-heading p {
+  color: var(--lf-text-secondary) !important;
+  font-size: 0.975rem !important;
+}
+
+/* ==========================================================================
+   3. BANKING OVERVIEW — EDITORIAL BALANCE STAGE & METALLIC VIRTUAL CARDS
+   ========================================================================== */
+.home-flow {
+  gap: 2rem !important;
+}
+
+/* Dominant Hero Balance — Clean Editorial Composition (no clunky inner glyph box) */
+.total-balance {
+  padding: 2rem 2.25rem !important;
+  border-radius: var(--lf-radius-xl) !important;
+  background:
+    radial-gradient(ellipse 55% 85% at 92% 15%, rgba(45, 212, 163, 0.09), transparent 60%),
+    linear-gradient(145deg, rgba(22, 26, 36, 0.92) 0%, rgba(13, 16, 23, 0.96) 100%) !important;
+  border: 1px solid var(--lf-border-glass) !important;
+  box-shadow: var(--lf-shadow-card) !important;
+}
+
+.total-balance > div > span {
+  font-size: 0.72rem !important;
+  letter-spacing: 0.14em !important;
+  color: var(--lf-text-muted) !important;
+  font-weight: 650 !important;
+}
+
+.total-balance strong,
+.total-balance strong span {
+  font-size: clamp(2.65rem, 4.2vw, 3.85rem) !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.04em !important;
+  line-height: 1.08 !important;
+  color: var(--lf-text-primary) !important;
+  margin: 0.35rem 0 0.5rem !important;
+}
+
+.total-balance strong small {
+  font-size: 0.95rem !important;
+  font-weight: 500 !important;
+  color: var(--lf-text-muted) !important;
+  letter-spacing: 0.06em !important;
+}
+
+.total-balance p {
+  color: var(--lf-text-secondary) !important;
+  font-size: 0.9rem !important;
+}
+
+/* Metallic Brushed-Titanium Digital Account Cards */
+.account-card {
+  position: relative;
+  padding: 1.65rem 1.75rem !important;
+  border-radius: var(--lf-radius-lg) !important;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.015) 42%, rgba(255, 255, 255, 0.03) 100%),
+    linear-gradient(160deg, #171c28 0%, #0f121a 100%) !important;
+  border: 1px solid var(--lf-border-glass) !important;
+  box-shadow: 0 20px 40px -24px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  transition: transform 180ms var(--lf-ease-out), border-color 180ms var(--lf-ease-out), box-shadow 200ms var(--lf-ease-out) !important;
+}
+
+.account-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+.account-card--selected {
+  background:
+    radial-gradient(circle at 88% 18%, rgba(45, 212, 163, 0.14), transparent 52%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(255, 255, 255, 0.04) 100%),
+    linear-gradient(160deg, #1b2231 0%, #10141e 100%) !important;
+  border-color: rgba(45, 212, 163, 0.52) !important;
+  box-shadow: 0 22px 44px -20px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(45, 212, 163, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+.account-card .account-select {
+  color: var(--lf-titanium) !important;
+  font-weight: 600 !important;
+}
+
+.account-card--selected .account-select {
+  color: var(--lf-accent-emerald) !important;
+}
+
+.account-card strong {
+  font-size: clamp(1.7rem, 2.5vw, 2.2rem) !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.03em !important;
+  color: var(--lf-text-primary) !important;
+}
+
+.account-card__footer button,
+.home-actions__link,
+.compact-activity__head button {
+  color: var(--lf-titanium) !important;
+  font-weight: 550 !important;
+}
+
+.account-card__footer button:hover,
+.home-actions__link:hover,
+.compact-activity__head button:hover {
+  color: var(--lf-text-primary) !important;
+}
+
+/* ==========================================================================
+   4. UNIFIED SURFACES — ELIMINATE NESTED BOXES & PURPLE BORDERS
+   ========================================================================== */
+.glass-card,
+.glass-panel,
+.home-assistant,
+.home-actions,
+.compact-activity,
+.activity-panel,
+.transactions-card,
+.panel-card,
+.stat-card,
+.method-card,
+.diagram-node,
+.node-inspector-card,
+.decision-card,
+.metric-card,
+.concept-card,
+.architecture-section-card,
+.outbox-metric-item,
+.outbox-flow-card,
+.scenario-card,
+.operator-evidence-card,
+.explanation-grid article,
+.metric-grid article {
+  background: var(--lf-bg-surface-1) !important;
+  border: 1px solid var(--lf-border-subtle) !important;
+  border-radius: var(--lf-radius-lg) !important;
+  color: var(--lf-text-primary) !important;
+  box-shadow: var(--lf-shadow-card) !important;
+}
+
+/* Flatten inner nested boxes (Recent transactions table wrapper, simulator controls, takeaway) */
+.compact-activity table,
+.transactions-card table,
+.table-wrap {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.simulator-controls {
+  background: rgba(255, 255, 255, 0.025) !important;
+  border: 1px solid var(--lf-border-subtle) !important;
+  border-radius: var(--lf-radius-md) !important;
+  box-shadow: none !important;
+}
+
+.attribution-item,
+.metric-row,
+.cm-cell,
+.benchmark-takeaway-card,
+.guarantee-box {
+  background: rgba(255, 255, 255, 0.03) !important;
+  border: 1px solid var(--lf-border-subtle) !important;
+  border-radius: var(--lf-radius-md) !important;
+  color: var(--lf-text-secondary) !important;
+}
+
+/* Tables — Crisp Editorial Hairlines & Proper Column Wrapping */
+thead,
+thead tr,
+thead th {
+  background: transparent !important;
+  color: var(--lf-text-muted) !important;
+  border-bottom: 1px solid var(--lf-border-glass) !important;
+  font-size: 0.72rem !important;
+  letter-spacing: 0.09em !important;
+  text-transform: uppercase !important;
+  font-weight: 600 !important;
+}
+
+tbody tr {
+  transition: background-color 140ms var(--lf-ease-out);
+}
+
+tbody tr:hover {
+  background: rgba(255, 255, 255, 0.028);
+}
+
+td {
+  border-bottom: 1px solid var(--lf-border-subtle) !important;
+  color: var(--lf-text-primary) !important;
+}
+
+.primary-model-row {
+  background: rgba(45, 212, 163, 0.06) !important;
+}
+
+/* Fix Fraud Intelligence Model Benchmark Table Wrapping & Badge */
+.model-comparison-table-wrapper {
+  overflow-x: auto;
+}
+
+.model-comparison-table-wrapper .glass-table {
+  table-layout: auto !important;
+  width: 100% !important;
+  min-width: 480px;
+}
+
+.model-comparison-table-wrapper td,
+.model-comparison-table-wrapper th {
+  padding: 0.75rem 0.65rem !important;
+  vertical-align: top !important;
+}
+
+.model-comparison-table-wrapper th {
+  white-space: nowrap !important;
+}
+
+.model-name-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  min-width: 165px;
+  max-width: 240px;
+}
+
+.model-name-cell b {
+  word-break: normal !important;
+  overflow-wrap: break-word;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.model-name-cell small {
+  color: var(--lf-text-muted) !important;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.pill-badge,
+.pill-badge--primary,
+.badge--advisory,
+.badge--model,
+.badge--active,
+.badge-design-only {
+  white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 0.35rem;
+  border-radius: var(--lf-radius-pill) !important;
+  font-size: 0.72rem !important;
+  font-weight: 600 !important;
+  padding: 0.24rem 0.65rem !important;
+  line-height: 1.2 !important;
+}
+
+.badge--advisory,
+.badge--model,
+.pill-badge {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--lf-titanium) !important;
+  border: 1px solid var(--lf-border-glass) !important;
+}
+
+.badge--active,
+.pill-badge--primary {
+  background: rgba(45, 212, 163, 0.12) !important;
+  color: var(--lf-accent-emerald) !important;
+  border: 1px solid rgba(45, 212, 163, 0.34) !important;
+}
+
+/* Model Tabs & Filter Pills */
+.model-tab-btn,
+.filter-pill,
+.filter-btn {
+  background: rgba(255, 255, 255, 0.04) !important;
+  color: var(--lf-text-secondary) !important;
+  border: 1px solid var(--lf-border-subtle) !important;
+  border-radius: var(--lf-radius-pill) !important;
+}
+
+.model-tab-btn.active,
+.filter-pill.active,
+.filter-btn.active {
+  background: var(--lf-platinum) !important;
+  color: #090b10 !important;
+  border-color: var(--lf-platinum) !important;
+  font-weight: 600 !important;
+}
+
+.method-card--active {
+  border-color: rgba(45, 212, 163, 0.55) !important;
+  box-shadow: 0 0 0 1px rgba(45, 212, 163, 0.22), var(--lf-shadow-card) !important;
+}
+
+/* Range Sliders — Crisp Satin Platinum Thumb */
+input[type="range"]::-webkit-slider-thumb {
+  background: var(--lf-platinum) !important;
+  border: 2px solid #090b10 !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* 3D Fraud Space Stage & Non-Overlapping Accessibility Drawer */
+.fraud-3d-stage {
+  border-radius: var(--lf-radius-lg) !important;
+  border: 1px solid var(--lf-border-glass) !important;
+  background:
+    radial-gradient(circle at 75% 22%, rgba(45, 212, 163, 0.07), transparent 52%),
+    radial-gradient(circle at 22% 78%, rgba(196, 205, 219, 0.06), transparent 52%),
+    #090b10 !important;
+}
+
+.fraud-3d-axes-legend,
+.tooltip-3d {
+  background: rgba(11, 14, 21, 0.92) !important;
+  border: 1px solid var(--lf-border-glass) !important;
+  color: var(--lf-text-primary) !important;
+}
+
+.fraud-3d-a11y-drawer {
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--lf-radius-md);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--lf-border-subtle);
+  font-size: 0.8125rem;
+  color: var(--lf-text-secondary);
+}
+
+.fraud-3d-a11y-drawer summary {
+  cursor: pointer;
+  font-weight: 550;
+  color: var(--lf-titanium);
+}
+
+/* Architecture & Public Pages — Unified Obsidian & Titanium */
+.public-page {
+  background:
+    radial-gradient(ellipse 60% 40% at 80% 8%, rgba(45, 212, 163, 0.07), transparent 55%),
+    var(--lf-bg-canvas) !important;
+  color: var(--lf-text-primary) !important;
+}
+
+.public-page .marketing-nav,
+.public-page main,
+.public-page footer {
+  width: min(var(--lf-container-max), calc(100% - 4rem)) !important;
+  max-width: var(--lf-container-max) !important;
+  margin-inline: auto !important;
+}
+
+.public-page main {
+  padding-bottom: 6rem !important;
+}
+
+.living-arch-canvas {
+  background:
+    radial-gradient(circle at 80% 20%, rgba(45, 212, 163, 0.07), transparent 50%),
+    rgba(13, 16, 23, 0.92) !important;
+  border: 1px solid var(--lf-border-glass) !important;
+}
+
+.diagram-node.active-node,
+.diagram-node[aria-pressed="true"],
+.arch-node-btn[aria-pressed="true"] {
+  background: rgba(23, 30, 42, 0.96) !important;
+  border-color: var(--lf-accent-emerald) !important;
+  box-shadow: 0 0 0 1px rgba(45, 212, 163, 0.3), 0 16px 32px -16px rgba(0, 0, 0, 0.8) !important;
+}
+
+.public-page .metric-grid article strong,
+.metric-grid article strong {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: var(--lf-text-primary) !important;
+  color: var(--lf-text-primary) !important;
+}
+
+.explanation-grid article > span {
+  color: var(--lf-accent-emerald) !important;
+}
+
+/* Architecture Bottom CTA & Landing Primary Buttons — Satin Obsidian & Platinum */
+.landing .button.button--primary,
+.button.button--primary,
+.public-page .button.button--primary {
+  background: var(--lf-platinum) !important;
+  color: #090b10 !important;
+  -webkit-text-fill-color: #090b10 !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+}
+
+.landing .button.button--primary:hover,
+.button.button--primary:hover:not(:disabled) {
+  background: #ffffff !important;
+  box-shadow: 0 14px 32px -8px rgba(244, 246, 250, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.5) !important;
+}
+
+.testing-band,
+.cta-band,
+.architecture-cta {
+  background:
+    radial-gradient(circle at 85% 20%, rgba(45, 212, 163, 0.09), transparent 52%),
+    linear-gradient(135deg, rgba(23, 27, 38, 0.94) 0%, rgba(13, 16, 23, 0.98) 100%) !important;
+  border: 1px solid var(--lf-border-glass) !important;
+  box-shadow: var(--lf-shadow-card) !important;
+}
+
+.testing-band .button--light,
+.button--light {
+  background: var(--lf-platinum) !important;
+  color: #090b10 !important;
+  -webkit-text-fill-color: #090b10 !important;
+  border: 1px solid rgba(255, 255, 255, 0.9) !important;
+}
+
+/* Focus Indicators (WCAG 2.2 AA) */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--lf-accent-emerald) !important;
+  outline-offset: 2px !important;
+}
+
+/* Light Appearance Overrides (Alabaster Platinum) */
+[data-theme="light"].app-shell {
+  background:
+    radial-gradient(ellipse 60% 40% at 85% 4%, rgba(16, 185, 129, 0.06), transparent 55%),
+    var(--lf-bg-canvas) !important;
+}
+[data-theme="light"] .horizontal-nav-bar {
+  background: rgba(255, 255, 255, 0.88) !important;
+  box-shadow: 0 12px 32px -12px rgba(15, 20, 30, 0.1) !important;
+}
+[data-theme="light"] .nav-tab.active,
+[data-theme="light"] .nav-disclosure.active > summary,
+[data-theme="light"] .button--primary {
+  background: #0f141e !important;
+  color: #ffffff !important;
+  border-color: #0f141e !important;
+}
+[data-theme="light"] .total-balance,
+[data-theme="light"] .account-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f4f6f9 100%) !important;
+  color: #0f141e !important;
+}
+[data-theme="light"] .nav-disclosure__panel {
+  background: rgba(255, 255, 255, 0.98) !important;
+}
+
+/* Mobile & Tablet Responsive Refinement (320px–768px) */
+@media (max-width: 767px) {
+  .horizontal-nav-shell,
+  .sub-nav-shell,
+  .dashboard-area,
+  .public-page .marketing-nav,
+  .public-page main,
+  .public-page footer {
+    width: calc(100% - 1.5rem) !important;
+  }
+  .horizontal-nav-bar {
+    padding: 0.75rem !important;
+    gap: 0.65rem !important;
+  }
+  .horizontal-nav-tabs {
+    width: 100% !important;
+    justify-content: flex-start !important;
+    border-radius: var(--lf-radius-md) !important;
+  }
+  .total-balance {
+    padding: 1.5rem !important;
+  }
+}

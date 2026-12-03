@@ -31,11 +31,11 @@ const FintechHeroRig: React.FC<{ animate: boolean }> = ({ animate }) => {
       new THREE.Vector3(2.1, 0.85, -0.5),
     ])
     const nodePositions: Array<{ pos: [number, number, number]; color: string; size: number }> = [
-      { pos: [-2.35, -0.55, -0.4], color: '#38bdf8', size: 0.13 },
-      { pos: [2.25, -0.25, -0.2], color: '#a855f7', size: 0.14 },
-      { pos: [-1.85, 0.95, -0.7], color: '#818cf8', size: 0.11 },
-      { pos: [2.1, 0.85, -0.5], color: '#22d3ee', size: 0.12 },
-      { pos: [0.0, -1.25, -0.35], color: '#e879f9', size: 0.1 },
+      { pos: [-2.35, -0.55, -0.4], color: '#2dd4a3', size: 0.12 },
+      { pos: [2.25, -0.25, -0.2], color: '#e2e8f0', size: 0.13 },
+      { pos: [-1.85, 0.95, -0.7], color: '#94a3b8', size: 0.10 },
+      { pos: [2.1, 0.85, -0.5], color: '#2dd4a3', size: 0.11 },
+      { pos: [0.0, -1.25, -0.35], color: '#cbd5e1', size: 0.09 },
     ]
     return {
       curve1: c1,
@@ -97,27 +97,27 @@ const FintechHeroRig: React.FC<{ animate: boolean }> = ({ animate }) => {
 
   return (
     <group ref={groupRef}>
-      {/* Ambient + pointer-responsive colored rim lighting */}
-      <ambientLight intensity={0.75} color="#c4b5fd" />
-      <directionalLight position={[4, 5, 4]} intensity={1.6} color="#e0e7ff" />
-      <pointLight ref={lightRef} position={[2.2, 1.5, 3.0]} intensity={2.4} color="#38bdf8" distance={12} />
-      <pointLight position={[-3.0, -1.8, 2.0]} intensity={1.8} color="#c026d3" distance={10} />
+      {/* Ambient + pointer-responsive platinum/emerald rim lighting */}
+      <ambientLight intensity={0.7} color="#e2e8f0" />
+      <directionalLight position={[4, 5, 4]} intensity={1.55} color="#f8fafc" />
+      <pointLight ref={lightRef} position={[2.2, 1.5, 3.0]} intensity={2.1} color="#2dd4a3" distance={12} />
+      <pointLight position={[-3.0, -1.8, 2.0]} intensity={1.3} color="#cbd5e1" distance={10} />
 
-      {/* Central Floating Translucent Digital Financial Card */}
+      {/* Central Floating Brushed-Titanium Digital Financial Card */}
       <group ref={cardRef} rotation={[0.12, -0.22, 0.05]}>
-        {/* Main glass card body */}
+        {/* Main brushed obsidian-titanium card body */}
         <RoundedBox args={[2.85, 1.78, 0.08]} radius={0.14} smoothness={4}>
           <meshPhysicalMaterial
-            color="#1e1b4b"
-            emissive="#312e81"
-            emissiveIntensity={0.35}
-            roughness={0.18}
-            metalness={0.32}
-            transmission={0.48}
-            thickness={0.6}
+            color="#181c26"
+            emissive="#10141c"
+            emissiveIntensity={0.28}
+            roughness={0.22}
+            metalness={0.55}
+            transmission={0.25}
+            thickness={0.5}
             ior={1.45}
             clearcoat={1}
-            clearcoatRoughness={0.12}
+            clearcoatRoughness={0.14}
             transparent
             opacity={0.92}
           />

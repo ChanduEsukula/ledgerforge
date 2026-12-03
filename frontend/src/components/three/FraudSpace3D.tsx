@@ -149,35 +149,30 @@ export const FraudSpace3D: React.FC<FraudSpace3DProps> = ({ points, selectedId, 
   }
 
   return (
-    <div ref={ref} className="fraud-3d-stage" aria-label="Interactive 3D fraud transaction feature space">
-      {/* Crisp Semantic HTML HUD Overlay (zero React 19 portal unmount warnings) */}
-      <div className="fraud-3d-hud">
-        <div className="fraud-3d-axes-legend">
-          <span style={{ color: '#818cf8' }}>X: Amount ($0–$500)</span>
-          <span style={{ color: '#38bdf8' }}>Y: Distance (0–200 km)</span>
-          <span style={{ color: '#c084fc' }}>Z: Hour (00–23 UTC)</span>
-        </div>
-        {activePoint && (
-          <div className="tooltip-3d">
-            <strong>{activePoint.id}</strong>
-            <span>
-              ${activePoint.amount.toFixed(0)} · {activePoint.distance.toFixed(0)}km · {String(activePoint.hour).padStart(2, '0')}:00 UTC
-            </span>
-            <span>
-              {activePoint.source === "illustrative" ? "Illustrative score:" : "Risk:"} {(activePoint.riskScore * 100).toFixed(1)}% ({activePoint.riskBand})
-            </span>
+    <div>
+      <div ref={ref} className="fraud-3d-stage" aria-label="Interactive 3D fraud transaction feature space">
+        {/* Crisp Semantic HTML HUD Overlay (zero React 19 portal unmount warnings) */}
+        <div className="fraud-3d-hud">
+          <div className="fraud-3d-axes-legend">
+            <span style={{ color: '#e2e8f0' }}>X: Amount ($0–$500)</span>
+            <span style={{ color: '#2dd4a3' }}>Y: Distance (0–200 km)</span>
+            <span style={{ color: '#94a3b8' }}>Z: Hour (00–23 UTC)</span>
           </div>
-        )}
-      </div>
+          {activePoint && (
+            <div className="tooltip-3d">
+              <strong>{activePoint.id}</strong>
+              <span>
+                ${activePoint.amount.toFixed(0)} · {activePoint.distance.toFixed(0)}km · {String(activePoint.hour).padStart(2, '0')}:00 UTC
+              </span>
+              <span>
+                {activePoint.source === "illustrative" ? "Illustrative score:" : "Risk:"} {(activePoint.riskScore * 100).toFixed(1)}% ({activePoint.riskBand})
+              </span>
+            </div>
+          )}
+        </div>
 
-      <details style={{ position: 'relative', zIndex: 5, padding: '.75rem', fontSize: '.8125rem' }}>
-        <summary>Inspect points without 3D</summary>
-        <div className="fraud-2d-grid">{points.map(pt => <button type="button" key={pt.id} onClick={() => onSelect(pt)} aria-pressed={selectedId === pt.id} className={`fraud-2d-chip chip--${pt.riskBand.toLowerCase()}`}>
-          {pt.id} · ${pt.amount.toFixed(2)} · {pt.distance.toFixed(1)} km · {pt.riskBand} ({pt.source === 'illustrative' ? 'illustrative' : 'API'})
-        </button>)}</div>
-      </details>
-      <Canvas
-        dpr={[1, 1.5]}
+        <Canvas
+          dpr={[1, 1.5]}
         camera={{ position: [4.2, 2.3, 4.6], fov: 44 }}
         frameloop={inView && !prefersReducedMotion ? 'always' : 'demand'}
         gl={{ antialias: true, alpha: true }}
@@ -195,7 +190,24 @@ export const FraudSpace3D: React.FC<FraudSpace3DProps> = ({ points, selectedId, 
           onHover={setHoveredPoint}
           autoRotate={inView && !prefersReducedMotion}
         />
-      </Canvas>
+        </Canvas>
+      </div>
+      <details className="fraud-3d-a11y-drawer">
+        <summary>Inspect points without 3D</summary>
+        <div className="fraud-2d-grid" style={{ marginTop: '0.65rem' }}>
+          {points.map((pt) => (
+            <button
+              type="button"
+              key={pt.id}
+              onClick={() => onSelect(pt)}
+              aria-pressed={selectedId === pt.id}
+              className={`fraud-2d-chip chip--${pt.riskBand.toLowerCase()}`}
+            >
+              {pt.id} · ${pt.amount.toFixed(2)} · {pt.distance.toFixed(1)} km · {pt.riskBand} ({pt.source === 'illustrative' ? 'illustrative' : 'API'})
+            </button>
+          ))}
+        </div>
+      </details>
     </div>
   )
 }

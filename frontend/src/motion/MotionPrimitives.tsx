@@ -5,26 +5,57 @@ export const MotionPauseContext = createContext(false)
 export const useMotionPaused = () => useContext(MotionPauseContext)
 
 /**
- * LedgerForge Motion Design Tokens
- * Spring presets inspired by Stripe / Apple / Material 3 Expressive motion.
- * All motion respects `prefers-reduced-motion` via MotionConfig and hook checks.
+ * LedgerForge Motion Design System (2027–2028)
+ * - Small interactions: 120–220ms
+ * - Page transitions: 220–360ms
+ * - Contextual reveals: 400–520ms
+ * Strictly respects `prefers-reduced-motion` and user pause control.
  */
 export const MOTION_SPRINGS = {
-  snappy: { type: 'spring' as const, stiffness: 420, damping: 32, mass: 0.8 },
-  gentle: { type: 'spring' as const, stiffness: 220, damping: 26, mass: 1.0 },
-  cinematic: { type: 'spring' as const, stiffness: 150, damping: 24, mass: 1.1 },
+  snappy: { type: 'spring' as const, stiffness: 460, damping: 36, mass: 0.75 },
+  gentle: { type: 'spring' as const, stiffness: 260, damping: 30, mass: 0.95 },
+  cinematic: { type: 'spring' as const, stiffness: 180, damping: 28, mass: 1.05 },
 } as const
 
 export const MOTION_TIMINGS = {
-  fast: 0.18,
-  base: 0.32,
-  slow: 0.55,
-  stagger: 0.06,
+  fast: 0.16,
+  base: 0.28,
+  slow: 0.46,
+  stagger: 0.05,
 } as const
+
+export const MOTION_EASE = [0.22, 1, 0.36, 1] as const
 
 export const MotionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <MotionConfig reducedMotion="user">{children}</MotionConfig>
 )
+
+/**
+ * Seamless, understated view transition wrapper (220–300ms).
+ * Instant under prefers-reduced-motion or paused motion.
+ */
+export const PageTransition: React.FC<{
+  viewKey: string
+  children: React.ReactNode
+  className?: string
+}> = ({ viewKey, children, className }) => {
+  const reduced = useReducedMotion()
+  const paused = useMotionPaused()
+  if (reduced || paused) {
+    return <div className={className}>{children}</div>
+  }
+  return (
+    <motion.div
+      key={viewKey}
+      className={className}
+      initial={{ opacity: 0.01, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: MOTION_TIMINGS.base, ease: MOTION_EASE }}
+    >
+      {children}
+    </motion.div>
+  )
+}
 
 /**
  * Smoothly animates numerical transitions (e.g., account balances, KPIs)
@@ -38,7 +69,7 @@ export const AnimatedNumber: React.FC<{
   const reduced = useReducedMotion()
   const paused = useMotionPaused()
   const prefersReduced = reduced || paused
-  const spring = useSpring(value, { stiffness: 180, damping: 26, mass: 0.8 })
+  const spring = useSpring(value, { stiffness: 210, damping: 28, mass: 0.8 })
   const [display, setDisplay] = useState<string>(() => format(value))
 
   useEffect(() => {
@@ -57,12 +88,11 @@ export const AnimatedNumber: React.FC<{
     return () => unsub()
   }, [spring, format, prefersReduced])
 
-  // Ensure exact final value is rendered on initial mount or reduced motion
   return <span className={className}>{prefersReduced ? format(value) : display}</span>
 }
 
 /**
- * Scroll-driven cinematic section reveal.
+ * Scroll-driven editorial section reveal.
  */
 export const RevealSection: React.FC<{
   children: React.ReactNode
@@ -90,19 +120,16 @@ export const RevealSection: React.FC<{
       tabIndex={tabIndex}
       aria-labelledby={ariaLabelledBy}
       className={className}
-      initial={{ opacity: 0.92, y: 14 }}
+      initial={{ opacity: 0.94, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.05 }}
-      transition={{ duration: MOTION_TIMINGS.slow, delay, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: MOTION_TIMINGS.slow, delay, ease: MOTION_EASE }}
     >
       {children}
     </motion.section>
   )
 }
 
-/**
- * Staggered card entrance container & item.
- */
 export const StaggerGrid: React.FC<{
   children: React.ReactNode
   className?: string
@@ -117,7 +144,7 @@ export const StaggerGrid: React.FC<{
       className={className}
       initial="hidden"
       whileInView="visible"
-      viewport={{ once: true, amount: 0.1 }}
+      viewport={{ once: true, amount: 0.08 }}
       variants={{
         hidden: {},
         visible: { transition: { staggerChildren: MOTION_TIMINGS.stagger } },
@@ -149,10 +176,10 @@ export const StaggerCard: React.FC<{
       className={className}
       onClick={onClick}
       variants={{
-        hidden: { opacity: 0, y: 16, scale: 0.985 },
-        visible: { opacity: 1, y: 0, scale: 1, transition: MOTION_SPRINGS.gentle },
+        hidden: { opacity: 0, y: 10 },
+        visible: { opacity: 1, y: 0, transition: MOTION_SPRINGS.gentle },
       }}
-      whileHover={{ y: -3, transition: MOTION_SPRINGS.snappy }}
+      whileHover={{ y: -2, transition: MOTION_SPRINGS.snappy }}
     >
       {children}
     </motion.div>
@@ -160,20 +187,19 @@ export const StaggerCard: React.FC<{
 }
 
 /**
- * Subtle pointer-responsive magnetic wrapper for primary CTAs.
- * Disabled under prefers-reduced-motion or coarse pointers.
+ * Restrained pointer-responsive magnetic wrapper for primary CTAs.
  */
 export const MagneticWrap: React.FC<{
   children: React.ReactNode
   strength?: number
   className?: string
-}> = ({ children, strength = 0.16, className }) => {
+}> = ({ children, strength = 0.12, className }) => {
   const reduced = useReducedMotion()
   const paused = useMotionPaused()
   const prefersReduced = reduced || paused
   const ref = useRef<HTMLDivElement>(null)
-  const x = useSpring(0, { stiffness: 320, damping: 24 })
-  const y = useSpring(0, { stiffness: 320, damping: 24 })
+  const x = useSpring(0, { stiffness: 360, damping: 28 })
+  const y = useSpring(0, { stiffness: 360, damping: 28 })
   const tx = useTransform(x, (v) => v)
   const ty = useTransform(y, (v) => v)
 
@@ -185,8 +211,8 @@ export const MagneticWrap: React.FC<{
     const rect = el.getBoundingClientRect()
     const relX = e.clientX - (rect.left + rect.width / 2)
     const relY = e.clientY - (rect.top + rect.height / 2)
-    x.set(Math.max(-8, Math.min(8, relX * strength)))
-    y.set(Math.max(-6, Math.min(6, relY * strength)))
+    x.set(Math.max(-6, Math.min(6, relX * strength)))
+    y.set(Math.max(-4, Math.min(4, relY * strength)))
   }
 
   const handleLeave = () => {

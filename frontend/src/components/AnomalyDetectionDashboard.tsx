@@ -420,10 +420,10 @@ export const AnomalyDetectionDashboard: React.FC<AnomalyDetectionProps> = () => 
           <div className="benchmark-takeaway-card" style={{ marginTop: '0.75rem' }}>
             <h4>Scientific Evaluation Takeaway</h4>
             <p>
-              <b>Deep Learning vs. Tree Ensembles:</b> On 1,330 held-out test transactions,{' '}
-              <code>IsolationForest</code> achieved higher ROC-AUC (<b>{ifArtifact?.rocAuc?.toFixed(3) ?? '0.938'}</b> vs.{' '}
-              <b>{aeArtifact?.rocAuc?.toFixed(3) ?? '0.920'}</b>) and recall (<b>{((ifArtifact?.recall ?? 0.5) * 100).toFixed(0)}%</b> vs.{' '}
-              <b>{((aeArtifact?.recall ?? 0.375) * 100).toFixed(0)}%</b>), transparently documenting tabular tree vs. neural trade-offs.
+              <b>Deep Learning vs. Tree Ensembles:</b> On {(artifacts?.metadata.splits.testSamples ?? 8964).toLocaleString()} held-out synthetic test transactions,{' '}
+              <code>IsolationForest</code> achieved higher ROC-AUC (<b>{ifArtifact?.rocAuc?.toFixed(3) ?? '0.968'}</b> vs.{' '}
+              <b>{aeArtifact?.rocAuc?.toFixed(3) ?? '0.925'}</b>) and recall (<b>{((ifArtifact?.recall ?? 0.556) * 100).toFixed(0)}%</b> vs.{' '}
+              <b>{((aeArtifact?.recall ?? 0.433) * 100).toFixed(0)}%</b>), transparently documenting tabular tree vs. neural trade-offs.
             </p>
           </div>
         </div>

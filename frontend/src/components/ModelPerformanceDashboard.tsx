@@ -42,8 +42,8 @@ export const ModelPerformanceDashboard: React.FC = () => {
         splitLine: { lineStyle: { color: 'rgba(148,163,184,0.12)' } },
       },
       series: [
-        { name: 'Brier Score (lower is better)', type: 'bar', data: supervisedList.map((m) => m.brierScore), itemStyle: { color: '#38bdf8', borderRadius: [6, 6, 0, 0] } },
-        { name: 'ECE (lower is better)', type: 'bar', data: supervisedList.map((m) => m.ece), itemStyle: { color: '#e879f9', borderRadius: [6, 6, 0, 0] } },
+        { name: 'Brier Score (lower is better)', type: 'bar', data: supervisedList.map((m) => m.brierScore), itemStyle: { color: '#2dd4a3', borderRadius: [5, 5, 0, 0] } },
+        { name: 'ECE (lower is better)', type: 'bar', data: supervisedList.map((m) => m.ece), itemStyle: { color: '#cbd5e1', borderRadius: [5, 5, 0, 0] } },
       ],
     }
   }, [supervisedList])

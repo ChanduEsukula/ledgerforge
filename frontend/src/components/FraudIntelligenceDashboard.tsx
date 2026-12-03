@@ -245,25 +245,25 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
       : fallback.split('(')[0].trim()
     const names = modelsList.map((m) => shortName(m.key, m.name))
     return {
-      tooltip: { trigger: 'axis', backgroundColor: '#0f172a', borderColor: '#6366f1', textStyle: { color: '#f8fafc' } },
-      legend: { data: ['PR-AUC', 'ROC-AUC', 'F1 Score'], textStyle: { color: '#cbd5e1' }, top: 0 },
+      tooltip: { trigger: 'axis', backgroundColor: '#11141c', borderColor: 'rgba(255,255,255,0.14)', textStyle: { color: '#f4f6fa' } },
+      legend: { data: ['PR-AUC', 'ROC-AUC', 'F1 Score'], textStyle: { color: '#b6c0ce' }, top: 0 },
       grid: { left: 42, right: 18, top: 36, bottom: 38 },
       xAxis: {
         type: 'category',
         data: names,
-        axisLabel: { color: '#94a3b8', fontSize: 11, interval: 0 },
-        axisLine: { lineStyle: { color: 'rgba(148,163,184,0.25)' } },
+        axisLabel: { color: '#8a95a8', fontSize: 11, interval: 0 },
+        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.12)' } },
       },
       yAxis: {
         type: 'value',
         max: 1,
-        axisLabel: { color: '#94a3b8', fontSize: 11 },
-        splitLine: { lineStyle: { color: 'rgba(148,163,184,0.12)' } },
+        axisLabel: { color: '#8a95a8', fontSize: 11 },
+        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.07)' } },
       },
       series: [
-        { name: 'PR-AUC', type: 'bar', data: modelsList.map((m) => m.prAuc), itemStyle: { color: '#8b5cf6', borderRadius: [6, 6, 0, 0] } },
-        { name: 'ROC-AUC', type: 'bar', data: modelsList.map((m) => m.rocAuc ?? 0), itemStyle: { color: '#38bdf8', borderRadius: [6, 6, 0, 0] } },
-        { name: 'F1 Score', type: 'bar', data: modelsList.map((m) => m.f1Score), itemStyle: { color: '#e879f9', borderRadius: [6, 6, 0, 0] } },
+        { name: 'PR-AUC', type: 'bar', data: modelsList.map((m) => m.prAuc), itemStyle: { color: '#2dd4a3', borderRadius: [5, 5, 0, 0] } },
+        { name: 'ROC-AUC', type: 'bar', data: modelsList.map((m) => m.rocAuc ?? 0), itemStyle: { color: '#e2e8f0', borderRadius: [5, 5, 0, 0] } },
+        { name: 'F1 Score', type: 'bar', data: modelsList.map((m) => m.f1Score), itemStyle: { color: '#64748b', borderRadius: [5, 5, 0, 0] } },
       ],
     }
   }, [modelsList])
@@ -579,9 +579,9 @@ export const FraudIntelligenceDashboard: React.FC<FraudIntelligenceProps> = ({
           <div className="benchmark-takeaway-card">
             <h4>Engineering Evaluation Insight</h4>
             <p>
-              <b>Why Gradient Boosting was chosen:</b> On extreme class-imbalanced tabular data (0.6% test fraud prevalence),
-              <code>HistGradientBoostingClassifier</code> achieves the highest <b>PR-AUC ({modelsList[0]?.prAuc.toFixed(3) ?? '0.544'})</b> and
-              <b> ROC-AUC ({modelsList[0]?.rocAuc?.toFixed(3) ?? '0.994'})</b> while maintaining sub-3ms CPU inference latency.
+              <b>Why Gradient Boosting was chosen:</b> On extreme class-imbalanced synthetic tabular data ({((artifacts?.metadata.splits.testPrevalence ?? 0.01) * 100).toFixed(1)}% test fraud prevalence),
+              <code>HistGradientBoostingClassifier</code> achieves the highest <b>PR-AUC ({modelsList[0]?.prAuc.toFixed(3) ?? '0.754'})</b> and
+              <b> ROC-AUC ({modelsList[0]?.rocAuc?.toFixed(3) ?? '0.995'})</b> while maintaining sub-3ms CPU inference latency.
               Simpler Logistic Regression suffers lower recall on non-linear interaction terms (e.g., <code>remote × high_amount × night_hour</code>).
             </p>
           </div>

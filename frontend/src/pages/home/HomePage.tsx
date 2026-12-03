@@ -1,9 +1,13 @@
 import { lazy, Suspense } from "react"
 import { Brand, Button, GITHUB_REPOSITORY, Icon, type Page } from "../../components/ui/Primitives"
 import { MagneticWrap, RevealSection } from "../../motion/MotionPrimitives"
+import evaluationArtifacts from "../../data/evaluationArtifacts.json"
 import styles from "./HomePage.module.css"
 
 const HeroScene3D = lazy(() => import("../../components/three/HeroScene3D"))
+const primaryHgb = evaluationArtifacts.supervisedModels.find((m) => m.key === "hist_gradient_boosting")
+const aeModel = evaluationArtifacts.unsupervisedAnomalyModels.find((m) => m.key === "autoencoder")
+const isoModel = evaluationArtifacts.unsupervisedAnomalyModels.find((m) => m.key === "isolation_forest")
 
 function HeroFallbackSvg() {
   return (
@@ -11,17 +15,17 @@ function HeroFallbackSvg() {
       <svg viewBox="0 0 440 280" width="100%" height="100%" aria-hidden="true">
         <defs>
           <linearGradient id="lfCardFallback" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#312e81" stopOpacity="0.92" />
-            <stop offset="55%" stopColor="#1e1b4b" stopOpacity="0.95" />
-            <stop offset="100%" stopColor="#0e7490" stopOpacity="0.88" />
+            <stop offset="0%" stopColor="#1e2433" stopOpacity="0.96" />
+            <stop offset="55%" stopColor="#121620" stopOpacity="0.98" />
+            <stop offset="100%" stopColor="#0d131a" stopOpacity="0.96" />
           </linearGradient>
         </defs>
-        <path d="M 32 195 Q 140 50, 235 120 T 408 110" fill="none" stroke="#38bdf8" strokeWidth="2" opacity="0.6" />
-        <rect x="92" y="54" width="256" height="162" rx="18" fill="url(#lfCardFallback)" stroke="#818cf8" strokeOpacity="0.5" strokeWidth="1.5" />
-        <rect x="118" y="88" width="38" height="28" rx="6" fill="#38bdf8" fillOpacity="0.82" />
-        <rect x="118" y="152" width="128" height="8" rx="4" fill="#c7d2fe" fillOpacity="0.7" />
-        <circle cx="32" cy="195" r="7" fill="#38bdf8" />
-        <circle cx="408" cy="110" r="8" fill="#a855f7" />
+        <path d="M 32 195 Q 140 50, 235 120 T 408 110" fill="none" stroke="#2dd4a3" strokeWidth="1.6" opacity="0.5" />
+        <rect x="92" y="54" width="256" height="162" rx="16" fill="url(#lfCardFallback)" stroke="#94a3b8" strokeOpacity="0.32" strokeWidth="1.2" />
+        <rect x="118" y="88" width="38" height="28" rx="5" fill="#cbd5e1" fillOpacity="0.72" />
+        <rect x="118" y="152" width="128" height="6" rx="3" fill="#cbd5e1" fillOpacity="0.45" />
+        <circle cx="32" cy="195" r="5" fill="#2dd4a3" />
+        <circle cx="408" cy="110" r="6" fill="#e2e8f0" />
       </svg>
     </div>
   )
@@ -151,18 +155,18 @@ export function HomePage({ navigate }: { navigate: (p: Page) => void }) {
               <h3>CardSim Gradient Boosting &amp; SHAP</h3>
               <p>Platt-calibrated HistGradientBoosting trained on chronological synthetic card streams with interactive 3D feature exploration. Live inference and SHAP require the local ML service.</p>
               <div className="showcase-metrics">
-                <span className="showcase-metric-pill">PR-AUC <strong>0.544</strong></span>
-                <span className="showcase-metric-pill">ROC-AUC <strong>0.994</strong></span>
-                <span className="showcase-metric-pill">Latency <strong>2.18 ms/1k</strong></span>
+                <span className="showcase-metric-pill">PR-AUC <strong>{primaryHgb?.prAuc.toFixed(3) ?? "0.754"}</strong></span>
+                <span className="showcase-metric-pill">ROC-AUC <strong>{primaryHgb?.rocAuc.toFixed(3) ?? "0.995"}</strong></span>
+                <span className="showcase-metric-pill">Test Split <strong>N={evaluationArtifacts.metadata.splits.testSamples}</strong></span>
               </div>
             </article>
             <article className="showcase-card">
-              <span className="showcase-card__tag showcase-card__tag--magenta">Deep Learning Anomaly</span>
+              <span className="showcase-card__tag">Deep Learning Anomaly</span>
               <h3>PyTorch Tabular Autoencoder vs. Isolation Forest</h3>
               <p>7-layer bottleneck autoencoder trained exclusively on legitimate transactions, empirically benchmarked against tree partitioning with explicitly labeled reconstruction illustrations.</p>
               <div className="showcase-metrics">
-                <span className="showcase-metric-pill">Autoencoder ROC <strong>0.920</strong></span>
-                <span className="showcase-metric-pill">IsoForest ROC <strong>0.938</strong></span>
+                <span className="showcase-metric-pill">Autoencoder ROC <strong>{aeModel?.rocAuc.toFixed(3) ?? "0.925"}</strong></span>
+                <span className="showcase-metric-pill">IsoForest ROC <strong>{isoModel?.rocAuc.toFixed(3) ?? "0.968"}</strong></span>
                 <span className="showcase-metric-pill">Parameters <strong>569</strong></span>
               </div>
             </article>
