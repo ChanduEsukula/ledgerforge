@@ -10,26 +10,27 @@ body {
   font-family: var(--lf-font-display);
 }
 
-/* Restrained Ambient Orbs (Obsidian Charcoal + Subtle Soft Emerald & Titanium — no purple glow) */
+/* Luminous Ambient Depth Field Behind Frosted Glass (Obsidian, Silver-Slate & Soft Emerald) */
 .app-shell {
   background:
-    radial-gradient(ellipse 60% 40% at 85% 4%, rgba(45, 212, 163, 0.055), transparent 52%),
-    radial-gradient(ellipse 50% 35% at 10% 10%, rgba(196, 205, 219, 0.045), transparent 52%),
-    var(--lf-bg-canvas) !important;
+    radial-gradient(ellipse 58% 44% at 18% 12%, rgba(148, 163, 184, 0.14), transparent 58%),
+    radial-gradient(ellipse 54% 46% at 84% 16%, rgba(45, 212, 163, 0.13), transparent 58%),
+    radial-gradient(ellipse 52% 44% at 52% 88%, rgba(96, 165, 250, 0.10), transparent 60%),
+    linear-gradient(180deg, #07090e 0%, #0b0e16 55%, #080a10 100%) !important;
   min-height: 100vh;
 }
 
 .decorative-orb--1 {
-  background: radial-gradient(circle, rgba(45, 212, 163, 0.14), transparent 70%) !important;
-  opacity: 0.22 !important;
+  background: radial-gradient(circle, rgba(45, 212, 163, 0.28), transparent 68%) !important;
+  opacity: 0.42 !important;
 }
 .decorative-orb--2 {
-  background: radial-gradient(circle, rgba(196, 205, 219, 0.12), transparent 70%) !important;
-  opacity: 0.20 !important;
+  background: radial-gradient(circle, rgba(203, 213, 225, 0.24), transparent 68%) !important;
+  opacity: 0.38 !important;
 }
 .decorative-orb--3 {
-  background: radial-gradient(circle, rgba(125, 211, 252, 0.10), transparent 70%) !important;
-  opacity: 0.16 !important;
+  background: radial-gradient(circle, rgba(96, 165, 250, 0.22), transparent 68%) !important;
+  opacity: 0.34 !important;
 }
 
 /* ==========================================================================
@@ -51,11 +52,11 @@ body {
   gap: 0.5rem 0.85rem !important;
   padding: 0.55rem 1rem !important;
   border-radius: var(--lf-radius-lg) !important;
-  background: rgba(13, 16, 23, 0.84) !important;
-  backdrop-filter: blur(22px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(140%) !important;
-  border: 1px solid var(--lf-border-glass) !important;
-  box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.035) 100%) !important;
+  backdrop-filter: blur(28px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.72), inset 0 1px 0 0 rgba(255, 255, 255, 0.24) !important;
 }
 
 .horizontal-nav-bar__brand .brand {
@@ -280,15 +281,17 @@ body {
   gap: 2rem !important;
 }
 
-/* Dominant Hero Balance — Clean Editorial Composition (no clunky inner glyph box) */
+/* Dominant Hero Balance — Luminous Frosted Glass Stage */
 .total-balance {
   padding: 2rem 2.25rem !important;
   border-radius: var(--lf-radius-xl) !important;
   background:
-    radial-gradient(ellipse 55% 85% at 92% 15%, rgba(45, 212, 163, 0.09), transparent 60%),
-    linear-gradient(145deg, rgba(22, 26, 36, 0.92) 0%, rgba(13, 16, 23, 0.96) 100%) !important;
-  border: 1px solid var(--lf-border-glass) !important;
-  box-shadow: var(--lf-shadow-card) !important;
+    radial-gradient(ellipse 55% 85% at 92% 15%, rgba(45, 212, 163, 0.12), transparent 60%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.05) 100%) !important;
+  backdrop-filter: blur(28px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.72), inset 0 1px 0 0 rgba(255, 255, 255, 0.28), inset 1px 0 0 0 rgba(255, 255, 255, 0.10) !important;
 }
 
 .total-balance > div > span {
@@ -320,39 +323,41 @@ body {
   font-size: 0.9rem !important;
 }
 
-/* Metallic Brushed-Titanium Digital Account Cards */
+/* Translucent Frosted Liquid-Glass Digital Account Cards */
 .account-card {
   position: relative;
   padding: 1.65rem 1.75rem !important;
   border-radius: var(--lf-radius-lg) !important;
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.015) 42%, rgba(255, 255, 255, 0.03) 100%),
-    linear-gradient(160deg, #171c28 0%, #0f121a 100%) !important;
-  border: 1px solid var(--lf-border-glass) !important;
-  box-shadow: 0 20px 40px -24px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+    linear-gradient(150deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.025) 45%, rgba(255, 255, 255, 0.045) 100%) !important;
+  backdrop-filter: blur(28px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 22px 44px -22px rgba(0, 0, 0, 0.75), inset 0 1px 0 0 rgba(255, 255, 255, 0.24), inset 1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
   transition: transform 180ms var(--lf-ease-out), border-color 180ms var(--lf-ease-out), box-shadow 200ms var(--lf-ease-out) !important;
 }
 
 .account-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.26) !important;
 }
 
 .account-card--selected {
   background:
-    radial-gradient(circle at 88% 18%, rgba(45, 212, 163, 0.14), transparent 52%),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(255, 255, 255, 0.04) 100%),
-    linear-gradient(160deg, #1b2231 0%, #10141e 100%) !important;
-  border-color: rgba(45, 212, 163, 0.52) !important;
-  box-shadow: 0 22px 44px -20px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(45, 212, 163, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+    radial-gradient(circle at 86% 16%, rgba(45, 212, 163, 0.18), transparent 54%),
+    linear-gradient(150deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.035) 48%, rgba(255, 255, 255, 0.06) 100%) !important;
+  border-color: rgba(45, 212, 163, 0.55) !important;
+  box-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(45, 212, 163, 0.2), inset 0 1px 0 0 rgba(255, 255, 255, 0.34) !important;
 }
 
-.account-card .account-select {
+.account-card .account-select,
+.account-card .account-select * {
   color: var(--lf-titanium) !important;
   font-weight: 600 !important;
 }
 
-.account-card--selected .account-select {
+.account-card--selected .account-select,
+.account-card--selected .account-select * {
   color: var(--lf-accent-emerald) !important;
 }
 
@@ -364,6 +369,8 @@ body {
 }
 
 .account-card__footer button,
+.account-card a,
+.account-card button:not(.account-select),
 .home-actions__link,
 .compact-activity__head button {
   color: var(--lf-titanium) !important;
@@ -371,13 +378,15 @@ body {
 }
 
 .account-card__footer button:hover,
+.account-card a:hover,
+.account-card button:not(.account-select):hover,
 .home-actions__link:hover,
 .compact-activity__head button:hover {
   color: var(--lf-text-primary) !important;
 }
 
 /* ==========================================================================
-   4. UNIFIED SURFACES — ELIMINATE NESTED BOXES & PURPLE BORDERS
+   4. UNIFIED FROSTED GLASS SURFACES — ELIMINATE NESTED BOXES & PURPLE BORDERS
    ========================================================================== */
 .glass-card,
 .glass-panel,
@@ -401,11 +410,13 @@ body {
 .operator-evidence-card,
 .explanation-grid article,
 .metric-grid article {
-  background: var(--lf-bg-surface-1) !important;
-  border: 1px solid var(--lf-border-subtle) !important;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.025) 50%, rgba(255, 255, 255, 0.04) 100%) !important;
+  backdrop-filter: blur(26px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(160%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
   border-radius: var(--lf-radius-lg) !important;
   color: var(--lf-text-primary) !important;
-  box-shadow: var(--lf-shadow-card) !important;
+  box-shadow: 0 22px 44px -22px rgba(0, 0, 0, 0.72), inset 0 1px 0 0 rgba(255, 255, 255, 0.22), inset 1px 0 0 0 rgba(255, 255, 255, 0.07) !important;
 }
 
 /* Flatten inner nested boxes (Recent transactions table wrapper, simulator controls, takeaway) */
@@ -687,7 +698,13 @@ input[type="range"]::-webkit-slider-thumb {
   border: 1px solid rgba(255, 255, 255, 0.9) !important;
 }
 
-/* Focus Indicators (WCAG 2.2 AA) */
+/* Focus Indicators (WCAG 2.2 AA — keyboard :focus-visible ONLY, zero mouse-click blue box) */
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible),
+summary:focus:not(:focus-visible) {
+  outline: none !important;
+}
+
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
