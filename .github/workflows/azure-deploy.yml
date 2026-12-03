@@ -123,7 +123,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Scan Banking.Api image for CRITICAL/HIGH vulnerabilities (Trivy, pre-publish gate)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ledgerforge-api:scan
           format: 'table'
@@ -147,7 +147,7 @@ jobs:
 
       - name: Scan Banking.Worker image for CRITICAL/HIGH vulnerabilities (Trivy, pre-publish gate)
         if: ${{ inputs.deploy_worker }}
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ledgerforge-worker:scan
           format: 'table'
@@ -171,7 +171,7 @@ jobs:
 
       - name: Scan ledgerforge-ml image for CRITICAL/HIGH vulnerabilities (Trivy, pre-publish gate)
         if: ${{ inputs.deploy_ml_service }}
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ledgerforge-ml:scan
           format: 'table'

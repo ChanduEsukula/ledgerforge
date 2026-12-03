@@ -91,6 +91,8 @@ def check():
         assert 'id-token: write' in deploy_section and 'packages: write' not in deploy_section, 'deploy-azure must scope only id-token: write (no packages: write)'
         assert build_section.index('refs/heads/main') < build_section.index('push: true'), 'refs/heads/main check must run before GHCR push'
         assert deploy_section.index('refs/heads/main') < deploy_section.index('azure/login@v2'), 'refs/heads/main check must run before Azure OIDC login'
+        assert 'aquasecurity/trivy-action@0.28.0' not in wf, 'Deprecated/removed trivy-action@0.28.0 tag must not be used (GHSA-69fq-xp46-6x23)'
+        assert re.search(r'aquasecurity/trivy-action@[0-9a-f]{40}\b', wf), 'aquasecurity/trivy-action must be pinned to a full 40-char immutable commit SHA'
         scan_pos = wf.index('aquasecurity/trivy-action')
         push_pos = wf.index('push: true')
         assert scan_pos < push_pos, 'Trivy security scan must run before pushing images to GHCR'
