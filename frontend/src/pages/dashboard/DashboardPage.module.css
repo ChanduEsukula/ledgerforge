@@ -48,19 +48,24 @@
 .dashboardWrap[data-view="spending"] :global(.account-grid) { grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); }
 .dashboardWrap[data-view="spending"] :global(.table-scroll) { max-width:100%; }
 .dashboardWrap[data-view="accounts"] :global(.account-grid) { align-items:stretch; }
-/* These controller-owned views still inherited pale legacy surfaces. Keep their correction local. */
+/* Frosted Liquid Glass surfaces for assistant, spending, and risk views */
 .dashboardWrap:is([data-view="assistant"],[data-view="spending"],[data-view="risk"]) :global(.recent-card),
 .dashboardWrap :global(.transaction-detail-panel) {
-  background:var(--lf-surface-solid); color:var(--lf-text-primary);
-  border:1px solid var(--lf-border-glass); border-radius:var(--lf-radius-lg); box-shadow:var(--lf-shadow-card);
+  background:linear-gradient(148deg, rgba(255,255,255,0.125) 0%, rgba(255,255,255,0.04) 48%, rgba(255,255,255,0.07) 100%);
+  backdrop-filter:blur(32px) saturate(185%);
+  -webkit-backdrop-filter:blur(32px) saturate(185%);
+  color:var(--lf-text-primary);
+  border:1px solid rgba(255,255,255,0.18);
+  border-radius:var(--lf-radius-lg);
+  box-shadow:0 24px 52px -18px rgba(0,0,0,0.68), inset 0 1px 0 rgba(255,255,255,0.34);
 }
 .dashboardWrap:is([data-view="assistant"],[data-view="spending"],[data-view="risk"]) :global(.form-card) {
-  background:var(--lf-bg-canvas) !important; box-shadow:none !important;
+  background:transparent !important; border:0 !important; box-shadow:none !important;
 }
 .dashboardWrap :global(.review-summary-card), .dashboardWrap :global(.empty-state) {
-  background:var(--lf-bg-surface-2); color:var(--lf-text-secondary); border-color:var(--lf-border-subtle);
+  background:rgba(255,255,255,0.045); color:var(--lf-text-secondary); border-color:rgba(255,255,255,0.14);
 }
-.dashboardWrap :global(.review-summary-card--active) { border-color:var(--lf-accent-cyan); }
+.dashboardWrap :global(.review-summary-card--active) { border-color:rgba(45,212,163,0.55); background:rgba(45,212,163,0.07); }
 .dashboardWrap :global(.review-summary-grid small), .dashboardWrap :global(.receipt-grid small) { color:var(--lf-text-muted); }
 .dashboardWrap :global(.review-summary-grid b), .dashboardWrap :global(.receipt-grid b) { color:var(--lf-text-primary); }
 .dashboardWrap :global(.empty-state > span) { background:var(--lf-bg-surface-3); color:var(--lf-accent-cyan); }

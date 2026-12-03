@@ -839,11 +839,11 @@ export function PaymentRiskView({
       )}
 
       <form onChange={clearPreviousOutcome}
-        className="form-card"
+        className="form-card risk-form-card"
         onSubmit={(event) => void submitSimulatedCardTransaction(event)}
         style={{ marginBottom: "1.25rem" }}
       >
-        <div className="form-row--three">
+        <div className="form-row--two risk-primary-row">
           <label className="field">
             <span>Amount (USD)</span>
             <input
@@ -858,67 +858,9 @@ export function PaymentRiskView({
               value={amountInput}
               onChange={(event) => setAmountInput(event.target.value)}
             />
-            <small>
-              Debited from Demo Checking via idempotent double-entry transfer
-            </small>
           </label>
           <label className="field">
-            <span>Card instrument</span>
-            <select
-              aria-label="Card instrument"
-              disabled={submitting || isReviewing}
-              value={creditCardInput}
-              onChange={(event) => setCreditCardInput(event.target.value)}
-            >
-              <option value="0">Debit Card (0)</option>
-              <option value="1">Credit Card (1)</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>Channel (Remote / POS)</span>
-            <select
-              aria-label="Transaction channel"
-              disabled={submitting || isReviewing}
-              value={remoteInput}
-              onChange={(event) => setRemoteInput(event.target.value)}
-            >
-              <option value="0">In-Person POS Terminal (0)</option>
-              <option value="1">Remote Card-Not-Present (1)</option>
-            </select>
-          </label>
-        </div>
-
-        <div className="form-row--three">
-          <label className="field">
-            <span>Hour of day (0–23 UTC)</span>
-            <input
-              aria-label="Transaction hour UTC"
-              disabled={submitting || isReviewing}
-              max="23"
-              min="0"
-              required
-              step="1"
-              type="number"
-              value={hourInput}
-              onChange={(event) => setHourInput(event.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span>Merchant Euclidean distance</span>
-            <input
-              aria-label="Merchant Euclidean distance"
-              disabled={submitting || isReviewing}
-              max="5000"
-              min="0"
-              required
-              step="0.1"
-              type="number"
-              value={distanceInput}
-              onChange={(event) => setDistanceInput(event.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span>Simulated merchant memo</span>
+            <span>Merchant</span>
             <input
               aria-label="Simulated merchant memo"
               disabled={submitting || isReviewing}
@@ -930,6 +872,71 @@ export function PaymentRiskView({
           </label>
         </div>
 
+        <details className="risk-advanced-disclosure">
+          <summary>
+            <span>Customize risk signals (optional)</span>
+            <small>
+              {creditCardInput === "1" ? "Credit" : "Debit"} ·{" "}
+              {remoteInput === "1" ? "Remote CNP" : "In-Person POS"} ·{" "}
+              {String(hourInput).padStart(2, "0")}:00 UTC · {distanceInput} km
+            </small>
+          </summary>
+          <div className="form-row--two risk-advanced-grid">
+            <label className="field">
+              <span>Card instrument</span>
+              <select
+                aria-label="Card instrument"
+                disabled={submitting || isReviewing}
+                value={creditCardInput}
+                onChange={(event) => setCreditCardInput(event.target.value)}
+              >
+                <option value="0">Debit Card (0)</option>
+                <option value="1">Credit Card (1)</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Channel (Remote / POS)</span>
+              <select
+                aria-label="Transaction channel"
+                disabled={submitting || isReviewing}
+                value={remoteInput}
+                onChange={(event) => setRemoteInput(event.target.value)}
+              >
+                <option value="0">In-Person POS Terminal (0)</option>
+                <option value="1">Remote Card-Not-Present (1)</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Hour of day (0–23 UTC)</span>
+              <input
+                aria-label="Transaction hour UTC"
+                disabled={submitting || isReviewing}
+                max="23"
+                min="0"
+                required
+                step="1"
+                type="number"
+                value={hourInput}
+                onChange={(event) => setHourInput(event.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Merchant Euclidean distance</span>
+              <input
+                aria-label="Merchant Euclidean distance"
+                disabled={submitting || isReviewing}
+                max="5000"
+                min="0"
+                required
+                step="0.1"
+                type="number"
+                value={distanceInput}
+                onChange={(event) => setDistanceInput(event.target.value)}
+              />
+            </label>
+          </div>
+        </details>
+
         <div
           aria-label="Pre-submission payment review"
           className={`review-summary-card ${isReviewing ? "review-summary-card--active" : ""}`}
@@ -939,10 +946,11 @@ export function PaymentRiskView({
               <span className="kicker">
                 {isReviewing
                   ? "STEP 2 OF 2 · REVIEW & CONFIRM BEFORE SUBMITTING"
-                  : "STEP 1 OF 2 · PRE-SUBMISSION SCENARIO SUMMARY"}
+                  : "STEP 1 OF 2 · PAYMENT SUMMARY"}
               </span>
               <h3>
-                Review Simulated Card Payment · {formattedPreviewAmount} USD
+                {formattedPreviewAmount} USD ·{" "}
+                {merchantInput.trim() || "Simulated Card Merchant"}
               </h3>
             </div>
             {!isReviewing ? (
@@ -965,39 +973,41 @@ export function PaymentRiskView({
               </button>
             )}
           </div>
-          <div className="review-summary-grid">
+          <div className="review-summary-grid review-summary-grid--compact">
             <div>
-              <small>Source Account</small>
+              <small>From Account</small>
               <b>Demo Checking (Fictional USD)</b>
             </div>
             <div>
-              <small>Amount to Debit</small>
+              <small>Amount</small>
               <b className="tabular-nums">{formattedPreviewAmount} USD</b>
             </div>
             <div>
-              <small>Merchant Descriptor</small>
+              <small>Merchant</small>
               <b>{merchantInput.trim() || "Simulated Card Merchant"}</b>
             </div>
-            <div>
-              <small>Card &amp; Channel</small>
-              <b>
-                {creditCardInput === "1" ? "Credit Card (1)" : "Debit Card (0)"} ·{" "}
-                {remoteInput === "1"
-                  ? "Remote Card-Not-Present (1)"
-                  : "In-Person POS Terminal (0)"}
-              </b>
-            </div>
-            <div>
-              <small>Time &amp; Euclidean Distance</small>
-              <b>
-                {String(hourInput).padStart(2, "0")}:00 UTC · {distanceInput} km
-              </b>
-            </div>
-            <div>
-              <small>Advisory Risk Mode</small>
-              <b>Post-transaction fail-open (never blocks ledger write)</b>
-            </div>
           </div>
+          {isReviewing && (
+            <div className="review-summary-grid review-summary-grid--compact" style={{ marginTop: "0.75rem", paddingTop: "0.75rem", borderTop: "1px solid rgba(255, 255, 255, 0.08)" }}>
+              <div>
+                <small>Card &amp; Channel</small>
+                <b>
+                  {creditCardInput === "1" ? "Credit Card" : "Debit Card"} ·{" "}
+                  {remoteInput === "1" ? "Remote CNP" : "In-Person POS"}
+                </b>
+              </div>
+              <div>
+                <small>Time &amp; Distance</small>
+                <b>
+                  {String(hourInput).padStart(2, "0")}:00 UTC · {distanceInput} km
+                </b>
+              </div>
+              <div>
+                <small>Advisory Risk Mode</small>
+                <b>Post-transaction fail-open</b>
+              </div>
+            </div>
+          )}
         </div>
 
         <PaymentTransferGraphic
@@ -1009,7 +1019,7 @@ export function PaymentRiskView({
           receiptId={receiptIsCurrentIntent ? latestReceipt?.operationId : undefined}
         />
 
-        <div className="badge-row">
+        <div className="risk-submit-bar">
           <button
             className="button button--primary"
             disabled={submitting}
@@ -1021,10 +1031,7 @@ export function PaymentRiskView({
               : "Submit simulated card transaction"}
           </button>
           <span className="field-note">
-            Protected by per-intent <code>Idempotency-Key</code> (held in
-            browser memory for this active session; a full page reload or session
-            expiry discards in-flight keys). A receipt is shown only after the
-            server confirms the ledger commit.
+            Protected by per-intent <code>Idempotency-Key</code>. Ledger commits first; advisory risk never blocks settlement.
           </span>
         </div>
       </form>

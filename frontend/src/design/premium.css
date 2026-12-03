@@ -10,27 +10,28 @@ body {
   font-family: var(--lf-font-display);
 }
 
-/* Luminous Ambient Depth Field Behind Frosted Glass (Obsidian, Silver-Slate & Soft Emerald) */
+/* Luminous Ambient Depth Field Behind Frosted Liquid Glass */
 .app-shell {
   background:
-    radial-gradient(ellipse 58% 44% at 18% 12%, rgba(148, 163, 184, 0.14), transparent 58%),
-    radial-gradient(ellipse 54% 46% at 84% 16%, rgba(45, 212, 163, 0.13), transparent 58%),
-    radial-gradient(ellipse 52% 44% at 52% 88%, rgba(96, 165, 250, 0.10), transparent 60%),
-    linear-gradient(180deg, #07090e 0%, #0b0e16 55%, #080a10 100%) !important;
+    radial-gradient(ellipse 52% 40% at 14% 12%, rgba(148, 197, 255, 0.24), transparent 58%),
+    radial-gradient(ellipse 50% 44% at 84% 18%, rgba(45, 212, 163, 0.22), transparent 56%),
+    radial-gradient(ellipse 56% 42% at 50% 62%, rgba(125, 211, 252, 0.14), transparent 62%),
+    radial-gradient(ellipse 48% 40% at 78% 90%, rgba(167, 243, 208, 0.14), transparent 58%),
+    linear-gradient(180deg, #060911 0%, #0b111e 48%, #070b14 100%) !important;
   min-height: 100vh;
 }
 
 .decorative-orb--1 {
-  background: radial-gradient(circle, rgba(45, 212, 163, 0.28), transparent 68%) !important;
-  opacity: 0.42 !important;
+  background: radial-gradient(circle, rgba(45, 212, 163, 0.36), transparent 65%) !important;
+  opacity: 0.55 !important;
 }
 .decorative-orb--2 {
-  background: radial-gradient(circle, rgba(203, 213, 225, 0.24), transparent 68%) !important;
-  opacity: 0.38 !important;
+  background: radial-gradient(circle, rgba(186, 230, 253, 0.30), transparent 65%) !important;
+  opacity: 0.48 !important;
 }
 .decorative-orb--3 {
-  background: radial-gradient(circle, rgba(96, 165, 250, 0.22), transparent 68%) !important;
-  opacity: 0.34 !important;
+  background: radial-gradient(circle, rgba(125, 211, 252, 0.28), transparent 65%) !important;
+  opacity: 0.44 !important;
 }
 
 /* ==========================================================================
@@ -386,10 +387,13 @@ body {
 }
 
 /* ==========================================================================
-   4. UNIFIED FROSTED GLASS SURFACES — ELIMINATE NESTED BOXES & PURPLE BORDERS
+   4. UNIFIED LIQUID FROSTED GLASS SURFACES & SYMMETRICAL FORMS
    ========================================================================== */
 .glass-card,
 .glass-panel,
+.recent-card,
+.receipt-card,
+.transaction-detail-panel,
 .home-assistant,
 .home-actions,
 .compact-activity,
@@ -410,13 +414,154 @@ body {
 .operator-evidence-card,
 .explanation-grid article,
 .metric-grid article {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.025) 50%, rgba(255, 255, 255, 0.04) 100%) !important;
-  backdrop-filter: blur(26px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(160%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.125) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(255, 255, 255, 0.07) 100%) !important;
+  backdrop-filter: blur(32px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(185%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
   border-radius: var(--lf-radius-lg) !important;
   color: var(--lf-text-primary) !important;
-  box-shadow: 0 22px 44px -22px rgba(0, 0, 0, 0.72), inset 0 1px 0 0 rgba(255, 255, 255, 0.22), inset 1px 0 0 0 rgba(255, 255, 255, 0.07) !important;
+  box-shadow: 0 24px 52px -18px rgba(0, 0, 0, 0.68), inset 0 1px 0 0 rgba(255, 255, 255, 0.34), inset 1px 0 0 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Payment Risk Workspace — Seamless Frosted Glass Form (no dark inner rectangle) */
+.risk-form-card,
+.recent-card > .form-card {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0.5rem 0 0 !important;
+  display: grid !important;
+  gap: 1.15rem !important;
+  box-shadow: none !important;
+}
+
+.form-row--two {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 1rem !important;
+  align-items: start !important;
+}
+
+.form-card .field {
+  display: grid !important;
+  gap: 0.45rem !important;
+  margin: 0 !important;
+}
+
+.form-card .field > span {
+  font-size: 0.82rem !important;
+  font-weight: 550 !important;
+  color: var(--lf-text-secondary) !important;
+}
+
+.form-card .field input,
+.form-card .field select {
+  width: 100% !important;
+  min-height: 46px !important;
+  height: 46px !important;
+  padding: 0 0.9rem !important;
+  border-radius: var(--lf-radius-sm) !important;
+  background: rgba(255, 255, 255, 0.055) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  color: var(--lf-text-primary) !important;
+  box-shadow: none !important;
+  -moz-appearance: textfield;
+}
+
+.form-card .field input::-webkit-inner-spin-button,
+.form-card .field input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.form-card .field input:focus,
+.form-card .field select:focus {
+  border-color: rgba(45, 212, 163, 0.72) !important;
+  box-shadow: 0 0 0 3px rgba(45, 212, 163, 0.16) !important;
+  outline: none !important;
+}
+
+.risk-advanced-disclosure {
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: var(--lf-radius-sm) !important;
+  background: rgba(255, 255, 255, 0.025) !important;
+  padding: 0.75rem 1rem !important;
+}
+
+.risk-advanced-disclosure > summary {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 0.5rem 1rem !important;
+  cursor: pointer !important;
+  font-size: 0.85rem !important;
+  font-weight: 550 !important;
+  color: var(--lf-titanium) !important;
+  list-style: none !important;
+}
+
+.risk-advanced-disclosure > summary small {
+  color: var(--lf-text-muted) !important;
+  font-weight: 450 !important;
+  font-size: 0.78rem !important;
+}
+
+.risk-advanced-grid {
+  margin-top: 1rem !important;
+  padding-top: 1rem !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.review-summary-card {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: var(--lf-radius-md) !important;
+  padding: 1.15rem 1.25rem !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+.review-summary-card--active {
+  border-color: rgba(45, 212, 163, 0.55) !important;
+  background: rgba(45, 212, 163, 0.06) !important;
+}
+
+.review-summary-grid--compact {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 1rem !important;
+  margin-top: 0.85rem !important;
+}
+
+.review-summary-grid--compact > div {
+  display: grid !important;
+  gap: 0.2rem !important;
+}
+
+.review-summary-grid--compact small {
+  font-size: 0.7rem !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.08em !important;
+  color: var(--lf-text-muted) !important;
+}
+
+.risk-submit-bar {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 0.55rem !important;
+}
+
+.risk-submit-bar .field-note {
+  font-size: 0.78rem !important;
+  color: var(--lf-text-muted) !important;
+}
+
+@media (max-width: 720px) {
+  .form-row--two,
+  .review-summary-grid--compact {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }
 
 /* Flatten inner nested boxes (Recent transactions table wrapper, simulator controls, takeaway) */
@@ -698,7 +843,7 @@ input[type="range"]::-webkit-slider-thumb {
   border: 1px solid rgba(255, 255, 255, 0.9) !important;
 }
 
-/* Focus Indicators (WCAG 2.2 AA — keyboard :focus-visible ONLY, zero mouse-click blue box) */
+/* Focus Indicators (WCAG 2.2 AA — keyboard :focus-visible ONLY, zero double box inside amountInput) */
 button:focus:not(:focus-visible),
 a:focus:not(:focus-visible),
 summary:focus:not(:focus-visible) {
@@ -706,13 +851,24 @@ summary:focus:not(:focus-visible) {
 }
 
 button:focus-visible,
-input:focus-visible,
 select:focus-visible,
 a:focus-visible,
 textarea:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--lf-accent-emerald) !important;
   outline-offset: 2px !important;
+}
+
+input:focus-visible {
+  outline: none !important;
+}
+
+/* Remove remaining legacy violet link accents across overview & workspace */
+.app-shell a,
+.compact-activity__head button,
+.home-actions button:not(.button--primary),
+.text-link {
+  color: var(--lf-titanium) !important;
 }
 
 /* Light Appearance Overrides (Alabaster Platinum) */

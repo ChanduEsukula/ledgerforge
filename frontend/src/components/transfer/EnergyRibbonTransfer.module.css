@@ -1,16 +1,16 @@
-.stage.stage { position:relative; isolation:isolate; min-width:0; overflow:hidden; display:block; padding:1.1rem; border-radius:var(--lf-radius-md); color:var(--lf-text-primary); border:1px solid rgba(125,211,252,.25); background:radial-gradient(ellipse at 50% 46%,rgba(76,29,149,.22),transparent 68%),linear-gradient(150deg,#0c1429,#0a0e20 60%,#14132d); box-shadow:inset 0 1px rgba(255,255,255,.06),0 20px 45px -30px #000; }
-.stageHeader { display:flex; justify-content:space-between; gap:.75rem; align-items:center; color:#a6bbd4; font-size:.6rem; letter-spacing:.12em; font-weight:650; }
-.stateTag { padding:.35rem .5rem; border:1px solid var(--lf-border-subtle); border-radius:var(--lf-radius-pill); color:#c4b5fd; white-space:nowrap; letter-spacing:.07em; }
+.stage.stage { position:relative; isolation:isolate; min-width:0; overflow:hidden; display:block; padding:1.15rem; border-radius:var(--lf-radius-md); color:var(--lf-text-primary); border:1px solid rgba(255,255,255,0.14); background:radial-gradient(ellipse at 50% 44%,rgba(45,212,163,0.12),transparent 66%),linear-gradient(155deg,rgba(255,255,255,0.06) 0%,rgba(255,255,255,0.02) 100%); backdrop-filter:blur(22px) saturate(160%); -webkit-backdrop-filter:blur(22px) saturate(160%); box-shadow:inset 0 1px 0 rgba(255,255,255,0.22),0 18px 38px -24px rgba(0,0,0,0.65); }
+.stageHeader { display:flex; justify-content:space-between; gap:.75rem; align-items:center; color:#94a3b8; font-size:.62rem; letter-spacing:.12em; font-weight:650; }
+.stateTag { padding:.32rem .6rem; border:1px solid rgba(255,255,255,0.14); border-radius:var(--lf-radius-pill); background:rgba(255,255,255,0.05); color:#cbd5e1; white-space:nowrap; letter-spacing:.07em; }
 .value { text-align:center; padding:1rem 0 0; display:grid; gap:.25rem; }
-.value strong { font-size:clamp(2rem,4.2vw,3rem); font-weight:650; letter-spacing:-.06em; line-height:1.1; font-variant-numeric:tabular-nums; }
-.value > span { font-size:.625rem; letter-spacing:.2em; color:#93a8c5; }
+.value strong { font-size:clamp(2rem,4.2vw,3rem); font-weight:650; letter-spacing:-.05em; line-height:1.1; font-variant-numeric:tabular-nums; }
+.value > span { font-size:.625rem; letter-spacing:.2em; color:#94a3b8; }
 .scene { position:relative; min-height:232px; margin:0 -.5rem; }
 .corridor { position:absolute; inset:0; width:100%; height:210px; overflow:visible; }
 .accountNodes { display:flex; justify-content:space-between; gap:1.5rem; padding:110px 1rem 0; position:relative; pointer-events:none; }
-.accountNode { display:flex; flex-direction:column; align-items:start; width:42%; max-width:210px; min-width:0; gap:.4rem; padding:1rem; border:1px solid rgba(125,211,252,.3); border-radius:15px; background:linear-gradient(145deg,rgba(25,45,70,.96),rgba(13,24,45,.97)); box-shadow:0 16px 32px -20px #000,inset 0 1px rgba(255,255,255,.08); transform:perspective(900px) rotateY(7deg); }
-.accountNode:last-child { border-color:rgba(167,139,250,.35); background:linear-gradient(145deg,#272044,#13172f); transform:perspective(900px) rotateY(-7deg); }
-.accountNode > svg { color:#7dd3fc; }
-.accountNode:last-child > svg { color:#c4b5fd; }
+.accountNode { display:flex; flex-direction:column; align-items:start; width:42%; max-width:210px; min-width:0; gap:.4rem; padding:1rem; border:1px solid rgba(255,255,255,0.16); border-radius:16px; background:linear-gradient(150deg,rgba(255,255,255,0.10),rgba(255,255,255,0.03)); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); box-shadow:0 16px 32px -20px rgba(0,0,0,0.7),inset 0 1px 0 rgba(255,255,255,0.24); transform:perspective(900px) rotateY(5deg); }
+.accountNode:last-child { border-color:rgba(45,212,163,0.28); background:linear-gradient(150deg,rgba(45,212,163,0.10),rgba(255,255,255,0.03)); transform:perspective(900px) rotateY(-5deg); }
+.accountNode > svg { color:#cbd5e1; }
+.accountNode:last-child > svg { color:#2dd4a3; }
 .accountNode small { color:#afc0d7; font-size:.55rem; letter-spacing:.12em; }
 .accountNode b { font-size:.875rem; line-height:1.35; overflow-wrap:anywhere; }
 .accountNode > span { color:#e0eaff; font-size:.875rem; font-variant-numeric:tabular-nums; }
