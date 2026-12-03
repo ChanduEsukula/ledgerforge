@@ -40,9 +40,7 @@ on:
         type: boolean
 
 permissions:
-  id-token: write
   contents: read
-  packages: write
 
 concurrency:
   group: azure-production-deploy
@@ -53,12 +51,24 @@ jobs:
     name: Build, Scan & Push Immutable Container Images
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
     outputs:
       api_image: ${{ steps.meta.outputs.api_image }}
       worker_image: ${{ steps.meta.outputs.worker_image }}
       ml_image: ${{ steps.meta.outputs.ml_image }}
 
     steps:
+      - name: Enforce trusted main branch before building or publishing (fail-closed)
+        run: |
+          set -Eeuo pipefail
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "ERROR: Production image builds and publishing are restricted to refs/heads/main (got ${GITHUB_REF})." >&2
+            exit 1
+          fi
+          echo "PASS: Running on trusted branch ${GITHUB_REF}."
+
       - name: Checkout repository
         uses: actions/checkout@v5
 
@@ -234,10 +244,22 @@ jobs:
     needs: build-scan-publish
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
     environment:
       name: azure-production
 
     steps:
+      - name: Enforce trusted main branch before Azure OIDC authentication (fail-closed)
+        run: |
+          set -Eeuo pipefail
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "ERROR: Production Azure deployments are restricted to refs/heads/main (got ${GITHUB_REF})." >&2
+            exit 1
+          fi
+          echo "PASS: Running on trusted branch ${GITHUB_REF}."
+
       - name: Checkout repository
         uses: actions/checkout@v5
 

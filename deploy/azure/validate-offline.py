@@ -80,6 +80,17 @@ def check():
         assert 'az group create' not in wf, 'azure-deploy.yml must not call az group create (breaks RG-scoped RBAC & existing RG region)'
         assert 'az group show --name "$RESOURCE_GROUP"' in wf, 'azure-deploy.yml must verify existing resource group read-only'
         assert '--resource-group "${{ inputs.' not in wf, 'Workflow inputs must be passed via env vars, not direct shell interpolation'
+        assert wf.count('if [ "${GITHUB_REF}" != "refs/heads/main" ]; then') >= 2, 'Both build-scan-publish and deploy-azure must enforce refs/heads/main'
+        build_job_start = wf.index('  build-scan-publish:')
+        deploy_job_start = wf.index('  deploy-azure:')
+        top_section = wf[:build_job_start]
+        build_section = wf[build_job_start:deploy_job_start]
+        deploy_section = wf[deploy_job_start:]
+        assert 'packages: write' not in top_section and 'id-token: write' not in top_section, 'Top-level permissions must be read-only (contents: read)'
+        assert 'packages: write' in build_section and 'id-token: write' not in build_section, 'build-scan-publish must scope only packages: write (no id-token: write)'
+        assert 'id-token: write' in deploy_section and 'packages: write' not in deploy_section, 'deploy-azure must scope only id-token: write (no packages: write)'
+        assert build_section.index('refs/heads/main') < build_section.index('push: true'), 'refs/heads/main check must run before GHCR push'
+        assert deploy_section.index('refs/heads/main') < deploy_section.index('azure/login@v2'), 'refs/heads/main check must run before Azure OIDC login'
         scan_pos = wf.index('aquasecurity/trivy-action')
         push_pos = wf.index('push: true')
         assert scan_pos < push_pos, 'Trivy security scan must run before pushing images to GHCR'

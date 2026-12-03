@@ -41,10 +41,12 @@
 
 Verified against official GitHub documentation (`docs.github.com`):
 
-1. **Repository Visibility vs. GHCR Package Visibility (Do Not Conflate):**
-   - **Public GHCR packages** include **free storage and free data transfer** (`$0`) and allow anonymous pulls (no `GHCR_PULL_USERNAME` / `GHCR_PULL_PASSWORD` required).
-   - **Private GHCR packages** consume your account's monthly GitHub Packages allowance (`500 MB` storage / `1 GB` transfer on GitHub Free; `2 GB` storage / `10 GB` transfer on GitHub Pro).
-   - **Important:** GitHub Container Registry (`ghcr.io`) uses **granular package permissions** independent of repository visibility. Newly pushed container images default to private, and **changing a repository from private to public does NOT automatically change existing GHCR package visibility**. Each published package (`ledgerforge-api`, `ledgerforge-ml`) must be explicitly verified or set to **Public** in GitHub Packages settings if you want anonymous pulls and `$0` public package storage.
+1. **GitHub Packages General Billing vs. GHCR-Specific Billing & Package Visibility:**
+   - **GitHub Packages general billing:** Public packages are free for storage and data transfer. Private packages on standard GitHub Packages registries consume your account's monthly plan allowance (`500 MB` storage / `1 GB` transfer on GitHub Free; `2 GB` storage / `10 GB` transfer on GitHub Pro).
+   - **GHCR-specific billing (`ghcr.io`):** Per current official GitHub documentation, **Container Registry (`ghcr.io`) image storage and bandwidth are currently free** (including for private container images), and GitHub states users will be notified at least one month in advance of any billing changes. *Future pricing is not guaranteed.*
+   - **Public vs. private container visibility (independent of repository visibility):** GitHub Container Registry uses **granular package permissions** independent of repository visibility. Newly pushed container images default to private, and **changing a repository from private to public does NOT automatically change existing GHCR package visibility**.
+   - **Pull authentication:** Public container images allow anonymous pulls (no `GHCR_PULL_USERNAME` / `GHCR_PULL_PASSWORD` needed). Private container images require authentication (`GHCR_PULL_USERNAME` and `GHCR_PULL_PASSWORD` must be set for Azure Container Apps to pull private GHCR images).
+   - Reference: https://docs.github.com/en/billing/managing-billing-for-products/managing-billing-for-github-packages/about-billing-for-github-packages
 2. **GitHub Environment Protection Rules Availability:**
    - **GitHub Free (private repo):** Environments are unavailable (`404` on `azure-production`).
    - **GitHub Pro / GitHub Education (private repo):** Environments and environment secrets are available, **however** deployment protection rules (**Required reviewers** and **Wait timers**) are **only available on public repositories** for GitHub Free, GitHub Pro, and GitHub Team plans (private repositories require **GitHub Enterprise** for Required reviewers / Wait timers).
