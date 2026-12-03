@@ -93,6 +93,10 @@ def check():
         assert deploy_section.index('refs/heads/main') < deploy_section.index('azure/login@v2'), 'refs/heads/main check must run before Azure OIDC login'
         assert 'aquasecurity/trivy-action@0.28.0' not in wf, 'Deprecated/removed trivy-action@0.28.0 tag must not be used (GHSA-69fq-xp46-6x23)'
         assert re.search(r'aquasecurity/trivy-action@[0-9a-f]{40}\b', wf), 'aquasecurity/trivy-action must be pinned to a full 40-char immutable commit SHA'
+        assert 'bash ml/scripts/install_ml_env.sh' in wf, 'azure-deploy.yml must install reproducible CardSim + pinned ML deps via install_ml_env.sh'
+        assert wf.index('bash ml/scripts/install_ml_env.sh') < wf.index('train_and_export_artifacts.py'), 'ML training deps must be installed before artifact generation'
+        assert 'allow_synthetic_fallback' not in wf, 'azure-deploy.yml must never enable synthetic fallback'
+        assert (ROOT / 'ml' / 'scripts' / 'install_ml_env.sh').is_file(), 'Shared ml/scripts/install_ml_env.sh must exist'
         scan_pos = wf.index('aquasecurity/trivy-action')
         push_pos = wf.index('push: true')
         assert scan_pos < push_pos, 'Trivy security scan must run before pushing images to GHCR'

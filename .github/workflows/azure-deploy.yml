@@ -96,15 +96,24 @@ jobs:
         if: ${{ inputs.deploy_ml_service }}
         run: |
           set -Eeuo pipefail
-          python -m pip install --upgrade pip
-          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu torch==2.15.0
-          python -m pip install -e ./ml
+          bash ml/scripts/install_ml_env.sh python
+          python -m pip install --no-build-isolation --no-deps -e ./ml
           python ml/scripts/train_and_export_artifacts.py
-          test -f ml/artifacts/manifest.json
-          test -f ml/artifacts/evaluation_artifacts.json
-          test -f ml/artifacts/models/hist_gradient_boosting.joblib
-          test -f ml/artifacts/models/autoencoder.joblib
-          test -f ml/artifacts/models/isolation_forest.joblib
+          python - <<'PY'
+          import hashlib, json, pathlib
+          manifest = json.loads(pathlib.Path("ml/artifacts/manifest.json").read_text())
+          eval_art = json.loads(pathlib.Path("ml/artifacts/evaluation_artifacts.json").read_text())
+          hashes = manifest.get("artifacts_sha256", {})
+          assert len(hashes) == 7, f"Expected 7 artifacts in manifest.json, got {len(hashes)}"
+          for fname, expected_sha in hashes.items():
+              fpath = pathlib.Path("ml/artifacts/models") / fname
+              assert fpath.is_file(), f"Missing exported artifact: {fpath}"
+              actual_sha = hashlib.sha256(fpath.read_bytes()).hexdigest()
+              assert actual_sha == expected_sha, f"SHA-256 mismatch for {fname}"
+          assert eval_art["metadata"]["dataset"]["commit"] == "eb8b73cf78a6f3267c219417a79b9d1e4d8c9c5e"
+          assert eval_art["metadata"]["splits"]["testSamples"] == 8964
+          print(f"PASS: Verified {len(hashes)} frozen ML artifacts and SHA-256 manifest integrity.")
+          PY
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
