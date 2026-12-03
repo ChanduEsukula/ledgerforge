@@ -76,7 +76,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           python3 deploy/azure/validate-offline.py
-          python3 -m unittest deploy/azure/test-migration-gate.py -v
+          python3 -m unittest deploy/azure/test-migration-gate.py deploy/azure/test-validate-deploy-secrets.py -v
           az bicep build --file infra/azure/main.bicep --stdout > /dev/null
 
       - name: Normalize GHCR owner name (lowercase OCI repository requirement)
@@ -271,6 +271,21 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v5
+
+      - name: Validate production deployment secrets (fail-closed, zero secret output)
+        env:
+          DEPLOY_ML_SERVICE: ${{ inputs.deploy_ml_service }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          POSTGRES_MIGRATION_CONNECTION: ${{ secrets.POSTGRES_MIGRATION_CONNECTION }}
+          POSTGRES_RUNTIME_CONNECTION: ${{ secrets.POSTGRES_RUNTIME_CONNECTION }}
+          JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
+          ML_API_KEY: ${{ secrets.ML_API_KEY }}
+        run: |
+          set +x
+          set -Eeuo pipefail
+          python3 deploy/azure/validate-deploy-secrets.py
 
       - name: Azure Login via OpenID Connect (OIDC)
         uses: azure/login@v2
