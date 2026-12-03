@@ -47,8 +47,17 @@ def check():
         job = (directory / 'migration.bicep').read_text()
         for expected in ["phase string = 'migration'", "if (phase == 'application')", "apiImage: apiImage", "param deployWorker bool = false"]:
             assert expected in main, (directory, expected)
-        for expected in ["publicNetworkAccess: 'Disabled'", "Microsoft.DBforPostgreSQL/flexibleServers", "privateDnsZoneArmResourceId", "workloadProfileType: 'Consumption'"]:
+        for expected in [
+            "publicNetworkAccess: 'Disabled'",
+            "Microsoft.DBforPostgreSQL/flexibleServers",
+            "privateDnsZoneArmResourceId",
+            "Microsoft.App/managedEnvironments@2026-07-01",
+            "environmentMode: 'WorkloadProfiles'",
+            "workloadProfileType: 'Consumption'",
+        ]:
             assert expected in platform, (directory, expected)
+        assert "environmentMode: 'Express'" not in platform, (directory, 'Express environment mode breaks Microsoft.App/jobs')
+        assert not re.search(r"workloadProfileType:\s*'(?:D|E|NC)[0-9]+'", platform), (directory, 'Paid dedicated compute profiles are forbidden')
         for expected in [
             "allowInsecure: false",
             "'/health/live'",
@@ -79,6 +88,8 @@ def check():
         assert 'deploy_worker:' in wf and 'default: false' in wf, 'deploy_worker must default to false'
         assert 'az group create' not in wf, 'azure-deploy.yml must not call az group create (breaks RG-scoped RBAC & existing RG region)'
         assert 'az group show --name "$RESOURCE_GROUP"' in wf, 'azure-deploy.yml must verify existing resource group read-only'
+        assert 'managedEnvironments/ledgerforge-environment?api-version=2026-07-01' in wf, 'azure-deploy.yml must verify live environmentMode before provisioning migration Jobs'
+        assert 'if [ "$MODE" != "WorkloadProfiles" ]; then' in wf, 'azure-deploy.yml must fail closed if existing environmentMode is not WorkloadProfiles'
         assert '--resource-group "${{ inputs.' not in wf, 'Workflow inputs must be passed via env vars, not direct shell interpolation'
         assert wf.count('if [ "${GITHUB_REF}" != "refs/heads/main" ]; then') >= 2, 'Both build-scan-publish and deploy-azure must enforce refs/heads/main'
         build_job_start = wf.index('  build-scan-publish:')

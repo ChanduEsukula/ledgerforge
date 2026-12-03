@@ -136,6 +136,7 @@ resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
 
 var environmentProperties = union(
   {
+    environmentMode: 'WorkloadProfiles'
     workloadProfiles: [
       {
         name: 'Consumption'
@@ -160,7 +161,7 @@ var environmentProperties = union(
     : {}
 )
 
-resource environment 'Microsoft.App/managedEnvironments@2025-01-01' = {
+resource environment 'Microsoft.App/managedEnvironments@2026-07-01' = {
   name: '${prefix}-environment'
   location: location
   tags: tags

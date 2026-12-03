@@ -307,6 +307,24 @@ jobs:
             exit 1
           fi
 
+      - name: Verify existing Container Apps environment supports Jobs (fail-closed)
+        env:
+          RESOURCE_GROUP: ${{ inputs.resource_group }}
+        run: |
+          set -Eeuo pipefail
+          SUB_ID="$(az account show --query id -o tsv --only-show-errors)"
+          ENV_URL="https://management.azure.com/subscriptions/${SUB_ID}/resourceGroups/${RESOURCE_GROUP}/providers/Microsoft.App/managedEnvironments/ledgerforge-environment?api-version=2026-07-01"
+          if ENV_JSON="$(az rest --method get --url "$ENV_URL" --only-show-errors 2>/dev/null)"; then
+            MODE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("properties",{}).get("environmentMode",""))' "$ENV_JSON")"
+            echo "Existing ledgerforge-environment environmentMode: ${MODE:-<empty>}"
+            if [ "$MODE" != "WorkloadProfiles" ]; then
+              echo "ERROR: Existing Container Apps environment 'ledgerforge-environment' has environmentMode='${MODE:-<empty>}', which does not support Microsoft.App/jobs. Convert or replace it with WorkloadProfiles before deploying." >&2
+              exit 1
+            fi
+          else
+            echo "No pre-existing ledgerforge-environment found; Phase 1 will provision WorkloadProfiles."
+          fi
+
       - name: Phase 1 — Deploy Platform & Migration Job Bicep (phase=migration, external-neon)
         env:
           RESOURCE_GROUP: ${{ inputs.resource_group }}
