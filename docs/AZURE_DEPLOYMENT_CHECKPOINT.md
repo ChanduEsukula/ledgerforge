@@ -1,25 +1,25 @@
 # LedgerForge — Azure Student Deployment & Final Security Checkpoint
 
-**Checkpoint Date:** 2026-12-02  
-**Deployment Status:** Application Development Frozen — Licensing, Security Verification & Read-Only OIDC Check Prepared — **No Container Apps Provisioned Yet (`$0.00` Actual Cloud Spend)**
+**Checkpoint Date:** 2026-12-03  
+**Deployment Status:** Live on Azure Container Apps (`northcentralus`, WorkloadProfiles Consumption, scale-to-zero) — Release Candidate `v1.0.0` Stabilized on `feat/ledgerforge-premium-ui` (Development Frozen)
 
 ---
 
-## 1. Verified Azure Configuration
+## 1. Verified Live Azure Configuration (Read-Only Audit 2026-12-03)
 
-| Component | Verified State |
+| Component | Verified Live State |
 |---|---|
-| **Subscription Offer** | **Azure for Students** — `Enabled` |
-| **Spending Limit** | **ON** (hard platform cap against accidental credit overrun) |
-| **Resource Group** | `rg-ledgerforge-prod` (metadata region: `eastus2`; verified via read-only `az group show`) |
-| **Actual Deployment Region** | **`northcentralus`** (across `infra/azure/main.bicep`, `azure-deploy.yml`, and `deploy/azure/`) |
-| **Registered Providers** | `Microsoft.App`, `Microsoft.OperationalInsights`, `Microsoft.ManagedIdentity` |
-| **Billing Budget & Alerts** | Monthly **`$10.00`** budget configured with **`$5`**, **`$8`**, and **`$10`** alert thresholds |
-| **ACA Consumption Availability** | Verified available in `northcentralus` |
-| **Deployment Identity** | User-assigned managed identity **`ledgerforge-github-deploy`** (bypasses university Entra app-registration restriction without long-lived secrets) |
-| **RBAC Scope** | Resource-group-scoped **`Contributor`** on `rg-ledgerforge-prod` verified |
-| **GitHub OIDC Federation** | Federated credential **`github-azure-production`** (`repo:ChanduEsukula/ledgerforge:environment:azure-production`) created on `ledgerforge-github-deploy` (not yet exercised in a live Actions run) |
-| **Cost & Scale Posture** | ACA Consumption profile, `api` & `ml` scale-to-zero (`minReplicas: 0`), Neon Free PostgreSQL 18.7 (`external-neon`), `deploy_worker=false`, `deploy_static_web_app=false`, cloud LLM disabled (`MoneyAssistant__Enabled=false`, `Investigations__Enabled=false`). **`$0.00/mo` idle/demo is a FinOps target, not a zero-cost guarantee.** |
+| **Subscription Offer** | **Azure for Students** — `Enabled` (**Spending Limit = ON**) |
+| **Resource Group** | `rg-ledgerforge-prod` (only 6 minimal resources; **no** Azure PostgreSQL, **no** ACR, **no** NAT Gateway, **no** Worker) |
+| **Deployment Region & Mode** | **`northcentralus`**, `Microsoft.App/managedEnvironments@2026-07-01`, `environmentMode: WorkloadProfiles`, **`Consumption` workload profile only** |
+| **External API + SPA** | `ledgerforge-api` (`Running`, `External: true`, `minReplicas: 0`, `maxReplicas: 2`, `Consumption`) — `/health/live`, `/health/ready` (Neon connected), `/` all verified `200 OK` with `X-Content-Type-Options: nosniff` & `X-Frame-Options: DENY` |
+| **Internal Python ML Service** | `ledgerforge-ml` (`Running`, `External: false` — internal ingress only, `minReplicas: 0`, `maxReplicas: 1`, `Consumption`) |
+| **Migration Safety Gate** | `ledgerforge-migrate` (`Manual` Container Apps Job, `Succeeded`) + `deploy/azure/migration-gate.sh` (tolerates documented transient `Unknown` status within bounded timeout; fail-closed unless `Succeeded`) |
+| **Background Worker & Cloud LLM** | **Disabled** (`deployWorker=false`, `MoneyAssistant__Enabled=false`, `Investigations__Enabled=false`, `Database__ApplyMigrationsOnStartup=false`) |
+| **Log Analytics Workspace** | `ledgerforge-logs` — `30`-day retention, hard daily cap **`0.1 GB/day`** (well within 5 GB/month free grant) |
+| **Container Registry (GHCR)** | Public digest-pinned images (`ledgerforge-api@sha256:cb2d4b37...` and `ledgerforge-ml@sha256:7312560c...` both verified HTTP `200` anonymously) |
+| **OIDC & Secret Preflight** | User-assigned managed identity `ledgerforge-github-deploy` federated strictly to `environment:azure-production` + fail-closed `deploy/azure/validate-deploy-secrets.py` + canonical `deploy/azure/smoke-verify.py` (`DemoSessionResponse` contract with `sessionId`, JWT `accessToken`, `expiresAt`, and `accounts[]`) |
+| **Cost & Scale Posture** | Target **`$0.00/mo`** idle/demo within Azure Container Apps & Neon free grants (not a zero-cost guarantee; `$10/mo` budget alert + Azure for Students Spending Limit ON protect against overruns) |
 
 ---
 

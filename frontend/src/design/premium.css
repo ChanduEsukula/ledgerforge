@@ -871,30 +871,87 @@ input:focus-visible {
   color: var(--lf-titanium) !important;
 }
 
-/* Light Appearance Overrides (Alabaster Platinum) */
+/* Light Appearance Overrides (Alabaster Platinum — WCAG 2.2 AA high-contrast) */
 [data-theme="light"].app-shell {
   background:
-    radial-gradient(ellipse 60% 40% at 85% 4%, rgba(16, 185, 129, 0.06), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 85% 4%, rgba(16, 185, 129, 0.10), transparent 55%),
+    radial-gradient(ellipse 55% 40% at 15% 15%, rgba(148, 163, 184, 0.14), transparent 55%),
     var(--lf-bg-canvas) !important;
+  color: #0f141e !important;
 }
 [data-theme="light"] .horizontal-nav-bar {
   background: rgba(255, 255, 255, 0.88) !important;
-  box-shadow: 0 12px 32px -12px rgba(15, 20, 30, 0.1) !important;
+  border-color: rgba(15, 20, 30, 0.12) !important;
+  box-shadow: 0 12px 32px -12px rgba(15, 20, 30, 0.12) !important;
 }
+[data-theme="light"] .horizontal-nav-tabs .nav-tab.active,
+[data-theme="light"] .horizontal-nav-tabs .nav-tab.active *,
+[data-theme="light"] .horizontal-nav-tabs .nav-disclosure.active > summary,
 [data-theme="light"] .nav-tab.active,
 [data-theme="light"] .nav-disclosure.active > summary,
-[data-theme="light"] .button--primary {
+[data-theme="light"] .button--primary,
+[data-theme="light"] .button.button--primary {
   background: #0f141e !important;
   color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
   border-color: #0f141e !important;
 }
 [data-theme="light"] .total-balance,
-[data-theme="light"] .account-card {
-  background: linear-gradient(145deg, #ffffff 0%, #f4f6f9 100%) !important;
+[data-theme="light"] .account-card,
+[data-theme="light"] .glass-card,
+[data-theme="light"] .glass-panel,
+[data-theme="light"] .recent-card,
+[data-theme="light"] .receipt-card,
+[data-theme="light"] .home-assistant,
+[data-theme="light"] .home-actions,
+[data-theme="light"] .compact-activity,
+[data-theme="light"] .transactions-card,
+[data-theme="light"] .panel-card,
+[data-theme="light"] .stat-card,
+[data-theme="light"] .method-card {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 246, 250, 0.86) 100%) !important;
+  border-color: rgba(15, 20, 30, 0.12) !important;
   color: #0f141e !important;
+  box-shadow: 0 14px 32px -14px rgba(15, 20, 30, 0.12), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+}
+[data-theme="light"] h1,
+[data-theme="light"] h2,
+[data-theme="light"] h3,
+[data-theme="light"] h4,
+[data-theme="light"] strong,
+[data-theme="light"] b {
+  color: #0f141e !important;
+}
+[data-theme="light"] p,
+[data-theme="light"] td,
+[data-theme="light"] .account-card .account-select,
+[data-theme="light"] .account-card .account-select *,
+[data-theme="light"] .account-card__footer button,
+[data-theme="light"] .account-card a,
+[data-theme="light"] .account-card button:not(.account-select),
+[data-theme="light"] .home-actions__link,
+[data-theme="light"] .compact-activity__head button,
+[data-theme="light"] .app-shell a,
+[data-theme="light"] .button--secondary {
+  color: #253042 !important;
+}
+[data-theme="light"] .account-card--selected .account-select,
+[data-theme="light"] .account-card--selected .account-select * {
+  color: #047857 !important;
+}
+[data-theme="light"] .button--secondary,
+[data-theme="light"] .motion-toggle,
+[data-theme="light"] .theme-toggle,
+[data-theme="light"] .nav-fictional-pill,
+[data-theme="light"] .session-timer,
+[data-theme="light"] .topbar-reset {
+  background: rgba(15, 20, 30, 0.05) !important;
+  border-color: rgba(15, 20, 30, 0.15) !important;
+  color: #1e293b !important;
 }
 [data-theme="light"] .nav-disclosure__panel {
   background: rgba(255, 255, 255, 0.98) !important;
+  border-color: rgba(15, 20, 30, 0.14) !important;
 }
 
 /* Mobile & Tablet Responsive Refinement (320px–768px) */

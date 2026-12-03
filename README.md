@@ -24,8 +24,11 @@
 | [`docs/NEON_SETUP_GUIDE.md`](docs/NEON_SETUP_GUIDE.md) | Neon PostgreSQL 18 provisioning, least-privilege DML role bootstrap, pooled vs. direct URIs, cold-start & auto-suspend checks |
 | [`docs/LIVE_NEON_VERIFICATION_REPORT.md`](docs/LIVE_NEON_VERIFICATION_REPORT.md) | Actual live Neon PostgreSQL 18.7 verification results, concurrency/immutability proofs, cold-start timings & limitations |
 | [`docs/AZURE_DEPLOYMENT_GUIDE.md`](docs/AZURE_DEPLOYMENT_GUIDE.md) | Azure Container Apps (`northcentralus`) Bicep deployment, Managed Identity OIDC setup, cost estimates, smoke tests & rollback |
-| [`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](docs/AZURE_DEPLOYMENT_CHECKPOINT.md) | Current Azure for Students deployment checkpoint, verified resources, known blockers & remaining launch steps |
+| [`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](docs/AZURE_DEPLOYMENT_CHECKPOINT.md) | Live Azure Container Apps deployment verification, security scan ledger, OIDC & cost controls |
+| [`docs/PREMIUM_UI_DESIGN_SYSTEM.md`](docs/PREMIUM_UI_DESIGN_SYSTEM.md) | Obsidian & Brushed Titanium liquid-glass UI design system, dual-theme contrast verification, and 7-viewport × 15-route QA matrix |
+| [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md) | Threat model, JWT/OIDC auth boundaries, secret preflight validation, and fail-closed controls |
 | [`docs/INTERVIEW_GUIDE.md`](docs/INTERVIEW_GUIDE.md) | 32 Stripe & Microsoft technical interview Q&As with evidence-based answers and live demo commands |
+| [`docs/RELEASE_NOTES_v1.0.0.md`](docs/RELEASE_NOTES_v1.0.0.md) | Public `v1.0.0` release notes, verification ledger, live vs. local vs. disabled hosted capabilities, and known limitations |
 | [`deploy/neon/bootstrap-roles.sql`](deploy/neon/bootstrap-roles.sql) | Least-privilege `ledgerforge_runtime` PostgreSQL DML role bootstrap script |
 
 ---
@@ -63,10 +66,10 @@ python3 -m pytest ml/tests -q
 # Frontend Typecheck, Production Build & Playwright E2E (requires Docker)
 cd frontend && npm ci && npm run build && npx playwright test
 
-# Azure Bicep Compilation & Offline Policy Checks
+# Azure Bicep Compilation, Offline Policy & Deployment Gate Tests (38 tests)
 az bicep build --file infra/azure/main.bicep --stdout > /dev/null
 python3 deploy/azure/validate-offline.py
-python3 -m unittest deploy/azure/test-migration-gate.py deploy/azure/test-deploy-azure-demo.py -v
+python3 -m unittest deploy/azure/test-migration-gate.py deploy/azure/test-deploy-azure-demo.py deploy/azure/test-validate-deploy-secrets.py deploy/azure/test-smoke-verify.py -v
 ```
 
 ---
@@ -75,9 +78,9 @@ python3 -m unittest deploy/azure/test-migration-gate.py deploy/azure/test-deploy
 
 | Scope | Status | Details |
 |---|---|---|
-| **Local Automated Verification** | **Verified (`750 / 750` passed)** | 224 .NET unit, 5 architecture, 274 Testcontainers PG 18/RMQ 3/Redis 7 integration, 144 Python ML, 68 Playwright E2E, 18 Azure script, 17 repo script tests; API & ML Docker builds; `az bicep build`; 0 NuGet/npm CVEs. |
+| **Local Automated Verification (v1.0.0 RC)** | **Verified (`753 / 753` passed)** | 224 .NET unit, 5 architecture, 274 Testcontainers PG 18/RMQ 3/Redis 7 integration, 144 Python ML, 68 Playwright E2E, 38 Azure deployment/migration/secret/smoke tests; API, Worker & ML Docker builds; `az bicep build`; 105-screenshot 7-viewport × 15-route matrix (`0` overflows); 0 NuGet/npm CVEs; 0 real secrets in redacted Gitleaks scan. |
 | **Live Neon PostgreSQL 18.7 Verification** | **Verified (2026-12-01)** | 18/18 live migrations, TLS 1.3 `verify-full`, least-privilege `ledgerforge_runtime` DML role, `REPEATABLE READ` + `pg_advisory_xact_lock` on `-pooler`, 5× concurrent transfers (`$0` discrepancy), `409` idempotency conflict, `ledger_reject_mutation()` immutability, 5-min auto-suspend + `1.84s` cold / `0.29s` warm readiness ([`docs/LIVE_NEON_VERIFICATION_REPORT.md`](docs/LIVE_NEON_VERIFICATION_REPORT.md)). |
-| **Live Azure Cloud Deployment** | **Pending Step 3–4** | Live Azure Container Apps OIDC deployment, cloud Trivy scans, optional messaging, and cloud billing remain pending. |
+| **Live Azure Container Apps (`northcentralus`)** | **Live & Verified (2026-12-03)** | WorkloadProfiles Consumption environment (`ledgerforge-environment`), `ledgerforge-api` (external, `0–2` replicas, `/health/live`, `/health/ready`, `/` → `200 OK` with `nosniff` + `DENY`), internal-only `ledgerforge-ml` (`0–1` replicas, `external=false`), manual migration job `ledgerforge-migrate`, Log Analytics capped at `0.1 GB/day`, `deployWorker=false`, public GHCR digest-pinned images, OIDC federated identity ([`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](docs/AZURE_DEPLOYMENT_CHECKPOINT.md)). |
 
 **Explicit Limitations:**
 - LedgerForge is a non-commercial educational portfolio project using synthetic/fictional USD units. It is **not** PCI-DSS/SOC2 certified and does **not** process real money or real payment rails.

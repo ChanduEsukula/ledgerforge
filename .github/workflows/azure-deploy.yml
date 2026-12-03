@@ -467,33 +467,4 @@ jobs:
           base_url="https://${fqdn}"
           echo "Verifying live deployment at ${base_url}"
 
-          python3 - "$base_url" <<'PY'
-          import json, sys, time, urllib.request
-
-          base = sys.argv[1].rstrip("/")
-          for endpoint in ("/health/live", "/health/ready", "/"):
-              ok = False
-              for attempt in range(12):
-                  try:
-                      with urllib.request.urlopen(f"{base}{endpoint}", timeout=10) as resp:
-                          if resp.status == 200:
-                              assert resp.headers.get("X-Content-Type-Options") == "nosniff"
-                              assert resp.headers.get("X-Frame-Options") == "DENY"
-                              ok = True
-                              break
-                  except Exception:
-                      time.sleep(5)
-              assert ok, f"Smoke check failed for {base}{endpoint}"
-
-          req = urllib.request.Request(
-              f"{base}/api/v1/demo/sessions",
-              data=b"{}",
-              headers={"Content-Type": "application/json"},
-              method="POST",
-          )
-          with urllib.request.urlopen(req, timeout=15) as resp:
-              assert resp.status == 201
-              session = json.loads(resp.read().decode("utf-8"))
-              assert "accessToken" in session and "checkingAccountId" in session
-          print(f"PASS: Post-deployment smoke verification succeeded against {base}")
-          PY
+          python3 deploy/azure/smoke-verify.py "$base_url"
