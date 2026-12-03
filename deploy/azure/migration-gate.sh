@@ -64,7 +64,7 @@ while (( SECONDS < deadline )); do
       echo "ERROR: Migration job execution ${execution} terminated with status '${status}'. Rollout refused." >&2
       exit 1
       ;;
-    Running|Processing|Pending)
+    Running|Processing|Pending|Unknown)
       sleep "$POLL_INTERVAL_SECONDS"
       ;;
     '')

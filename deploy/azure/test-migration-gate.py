@@ -63,6 +63,21 @@ sys.exit(2)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("PASS: Migration job execution ledgerforge-migrate-abc123 succeeded.", result.stdout)
 
+    def test_succeeds_after_transient_unknown_then_running_then_succeeded(self):
+        result = self._run_with_fake_az("ledgerforge-migrate-unk1", ["Unknown", "Running", "Succeeded"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PASS: Migration job execution ledgerforge-migrate-unk1 succeeded.", result.stdout)
+
+    def test_fails_closed_on_unknown_then_failed(self):
+        result = self._run_with_fake_az("ledgerforge-migrate-unk2", ["Unknown", "Failed"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("terminated with status 'Failed'", result.stderr)
+
+    def test_fails_closed_on_persistent_unknown_timeout(self):
+        result = self._run_with_fake_az("ledgerforge-migrate-unk3", ["Unknown"], timeout=1, poll_interval=1)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("timed out", result.stderr)
+
     def test_fails_closed_on_failed_status(self):
         result = self._run_with_fake_az("ledgerforge-migrate-001", ["Running", "Failed"])
         self.assertNotEqual(result.returncode, 0)
