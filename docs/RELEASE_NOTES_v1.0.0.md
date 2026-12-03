@@ -62,4 +62,6 @@
 
 - `$0.00/mo` idle/demo hosting is a FinOps target within Azure Container Apps & Neon free grants, not a billing guarantee (mitigated by `$10/mo` budget alerts and Azure for Students Spending Limit = ON).
 - Unfixed upstream Debian 13.8 OS advisories in `python:3.13-slim` remain tracked via Trivy (`--ignore-unfixed`) until Debian releases patched packages; `0` fixable CRITICAL/HIGH CVEs exist.
+- `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY` are verified on API/SPA responses; a `Content-Security-Policy` header is not currently emitted.
 - Cold-start latency after scale-to-zero (Neon auto-suspend + ACA cold start) is typically `2–6s` on the first request.
+- Measured animation frame rate in headless software-rendered Chromium averaged `21 fps` idle (`3` long frames over `1.2s`) and `20 fps` under concurrent local build load; users can reduce motion at any time via `Pause motion` or OS `prefers-reduced-motion`.
