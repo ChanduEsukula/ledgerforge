@@ -1,8 +1,11 @@
-# LedgerForge v1.0.0 — Proposed Release Notes
+# LedgerForge v1.0.0 — Release Notes
 
-**Target Tag:** `v1.0.0` (pending final approval & merge to `main`)  
-**Release Candidate Branch:** `feat/ledgerforge-premium-ui`  
-**Date:** 2026-12-03
+**Release Tag:** `v1.0.0`  
+**Verified Deployed Commit:** `4ab3ed32bf2b3f8cde035d2459af271cb42e7669`  
+**Public Application URL:** https://ledgerforge-api.blackpond-2a103e3f.northcentralus.azurecontainerapps.io  
+**CI Verification Run:** https://github.com/ChanduEsukula/ledgerforge/actions/runs/47222435845 (`success`)  
+**Azure Deployment #7 Run:** https://github.com/ChanduEsukula/ledgerforge/actions/runs/47228765210 (`success` — Trivy scan, GHCR digest publish, secret preflight, Bicep deploy, live Neon migration gate, and HTTPS smoke verification)  
+**Release Date:** 2026-12-03
 
 > **Non-Commercial Educational Portfolio Disclaimer:** LedgerForge is an independent graduate student software and applied ML/AI engineering portfolio project. It uses 100% synthetic/fictional USD units and synthetic CardSim data, does not process real money or customer PII, and is not PCI-DSS or SOC 2 certified.
 
@@ -58,9 +61,19 @@
 
 ---
 
+## Live Azure Deployment Evidence (Deployment #7 — 2026-12-03)
+
+- **Resource Group / Region:** `rg-ledgerforge-prod` (`northcentralus`), `Microsoft.App/managedEnvironments@2026-07-01` (`WorkloadProfiles`, Consumption-only)
+- **External API + SPA:** `ledgerforge-api` (`ledgerforge-api--0000001`, `Running`, `External: true`, `minReplicas: 0`, `maxReplicas: 2`, `ghcr.io/chanduesukula/ledgerforge-api@sha256:f7ccd4e4a823...`) — `/health/live`, `/health/ready`, and `/` verified `HTTP 200` with `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`
+- **Internal ML Service:** `ledgerforge-ml` (`ledgerforge-ml--0000001`, `Running`, `External: false` — internal ingress only, `minReplicas: 0`, `maxReplicas: 1`, `ghcr.io/chanduesukula/ledgerforge-ml@sha256:bb5b3324796e...`)
+- **Migration Job:** `ledgerforge-migrate` (`Manual`, `Succeeded`)
+- **Disabled Hosted Services:** `deployWorker=false`, `MoneyAssistant__Enabled=false`, `Investigations__Enabled=false`, `Database__ApplyMigrationsOnStartup=false`
+
+---
+
 ## Known Limitations
 
-- `$0.00/mo` idle/demo hosting is a FinOps target within Azure Container Apps & Neon free grants, not a billing guarantee (mitigated by `$10/mo` budget alerts and Azure for Students Spending Limit = ON).
+- **Hosting Cost Disclosure:** Consumption scale-to-zero (`minReplicas: 0`), Neon Free PostgreSQL, `0.1 GB/day` Log Analytics capping, and disabled worker/LLM services are configured to target minimal/free-tier hosting, **not a guarantee of `$0.00` billing** (actual invoice/billing totals are not verified by automated scripts; protected by `$10/mo` budget alerts and Azure for Students Spending Limit = ON).
 - Unfixed upstream Debian 13.8 OS advisories in `python:3.13-slim` remain tracked via Trivy (`--ignore-unfixed`) until Debian releases patched packages; `0` fixable CRITICAL/HIGH CVEs exist.
 - `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY` are verified on API/SPA responses; a `Content-Security-Policy` header is not currently emitted.
 - Cold-start latency after scale-to-zero (Neon auto-suspend + ACA cold start) is typically `2–6s` on the first request.

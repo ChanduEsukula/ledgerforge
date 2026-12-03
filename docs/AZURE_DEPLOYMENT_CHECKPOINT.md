@@ -1,25 +1,25 @@
 # LedgerForge — Azure Student Deployment & Final Security Checkpoint
 
 **Checkpoint Date:** 2026-12-03  
-**Deployment Status:** Live on Azure Container Apps (`northcentralus`, WorkloadProfiles Consumption, scale-to-zero) — Release Candidate `v1.0.0` Stabilized on `feat/ledgerforge-premium-ui` (Development Frozen)
+**Deployment Status:** **Live & Finalized (`v1.0.0`)** — Azure Deployment #7 ([run `47228765210`](https://github.com/ChanduEsukula/ledgerforge/actions/runs/47228765210)) and CI ([run `47222435845`](https://github.com/ChanduEsukula/ledgerforge/actions/runs/47222435845)) passed all gates on commit `4ab3ed32bf2b3f8cde035d2459af271cb42e7669`
 
 ---
 
-## 1. Verified Live Azure Configuration (Read-Only Audit 2026-12-03)
+## 1. Verified Live Azure Configuration (Read-Only Audit 2026-12-03 — Deployment #7)
 
 | Component | Verified Live State |
 |---|---|
 | **Subscription Offer** | **Azure for Students** — `Enabled` (**Spending Limit = ON**) |
 | **Resource Group** | `rg-ledgerforge-prod` (only 6 minimal resources; **no** Azure PostgreSQL, **no** ACR, **no** NAT Gateway, **no** Worker) |
 | **Deployment Region & Mode** | **`northcentralus`**, `Microsoft.App/managedEnvironments@2026-07-01`, `environmentMode: WorkloadProfiles`, **`Consumption` workload profile only** |
-| **External API + SPA** | `ledgerforge-api` (`Running`, `External: true`, `minReplicas: 0`, `maxReplicas: 2`, `Consumption`) — `/health/live`, `/health/ready` (Neon connected), `/` all verified `200 OK` with `X-Content-Type-Options: nosniff` & `X-Frame-Options: DENY` |
-| **Internal Python ML Service** | `ledgerforge-ml` (`Running`, `External: false` — internal ingress only, `minReplicas: 0`, `maxReplicas: 1`, `Consumption`) |
+| **External API + SPA** | `ledgerforge-api` (`ledgerforge-api--0000001`, `Running`, `External: true`, `minReplicas: 0`, `maxReplicas: 2`, `Consumption`) — `https://ledgerforge-api.blackpond-2a103e3f.northcentralus.azurecontainerapps.io` (`/health/live`, `/health/ready`, `/` all verified `200 OK` with `X-Content-Type-Options: nosniff` & `X-Frame-Options: DENY`) |
+| **Internal Python ML Service** | `ledgerforge-ml` (`ledgerforge-ml--0000001`, `Running`, `External: false` — internal ingress only, `minReplicas: 0`, `maxReplicas: 1`, `Consumption`) |
 | **Migration Safety Gate** | `ledgerforge-migrate` (`Manual` Container Apps Job, `Succeeded`) + `deploy/azure/migration-gate.sh` (tolerates documented transient `Unknown` status within bounded timeout; fail-closed unless `Succeeded`) |
 | **Background Worker & Cloud LLM** | **Disabled** (`deployWorker=false`, `MoneyAssistant__Enabled=false`, `Investigations__Enabled=false`, `Database__ApplyMigrationsOnStartup=false`) |
-| **Log Analytics Workspace** | `ledgerforge-logs` — `30`-day retention, hard daily cap **`0.1 GB/day`** (well within 5 GB/month free grant) |
-| **Container Registry (GHCR)** | Public digest-pinned images (`ledgerforge-api@sha256:cb2d4b37...` and `ledgerforge-ml@sha256:7312560c...` both verified HTTP `200` anonymously) |
-| **OIDC & Secret Preflight** | User-assigned managed identity `ledgerforge-github-deploy` federated strictly to `environment:azure-production` + fail-closed `deploy/azure/validate-deploy-secrets.py` + canonical `deploy/azure/smoke-verify.py` (`DemoSessionResponse` contract with `sessionId`, JWT `accessToken`, `expiresAt`, and `accounts[]`) |
-| **Cost & Scale Posture** | Target **`$0.00/mo`** idle/demo within Azure Container Apps & Neon free grants (not a zero-cost guarantee; `$10/mo` budget alert + Azure for Students Spending Limit ON protect against overruns) |
+| **Log Analytics Workspace** | `ledgerforge-logs` — `30`-day retention, hard daily cap **`0.1 GB/day`** (within 5 GB/month free grant) |
+| **Container Registry (GHCR)** | Public digest-pinned images (`ledgerforge-api@sha256:f7ccd4e4a823...` and `ledgerforge-ml@sha256:bb5b3324796e...`) |
+| **OIDC & Secret Preflight** | User-assigned managed identity `ledgerforge-github-deploy` federated strictly to `environment:azure-production` + fail-closed `deploy/azure/validate-deploy-secrets.py` + canonical `deploy/azure/smoke-verify.py` (passed in Deployment #7) |
+| **Cost & Scale Posture** | Configured for free-tier/minimal hosting via scale-to-zero (`minReplicas: 0`) and Neon Free tier (**not a verified `$0.00` billing claim**; protected by `$10/mo` budget alert + Azure for Students Spending Limit ON) |
 
 ---
 
