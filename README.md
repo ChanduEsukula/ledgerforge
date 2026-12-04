@@ -1,52 +1,107 @@
 # LedgerForge — Financial Infrastructure, Double-Entry Ledger & Applied ML Platform
 
-**LedgerForge** is a production-styled financial infrastructure and applied ML/AI engineering portfolio project built with **.NET 10 (C#)**, **PostgreSQL 18 (Neon Serverless)**, **Python 3.13 (FastAPI / scikit-learn / PyTorch / SHAP)**, **React 19 + TypeScript**, and **Azure Container Apps (Bicep IaC + GitHub Actions OIDC)**.
+<p align="center">
+  <strong>Production-styled financial ledger, distributed reliability engine, and fail-open advisory fraud ML platform.</strong><br/>
+  Built with <strong>.NET 10 (C#)</strong>, <strong>PostgreSQL 18 (Neon Serverless)</strong>, <strong>Python 3.13 (FastAPI / PyTorch / SHAP)</strong>, <strong>React 19 + TypeScript</strong>, and <strong>Azure Container Apps (Bicep + OIDC)</strong>.
+</p>
 
-> **Educational Portfolio Notice:** LedgerForge is a non-commercial graduate student engineering project using 100% synthetic/fictional data. It does not process real money or real customer PII.
+<p align="center">
+  <a href="https://ledgerforge-api.blackpond-2a103e3f.northcentralus.azurecontainerapps.io"><strong>Live Interactive Demo (Azure)</strong></a> ·
+  <a href="https://github.com/ChanduEsukula/ledgerforge/releases/tag/v1.0.0"><strong>v1.0.0 Release</strong></a> ·
+  <a href="docs/SYSTEM_DESIGN.md"><strong>System Design</strong></a> ·
+  <a href="docs/INTERVIEW_GUIDE.md"><strong>Engineering Q&amp;A</strong></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/01-landing-hero.jpg" alt="LedgerForge Landing — 3D Transaction Core Hero" width="100%" />
+</p>
+
+> **Educational Portfolio Notice:** LedgerForge is a non-commercial graduate student engineering portfolio project using **100% synthetic/fictional USD units** and **synthetic CardSim ML benchmarks**. It does not process real money or real customer PII and is not PCI-DSS/SOC 2 certified. *(Live demo scales to zero when idle — allow `3–5s` on first load.)*
 
 ---
 
-## Core Engineering Capabilities
+## Interface & Capabilities Showcase
 
-- **Double-Entry Accounting & Immutability:** Balanced debit/credit journals in integer minor units (`UsdMinorUnits`) enforced by domain invariants and PostgreSQL `BEFORE UPDATE OR DELETE` triggers, with explicit compensating reversals and live debit/credit journal inspection in the UI.
-- **Concurrency & Idempotency:** Deterministic `SELECT ... FOR UPDATE` account locking (`AccountLocks.cs`) to eliminate AB/BA deadlocks, transaction-scoped `pg_advisory_xact_lock` idempotency (`IdempotencyLocks.cs`) with SHA-256 payload conflict detection (`409 Conflict`), and `REPEATABLE READ` trial-balance reconciliation snapshots.
-- **Transactional Outbox & Durable Inbox:** Atomic outbox staging with `FOR UPDATE SKIP LOCKED` lease fencing and durable inbox `(ConsumerName, MessageId)` deduplication — plus opt-in worker deployment (`deployWorker=false` by default) to preserve `$0/mo` serverless free tiers without weakening core ledger guarantees.
-- **Advisory Fraud & Anomaly ML:** Embedded in-process C# HistGradientBoosting + Platt sigmoid evaluator (`cardsim_hgb_baseline_sigmoid_v1.json`) plus an internal Python 3.13 FastAPI ML microservice (HGB, Random Forest, Logistic Regression, PyTorch Tabular Autoencoder, Isolation Forest, Statistical MAD) with validation-fold permutation importance, per-model SHAP explainers, calibrated thresholds, and SHA-256 manifest verification at startup (`0.05s` load, zero startup training).
-- **Cloud-Native Azure + Neon Architecture:** Azure Container Apps (Consumption, `northcentralus`, scale-to-zero), Neon Serverless PostgreSQL 18.7 (pooled `-pooler` runtime DML role + direct DDL migration job), GHCR digest-pinned containers, pre-publish Trivy CVE scanning, GitHub OIDC federation via User-Assigned Managed Identity, and Log Analytics capped under the 5 GB/month free grant.
+| Liquid-Glass Banking Overview (Obsidian Dark & Platinum Light) | Double-Entry Simulated Transfers & Deposits |
+| :---: | :---: |
+| ![Banking Overview](docs/screenshots/02-banking-overview.jpg) | ![Payments Transfer](docs/screenshots/03-payments-transfer.jpg) |
+
+| Fraud Intelligence — 3D Risk Space, SHAP & Calibrated Benchmarks | Live Deployment Highlights (`v1.0.0`) |
+| :---: | :--- |
+| ![Fraud Intelligence](docs/screenshots/04-fraud-intelligence.jpg) | • **15 interactive routes** (Banking, Payments, Risk AI, Fraud 3D, PyTorch Anomaly Detection, Model Performance, Reliability Center, Failure Lab, Architecture)<br/>• **Ephemeral 15-min demo sandboxes** provisioned on demand with `$1,000` fictional USD<br/>• **Dual themes** (`Obsidian Dark` & `Platinum Light`) with zero `localStorage` writes<br/>• **753 / 753 automated tests** passing across `.NET`, `Testcontainers`, `pytest`, `Playwright`, and Azure deployment gates |
 
 ---
 
-## Architecture & Documentation
+## System Architecture
 
-| Document | Purpose |
+```mermaid
+flowchart LR
+    User["Browser / Client<br/>React 19 + TypeScript + ECharts + Three.js"]
+    API["Azure Container Apps (External)<br/>ledgerforge-api (.NET 10)<br/>Scale-to-Zero: 0–2 replicas"]
+    ML["Azure Container Apps (Internal-Only)<br/>ledgerforge-ml (Python 3.13 / FastAPI)<br/>PyTorch + HGB + SHAP · 0–1 replicas"]
+    Neon[("Neon Serverless PostgreSQL 18<br/>Pooled Runtime DML Role<br/>Immutable Double-Entry Ledger")]
+    Migrate["ACA Manual Job<br/>ledgerforge-migrate<br/>Direct DDL · Fail-Closed Gate"]
+    CI["GitHub Actions (OIDC)<br/>Trivy + Secret Preflight + Smoke Verify"]
+    GHCR["GHCR<br/>Digest-Pinned Containers"]
+
+    User -->|"HTTPS + JWT + Idempotency-Key"| API
+    API -->|"SELECT FOR UPDATE + Advisory Locks"| Neon
+    API -->|"Internal HTTPS · Fail-Open Scoring"| ML
+    CI -->|"Build, Scan & Publish"| GHCR
+    CI -->|"Bicep Deploy (WorkloadProfiles)"| API
+    CI -->|"Run --migrate-only First"| Migrate
+    Migrate -->|"Direct SSL verify-full"| Neon
+```
+
+---
+
+## What Engineering Problems LedgerForge Solves
+
+1. **Immutable Double-Entry Accounting & Deadlock-Free Concurrency (`.NET 10` + `PostgreSQL 18`)**
+   - Every transfer and deposit records balanced debit/credit journals in integer minor units (`UsdMinorUnits`), enforced by domain invariants and PostgreSQL `BEFORE UPDATE OR DELETE` immutability triggers (`ledger_reject_mutation()`), with explicit compensating reversals and live journal inspection in the UI.
+   - Deterministic account-ID ordering with `SELECT ... FOR UPDATE` (`AccountLocks.cs`) eliminates AB/BA deadlocks; transaction-scoped `pg_advisory_xact_lock` idempotency (`IdempotencyLocks.cs`) enforces SHA-256 payload conflict detection (`409 Conflict`); `REPEATABLE READ` snapshots guarantee consistent trial-balance reconciliation.
+2. **Fail-Open Advisory Fraud & Anomaly ML (`Python 3.13` + `FastAPI` + `PyTorch` + `SHAP`)**
+   - Post-transaction fraud scoring (`HistGradientBoosting` + Platt sigmoid calibration, `PR-AUC 0.754` / `ROC-AUC 0.995` on the synthetic CardSim test split `N = 8,964`) and unsupervised anomaly detection (`PyTorch Tabular Autoencoder` `ROC-AUC 0.925` vs. `Isolation Forest` `ROC-AUC 0.968`) run **strictly after** ledger commit — ML latency or downtime never blocks or reverses a settled payment.
+   - Frozen artifacts are verified via SHA-256 manifest at startup (`0.05s` load, zero startup training) with per-model SHAP explainers and validation-fold permutation importance.
+3. **Cloud-Native Delivery, Supply-Chain Security & Scale-to-Zero (`Azure Container Apps` + `Bicep` + `GitHub OIDC`)**
+   - Passwordless GitHub OIDC deployment via User-Assigned Managed Identity (`environment:azure-production` manual approval gate), pre-deploy secret preflight validation (`validate-deploy-secrets.py`), bounded migration safety gate (`migration-gate.sh`), SHA-pinned Trivy container scanning, digest-pinned GHCR images, and canonical post-deploy HTTPS smoke verification (`smoke-verify.py`).
+   - Minimal 6-resource Azure footprint in `northcentralus` (Consumption-only `WorkloadProfiles`, `minReplicas: 0`, internal-only ML ingress, Log Analytics capped at `0.1 GB/day`).
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
 |---|---|
-| [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) | End-to-end architecture, Clean Architecture boundaries, financial invariants, ML serving & trust boundaries |
-| [`docs/NEON_SETUP_GUIDE.md`](docs/NEON_SETUP_GUIDE.md) | Neon PostgreSQL 18 provisioning, least-privilege DML role bootstrap, pooled vs. direct URIs, cold-start & auto-suspend checks |
-| [`docs/LIVE_NEON_VERIFICATION_REPORT.md`](docs/LIVE_NEON_VERIFICATION_REPORT.md) | Actual live Neon PostgreSQL 18.7 verification results, concurrency/immutability proofs, cold-start timings & limitations |
-| [`docs/AZURE_DEPLOYMENT_GUIDE.md`](docs/AZURE_DEPLOYMENT_GUIDE.md) | Azure Container Apps (`northcentralus`) Bicep deployment, Managed Identity OIDC setup, cost estimates, smoke tests & rollback |
-| [`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](docs/AZURE_DEPLOYMENT_CHECKPOINT.md) | Live Azure Container Apps deployment verification, security scan ledger, OIDC & cost controls |
-| [`docs/PREMIUM_UI_DESIGN_SYSTEM.md`](docs/PREMIUM_UI_DESIGN_SYSTEM.md) | Obsidian & Brushed Titanium liquid-glass UI design system, dual-theme contrast verification, and 7-viewport × 15-route QA matrix |
-| [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md) | Threat model, JWT/OIDC auth boundaries, secret preflight validation, and fail-closed controls |
-| [`docs/INTERVIEW_GUIDE.md`](docs/INTERVIEW_GUIDE.md) | 32 Stripe & Microsoft technical interview Q&As with evidence-based answers and live demo commands |
-| [`docs/RELEASE_NOTES_v1.0.0.md`](docs/RELEASE_NOTES_v1.0.0.md) | Public `v1.0.0` release notes, verification ledger, live vs. local vs. disabled hosted capabilities, and known limitations |
-| [`deploy/neon/bootstrap-roles.sql`](deploy/neon/bootstrap-roles.sql) | Least-privilege `ledgerforge_runtime` PostgreSQL DML role bootstrap script |
+| **Backend & Financial Core** | `.NET 10` (`C#`), Clean Architecture, EF Core / Npgsql, PostgreSQL 18 triggers & advisory locks, Transactional Outbox (`FOR UPDATE SKIP LOCKED`) & Durable Inbox |
+| **Applied ML & Explainability** | `Python 3.13`, `FastAPI`, `scikit-learn` (HGB, Random Forest, Logistic Regression, Isolation Forest), `PyTorch` (Tabular Autoencoder), `SHAP`, upstream CardSim synthetic generator |
+| **Frontend & Visualization** | `React 19`, `TypeScript`, `Vite`, `ECharts`, `Three.js` / React Three Fiber, `Motion`, `Playwright` |
+| **Cloud, IaC & Security** | `Azure Container Apps`, `Bicep IaC`, `Neon Serverless PostgreSQL 18`, `Docker`, `GHCR`, `GitHub Actions` (OIDC), `Trivy`, `Gitleaks` |
+
+---
+
+## Verification Status (`v1.0.0`)
+
+| Scope | Status | Verified Evidence |
+|---|---|---|
+| **Automated Test Suites** | **753 / 753 passed** | `224` .NET unit, `5` architecture, `274` Testcontainers (PG 18 / RMQ 3 / Redis 7) integration, `144` Python ML, `68` Playwright E2E, `38` Azure deployment/migration/secret/smoke tests |
+| **Visual & Responsive QA** | **105 / 105 passed** | 15 routes × 7 viewports (`390px`–`2560px`, `0` horizontal overflows), Obsidian Dark & Platinum Light WCAG AA contrast, `0` console/page/network errors |
+| **Security & Supply Chain** | **Verified** | `0` NuGet CVEs (8 projects); `0` npm production CVEs; `0` fixable API/ML container CRITICAL/HIGH CVEs; `0` real secrets in redacted Gitleaks scan |
+| **Live Cloud Deployment** | **Live (`v1.0.0`)** | Azure Deployment #7 ([run `47228765210`](https://github.com/ChanduEsukula/ledgerforge/actions/runs/47228765210)) & CI ([run `47222435845`](https://github.com/ChanduEsukula/ledgerforge/actions/runs/47222435845)) passed on `4ab3ed3`; `/health/live`, `/health/ready`, `/` → `HTTP 200` with `nosniff` & `DENY` |
 
 ---
 
 ## Fresh-Clone Local Quickstart
 
 ### Prerequisites
-- [.NET 10 SDK](https://dotnet.microsoft.com/) (`10.0+`)
-- [Node.js 22+](https://nodejs.org/)
-- [Python 3.11–3.13](https://www.python.org/)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for PostgreSQL, RabbitMQ, Testcontainers & Playwright)
+- [.NET 10 SDK](https://dotnet.microsoft.com/) · [Node.js 22+](https://nodejs.org/) · [Python 3.11–3.13](https://www.python.org/) · [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 
-### 1. Run with Docker Compose (Single-Origin API + React SPA + PostgreSQL + RabbitMQ)
+### 1. Run Full Stack Locally (API + React SPA + PostgreSQL 18 + RabbitMQ + Worker)
 ```bash
 export JWT_SIGNING_KEY="$(openssl rand -base64 48)"
 docker compose -f docker-compose.yml -f frontend/compose.demo.yml up --build
 ```
-Open `http://127.0.0.1:5000` and click **Launch Interactive Demo** (ephemeral 15-minute isolated demo session with fictional USD balances).
+Open `http://127.0.0.1:5000` and click **Launch Interactive Demo**.
 
 ### 2. Run the Python ML Intelligence Service Locally (Optional)
 ```bash
@@ -55,18 +110,11 @@ python3 ml/scripts/train_and_export_artifacts.py
 LEDGERFORGE_ML_ENV=development uvicorn ledgerforge_ml.service.main:app --app-dir ml/src --host 127.0.0.1 --port 8001
 ```
 
-### 3. Run All Automated Verification Suites
+### 3. Run All Verification Suites
 ```bash
-# .NET Unit, Architecture & Testcontainers Integration Tests (requires Docker)
 dotnet test Banking.sln
-
-# Python ML Suite (144 tests: leakage, calibration, SHAP, tamper resistance)
 python3 -m pytest ml/tests -q
-
-# Frontend Typecheck, Production Build & Playwright E2E (requires Docker)
 cd frontend && npm ci && npm run build && npx playwright test
-
-# Azure Bicep Compilation, Offline Policy & Deployment Gate Tests (38 tests)
 az bicep build --file infra/azure/main.bicep --stdout > /dev/null
 python3 deploy/azure/validate-offline.py
 python3 -m unittest deploy/azure/test-migration-gate.py deploy/azure/test-deploy-azure-demo.py deploy/azure/test-validate-deploy-secrets.py deploy/azure/test-smoke-verify.py -v
@@ -74,38 +122,23 @@ python3 -m unittest deploy/azure/test-migration-gate.py deploy/azure/test-deploy
 
 ---
 
-## Verification Status & Engineering Limitations
+## Deep-Dive Documentation
 
-| Scope | Status | Details |
-|---|---|---|
-| **Local Automated Verification (v1.0.0 RC)** | **Verified (`753 / 753` passed)** | 224 .NET unit, 5 architecture, 274 Testcontainers PG 18/RMQ 3/Redis 7 integration, 144 Python ML, 68 Playwright E2E, 38 Azure deployment/migration/secret/smoke tests; API, Worker & ML Docker builds; `az bicep build`; 105-screenshot 7-viewport × 15-route matrix (`0` overflows); 0 NuGet/npm CVEs; 0 real secrets in redacted Gitleaks scan. |
-| **Live Neon PostgreSQL 18.7 Verification** | **Verified (2026-12-01)** | 18/18 live migrations, TLS 1.3 `verify-full`, least-privilege `ledgerforge_runtime` DML role, `REPEATABLE READ` + `pg_advisory_xact_lock` on `-pooler`, 5× concurrent transfers (`$0` discrepancy), `409` idempotency conflict, `ledger_reject_mutation()` immutability, 5-min auto-suspend + `1.84s` cold / `0.29s` warm readiness ([`docs/LIVE_NEON_VERIFICATION_REPORT.md`](docs/LIVE_NEON_VERIFICATION_REPORT.md)). |
-| **Live Azure Container Apps (`northcentralus`)** | **Live & Verified (2026-12-03)** | WorkloadProfiles Consumption environment (`ledgerforge-environment`), `ledgerforge-api` (external, `0–2` replicas, `/health/live`, `/health/ready`, `/` → `200 OK` with `nosniff` + `DENY`), internal-only `ledgerforge-ml` (`0–1` replicas, `external=false`), manual migration job `ledgerforge-migrate`, Log Analytics capped at `0.1 GB/day`, `deployWorker=false`, public GHCR digest-pinned images, OIDC federated identity ([`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](docs/AZURE_DEPLOYMENT_CHECKPOINT.md)). |
-
-**Explicit Limitations:**
-- LedgerForge is a non-commercial educational portfolio project using synthetic/fictional USD units. It is **not** PCI-DSS/SOC2 certified and does **not** process real money or real payment rails.
-- Optional background worker (`deployWorker=false`) and OpenAI LLM endpoints (`MoneyAssistant__Enabled=false`, `Investigations__Enabled=false`) are disabled by default in public cloud demo mode to prevent idle billing and uncontrolled API spend. When the worker is disabled, `outbox_messages` rows are not published to RabbitMQ, and expired demo-owned pending outbox rows are bounded via structured JSONB pruning.
-- `$0.00/mo` idle/demo hosting is a FinOps target within current Azure and Neon free grants, **not a guarantee** — always configure Azure Cost Management budget alerts.
-
----
-
-## Cloud Hosting Summary (Target `$0.00/mo` Idle & Demo)
-
-| Component | Cloud Service | Scaling / Cap | Idle / Demo Est. |
-|---|---|---|---|
-| **API + React SPA** | Azure Container Apps (`ledgerforge-api`, `0.5 vCPU / 1 GiB`) | `minReplicas: 0`, `maxReplicas: 2` | `$0.00 / mo` |
-| **Python ML Service** | Azure Container Apps (`ledgerforge-ml`, internal, `0.75 vCPU / 1.5 GiB`) | `minReplicas: 0`, `maxReplicas: 1` | `$0.00 / mo` |
-| **Database** | Neon PostgreSQL 18 Free (`aws-us-east-1`) | 5-min auto-suspend, 100 CU-h/mo, 1 GB | `$0.00 / mo` |
-| **Migrations** | Azure Container Apps Manual Job (`ledgerforge-migrate`) | One-shot `--migrate-only` on deploy | `$0.00 / mo` |
-| **Worker & RabbitMQ** | Optional (`deployWorker=false` default; CloudAMQP LavinMQ Free for live demos) | Off between demos | `$0.00 / mo` |
-| **Logs & Registry** | Azure Log Analytics (`0.1 GB/day` cap < 5 GB free) + GHCR (`ghcr.io`) | Hard-capped | `$0.00 / mo` |
-
-*See [`docs/AZURE_DEPLOYMENT_GUIDE.md`](docs/AZURE_DEPLOYMENT_GUIDE.md) for moderate-traffic estimates (`~$3.30–$5.00/mo`) and FinOps budget alert setup.*
+| Document | Purpose |
+|---|---|
+| [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) | End-to-end architecture, Clean Architecture boundaries, financial invariants & ML trust boundaries |
+| [`docs/RELEASE_NOTES_v1.0.0.md`](docs/RELEASE_NOTES_v1.0.0.md) | Public `v1.0.0` release notes, live vs. local vs. disabled hosted capabilities, and known limitations |
+| [`docs/PREMIUM_UI_DESIGN_SYSTEM.md`](docs/PREMIUM_UI_DESIGN_SYSTEM.md) | Obsidian & Brushed Titanium liquid-glass design system, dual-theme contrast & 105-screenshot QA matrix |
+| [`docs/AZURE_DEPLOYMENT_CHECKPOINT.md`](docs/AZURE_DEPLOYMENT_CHECKPOINT.md) | Verified live Azure Deployment #7 inventory, security scan ledger, OIDC & cost controls |
+| [`docs/AZURE_DEPLOYMENT_GUIDE.md`](docs/AZURE_DEPLOYMENT_GUIDE.md) | Azure Container Apps (`northcentralus`) Bicep deployment, OIDC setup, smoke tests & rollback |
+| [`docs/LIVE_NEON_VERIFICATION_REPORT.md`](docs/LIVE_NEON_VERIFICATION_REPORT.md) | Live Neon PostgreSQL 18.7 concurrency, immutability, TLS `verify-full` & cold-start verification |
+| [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md) | Threat model, JWT/OIDC auth boundaries, secret preflight validation & fail-closed controls |
+| [`docs/INTERVIEW_GUIDE.md`](docs/INTERVIEW_GUIDE.md) | 32 Stripe & Microsoft technical interview Q&As with evidence-based answers |
 
 ---
 
-## Licensing & Portfolio Disclaimer
+## Honest Scope, Limitations & Licensing
 
-- **License:** LedgerForge's original source code is licensed under the **[MIT License](LICENSE)** (`Copyright (c) 2026 Chandu Esukula`).
-- **Third-Party Licenses & Provenance:** The MIT License does **not** override third-party dependency, generator, or asset licenses. See **[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)** for full attribution details, including the test-only `FluentAssertions 8.10.0` dependency (Xceed Community License for Non-Commercial Use) and the U.S. Government Public Domain CardSim synthetic generator.
-- **Graduate Student Portfolio Disclaimer:** LedgerForge is an independent, non-commercial graduate student software and AI/ML engineering portfolio project. It is **not** a commercial bank, regulated financial institution, or production payment processor; it uses exclusively synthetic/fictional data and has not undergone PCI DSS, SOC 2, or external penetration-testing certification.
+- **Disabled Hosted Capabilities:** Optional background worker (`deployWorker=false`) and hosted OpenAI LLM chat endpoints (`MoneyAssistant__Enabled=false`, `Investigations__Enabled=false`) are disabled in public cloud demo mode to prevent idle compute and unbounded API spend; both work locally via Docker Compose / opt-in keys, and the deterministic model-free evidence path remains active in cloud demo mode.
+- **Cost & Security Disclosures:** Scale-to-zero (`minReplicas: 0`), Neon Free tier, and `0.1 GB/day` Log Analytics caps target minimal/free-tier hosting (not a billing guarantee; protected by `$10/mo` budget alerts and Azure for Students Spending Limit = ON). `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY` are verified; a `Content-Security-Policy` header is not currently emitted, and 53 unfixed upstream Debian 13.8 OS advisories in `python:3.13-slim` remain tracked via Trivy (`--ignore-unfixed`).
+- **License:** Original source code is licensed under the **[MIT License](LICENSE)** (`Copyright (c) 2026 Chandu Esukula`). See **[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)** for third-party attributions (`FluentAssertions 8.10.0` test-only non-commercial notice, U.S. Gov Public Domain CardSim generator).
