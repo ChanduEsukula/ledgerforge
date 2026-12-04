@@ -59,7 +59,7 @@ frontend/src/
 - **Scientific honesty:** Recorded artifact metrics remain unchanged. Offline heuristics, illustrative reference points/density curves, conceptual topology and configured retry defaults are labeled. No timer may claim verified recovery; reliability health is “not queried” until real authenticated evidence is available. Raw ROC/PR coordinates are absent, so the UI presents aggregate AUCs without inventing curves. The local ML service is optional; unavailability must remain visible.
 - **Responsive data:** Transaction rows retain semantic table markup but render as labeled cards in narrow containers. Fraud benchmark rows become readable mobile metric cards. Shared intelligence grids may shrink below their former 420px minimum; controls must have `min-width: 0` and associated visible labels.
 
-Visual evidence and measured limits: [`../docs/audits/frontend-visual-consistency-and-motion-review.md`](../docs/audits/frontend-visual-consistency-and-motion-review.md). Reproducible local browser scripts use existing dev dependencies:
+Visual design system and 7-viewport × 15-route QA report: [`../docs/PREMIUM_UI_DESIGN_SYSTEM.md`](../docs/PREMIUM_UI_DESIGN_SYSTEM.md). Reproducible local browser scripts use existing dev dependencies:
 
 ```bash
 VISUAL_BASE_URL=http://127.0.0.1:5173 node frontend/scripts/capture-visual-review.mjs review

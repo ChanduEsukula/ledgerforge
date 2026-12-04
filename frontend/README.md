@@ -76,6 +76,6 @@ For this run the optional cached Ryuk helper image was unavailable; the command 
 
 `tests/screenshots.spec.ts` writes PNG/video artifacts through `testInfo.outputPath`. Those are **captures for human inspection**, not screenshot-baseline visual assertions. Functional tests separately check header/control visibility, in-bounds hit targets at 320/390/768/1024/1440, keyboard menus/FAQ, reduced motion, motion pause, no invented percentage, stale receipts, and completed payment with unavailable advisory. Existing exact-key recovery, session/quota, malformed-response and partial-coverage tests are retained; locators now navigate through the intended Payments/More menus.
 
-Fresh results, representative composited contrast measurements, screenshots and limits: [Lavender Flow review](../docs/reviews/lavender-flow-ui-review.md). Backend production behavior is unchanged; no backend unit/integration suite rerun is claimed from a frontend build or test-host compilation.
+Fresh results, dual-theme contrast measurements, screenshots and limits: [Premium UI Design System](../docs/PREMIUM_UI_DESIGN_SYSTEM.md). Backend production behavior is unchanged; no backend unit/integration suite rerun is claimed from a frontend build or test-host compilation.
 
 Optional production-artifact serving uses `API_PROXY_TARGET=http://127.0.0.1:5088 npm run preview` on **4173**, after a frontend build. Port 4173 was not started for this review; the verified running URL is 5173. Neither command deploys a website or publishes images. System fonts and existing local assets are used.
